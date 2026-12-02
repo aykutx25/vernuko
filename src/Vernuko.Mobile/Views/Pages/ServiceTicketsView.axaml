@@ -1,0 +1,723 @@
+<v:MobilePage xmlns="https://github.com/avaloniaui"
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:v="using:Vernuko.Mobile.Views"
+              xmlns:vp="using:Vernuko.Mobile.Views.Pages"
+              xmlns:c="using:Vernuko.Mobile.Controls"
+              xmlns:m="using:Vernuko.Mobile"
+              xmlns:pg="using:Vernuko.Presentation.Pages"
+              xmlns:app="using:Vernuko.Application"
+              x:Class="Vernuko.Mobile.Views.Pages.ServiceTicketsView"
+              x:Name="Root"
+              x:DataType="pg:ServiceTicketsViewModel">
+    <v:MobilePage.Styles>
+        <StyleInclude Source="avares://Vernuko.Mobile/Views/Pages/ServisStyles.axaml" />
+    </v:MobilePage.Styles>
+
+    <!-- iPhone: the list, or one ticket / the intake form in its place ("Geri" returns).
+         iPad (wide): the list on the left, the ticket on the right. -->
+    <Grid>
+        <Grid x:Name="Split" ColumnDefinitions="*,0">
+
+            <!-- ===================== Ticket list ===================== -->
+            <Panel x:Name="ListPane">
+                <Panel.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                        <Binding ElementName="Root" Path="IsWide" />
+                        <Binding Path="ShowEmpty" />
+                    </MultiBinding>
+                </Panel.IsVisible>
+                <DockPanel Classes="listpane">
+                    <StackPanel DockPanel.Dock="Top" Margin="16,16,16,10" Spacing="12">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding Title}" Classes="title" VerticalAlignment="Center" />
+                            <Button x:Name="NewTicketButton" Grid.Column="1" Classes="primary compact" Command="{Binding NewTicketCommand}" IsEnabled="{Binding CanManage}" Margin="10,0,0,0">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <c:LineIcon Data="{StaticResource IconPlus}" Width="18" Height="18" />
+                                    <TextBlock Text="Cihaz kabul" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                        <Border Classes="banner warn" Margin="0" IsVisible="{Binding !CanManage}">
+                            <TextBlock Text="Servis fişlerini görüntüleyebilirsiniz; kabul, işlem ve teslim için yetki gerekir." />
+                        </Border>
+                        <Panel>
+                            <TextBox Classes="search" Text="{Binding Search}" PlaceholderText="Fiş no, müşteri, telefon, seri no"
+                                     TextInputOptions.ContentType="Search" TextInputOptions.ReturnKeyType="Search" />
+                            <c:LineIcon Data="{StaticResource IconSearch}" Width="18" Height="18" HorizontalAlignment="Left" Margin="13,0,0,0"
+                                        IsHitTestVisible="False" Foreground="{StaticResource TextMutedBrush}" />
+                        </Panel>
+                        <Border Classes="segments">
+                            <Grid ColumnDefinitions="*,*">
+                                <Button x:Name="OpenOnlyButton" Classes="segment" Classes.selected="{Binding OpenOnly}" Content="Açık fişler" Click="OnOpenOnly" />
+                                <Button x:Name="AllTicketsButton" Grid.Column="1" Classes="segment" Classes.selected="{Binding !OpenOnly}" Content="Tüm fişler" Click="OnAllTickets" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Empty list: what to do -->
+                    <StackPanel DockPanel.Dock="Top" Margin="16,18,16,0" Spacing="6" IsVisible="{Binding !Tickets.Count}">
+                        <c:LineIcon Data="{StaticResource IconWrench}" Width="30" Height="30" HorizontalAlignment="Left" Foreground="{StaticResource TextMutedBrush}" />
+                        <TextBlock Classes="subtle" IsVisible="{Binding Search, Converter={x:Static StringConverters.IsNullOrEmpty}}"
+                                   Text="Açık servis fişi yok. Cihaz geldiğinde Cihaz kabul ile fiş açın." />
+                        <TextBlock Classes="subtle" IsVisible="{Binding Search, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                   Text="Aramayla eşleşen servis fişi yok. Fiş numarasını, müşteri adını, telefonu ya da seri numarasını deneyin; kapanmış fişler için Tüm fişler'i seçin." />
+                    </StackPanel>
+
+                    <ListBox x:Name="TicketList" Classes="rows" ItemsSource="{Binding Tickets}" SelectedItem="{Binding Selected}" Padding="0,0,0,28">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="app:TicketSummaryDto">
+                                <StackPanel Spacing="2">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{Binding Number}" Classes="strong" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <Border Grid.Column="1" Classes="chip" Margin="8,0,0,0"
+                                                Classes.done="{Binding StatusGroup, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=Done}"
+                                                Classes.active="{Binding StatusGroup, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=Active}"
+                                                Classes.pending="{Binding StatusGroup, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=Pending}"
+                                                Classes.off="{Binding StatusGroup, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=Off}"
+                                                Classes.plain="{Binding StatusGroup, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=Planned}">
+                                            <TextBlock Text="{Binding StatusText}" />
+                                        </Border>
+                                    </Grid>
+                                    <TextBlock Text="{Binding CustomerName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding DeviceText}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    <WrapPanel>
+                                        <TextBlock Classes="muted">
+                                            <Run Text="Teslim sözü " /><Run Text="{Binding DueDate, Converter={x:Static m:Converters.Date}, ConverterParameter=date}" />
+                                        </TextBlock>
+                                        <TextBlock Text=" · gecikti" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource DangerBrush}" IsVisible="{Binding IsOverdue}" />
+                                        <TextBlock Text=" · onay bekliyor" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" IsVisible="{Binding AwaitingApproval}" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+                <Border Classes="listedge" IsVisible="{Binding #Root.IsWide}" />
+            </Panel>
+
+            <!-- ===================== Ticket / intake ===================== -->
+            <DockPanel x:Name="DetailPane">
+                <DockPanel.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                        <Binding ElementName="Root" Path="IsWide" />
+                        <Binding Path="!ShowEmpty" />
+                    </MultiBinding>
+                </DockPanel.IsVisible>
+
+                <!-- Phone: back to the list -->
+                <Border DockPanel.Dock="Top" Classes="subbar" IsVisible="{Binding !#Root.IsWide}">
+                    <Panel>
+                        <Panel IsVisible="{Binding ShowDetail}">
+                            <TextBlock Classes="bartitle" DataContext="{Binding Ticket}" x:DataType="app:TicketDto" Text="{Binding Summary.Number}" />
+                        </Panel>
+                        <TextBlock Classes="bartitle" Text="Cihaz kabul">
+                            <TextBlock.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                    <Binding Path="IsEditingIntake" />
+                                    <Binding Path="!HasTicket" />
+                                </MultiBinding>
+                            </TextBlock.IsVisible>
+                        </TextBlock>
+                        <TextBlock Classes="bartitle" Text="Kabul bilgileri">
+                            <TextBlock.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                    <Binding Path="IsEditingIntake" />
+                                    <Binding Path="HasTicket" />
+                                </MultiBinding>
+                            </TextBlock.IsVisible>
+                        </TextBlock>
+                        <Button x:Name="BackButton" Classes="back" Click="OnBack" ToolTip.Tip="Servis fişlerine dön">
+                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                <c:LineIcon Data="{StaticResource IconChevronLeft}" Width="20" Height="20" />
+                                <TextBlock Text="Geri" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Panel>
+                </Border>
+
+                <ScrollViewer x:Name="DetailScroll">
+                    <StackPanel Margin="16,16,16,0" Spacing="14" MaxWidth="760">
+
+                        <!-- ===== Nothing chosen (iPad) ===== -->
+                        <Border Classes="card" IsVisible="{Binding ShowEmpty}">
+                            <StackPanel Spacing="8">
+                                <Border Classes="iconbadge" Width="44" Height="44" CornerRadius="12" HorizontalAlignment="Left">
+                                    <c:LineIcon Data="{StaticResource IconWrench}" Width="24" Height="24" />
+                                </Border>
+                                <TextBlock Text="Bir servis fişi seçin ya da yeni cihaz kabul edin" Classes="section" Margin="0,4,0,0" />
+                                <TextBlock Classes="subtle" Text="Kabulde müşteriye kabul belgesi verin: cihaz, seri numarası, müşterinin anlattığı arıza, aksesuarlar ve cihazın görünür durumu yazılır. Teslimde servis fişi verilir; yapılan işlem, değişen parçalar ve garanti tarihleri yazar." />
+                                <TextBlock Classes="muted" Text="Belgeler Windows'taki Vernuko'dan yazdırılır." />
+                                <Button Classes="primary" Content="Cihaz kabul" Command="{Binding NewTicketCommand}" IsEnabled="{Binding CanManage}" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- ===================== Intake form ===================== -->
+                        <StackPanel x:Name="IntakeForm" Spacing="14" IsVisible="{Binding IsEditingIntake}">
+                            <StackPanel Spacing="4">
+                                <!-- On the phone the bar above already names the form. -->
+                                <Panel IsVisible="{Binding #Root.IsWide}">
+                                    <TextBlock Classes="title" Text="Cihaz kabul" IsVisible="{Binding !HasTicket}" />
+                                    <TextBlock Classes="title" Text="Kabul bilgilerini düzenle" IsVisible="{Binding HasTicket}" />
+                                </Panel>
+                                <TextBlock Classes="muted" Text="Kabul belgesine cihaz, seri numarası, müşterinin anlattığı arıza, aksesuarlar ve görünür durum yazılır." />
+                            </StackPanel>
+
+                            <!-- Customer -->
+                            <Border Classes="card">
+                                <StackPanel>
+                                    <TextBlock Text="Müşteri" Classes="section" />
+                                    <Panel Margin="0,10,0,0">
+                                        <TextBox x:Name="CustomerSearchBox" Classes="search" Text="{Binding CustomerSearch}" PlaceholderText="Ad veya telefon yazın, listeden seçin" />
+                                        <c:LineIcon Data="{StaticResource IconSearch}" Width="18" Height="18" HorizontalAlignment="Left" Margin="13,0,0,0"
+                                                    IsHitTestVisible="False" Foreground="{StaticResource TextMutedBrush}" />
+                                    </Panel>
+                                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="10" Margin="0,8,0,0" ClipToBounds="True"
+                                            IsVisible="{Binding CustomerResults.Count, Converter={x:Static m:Converters.Positive}}">
+                                        <ItemsControl ItemsSource="{Binding CustomerResults}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="app:CustomerListItem">
+                                                    <Button Classes="row inset" MinHeight="52" Padding="14,8" Click="OnPickCustomer">
+                                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                                            <Border Classes="avatar" Width="34" Height="34" CornerRadius="17">
+                                                                <TextBlock Text="{Binding FullName, Converter={x:Static vp:ServisConverters.Initials}}" FontSize="12.5" />
+                                                            </Border>
+                                                            <TextBlock Grid.Column="1" Text="{Binding FullName}" FontWeight="SemiBold" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding Phone}" Classes="muted" VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Border>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="2,10,0,0" IsVisible="{Binding Customer, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                        <c:LineIcon Data="{StaticResource IconCheck}" Width="18" Height="18" Foreground="{StaticResource SuccessBrush}" />
+                                        <TextBlock VerticalAlignment="Center" Foreground="{StaticResource SuccessBrush}" TextWrapping="Wrap" DataContext="{Binding Customer}" x:DataType="app:CustomerListItem">
+                                            <Run Text="Seçili: " /><Run Text="{Binding FullName}" FontWeight="SemiBold" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,10,0,0" Spacing="4" IsVisible="{Binding Customer, Converter={x:Static ObjectConverters.IsNull}}">
+                                        <TextBlock Classes="muted" Text="Müşteri kayıtlı değilse önce Müşteriler ekranından ekleyin." />
+                                        <Button x:Name="OpenCustomersButton" Classes="link" Padding="0" HorizontalAlignment="Left" Click="OnOpenCustomers">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <c:LineIcon Data="{StaticResource IconUsers}" Width="18" Height="18" />
+                                                <TextBlock Text="Müşteriler ekranında ekle" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Device -->
+                            <Border Classes="card">
+                                <StackPanel>
+                                    <TextBlock Text="Cihaz" Classes="section" />
+                                    <TextBlock Text="Cihaz türü" Classes="label" />
+                                    <ComboBox ItemsSource="{Binding Devices}" SelectedItem="{Binding Device}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                                    <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto">
+                                        <TextBlock Text="Marka" Classes="label" VerticalAlignment="Bottom" />
+                                        <TextBlock Grid.Column="2" Text="Model" Classes="label" VerticalAlignment="Bottom" />
+                                        <TextBox Grid.Row="1" Text="{Binding Brand}" />
+                                        <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding Model}" />
+                                    </Grid>
+                                    <TextBlock Text="Seri no / IMEI" Classes="label" />
+                                    <TextBox Text="{Binding Serial}" TextInputOptions.AutoCapitalization="False" TextInputOptions.ShowSuggestions="False" />
+                                    <TextBlock Classes="muted" Margin="2,6,0,0" Text="Cihazın etiketinden; telefonda *#06# IMEI'yi gösterir." />
+                                    <Border Classes="banner info" IsVisible="{Binding DeviceHistory.Count, Converter={x:Static m:Converters.Positive}}">
+                                        <StackPanel Spacing="4">
+                                            <TextBlock FontWeight="SemiBold" Text="Bu seri numarası daha önce servise geldi:" />
+                                            <ItemsControl ItemsSource="{Binding DeviceHistory}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="app:TicketSummaryDto">
+                                                        <TextBlock TextWrapping="Wrap">
+                                                            <Run Text="{Binding Number}" FontWeight="Medium" /><Run Text="  " />
+                                                            <Run Text="{Binding ReceivedAtUtc, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-date}" /><Run Text="  " />
+                                                            <Run Text="{Binding StatusText}" />
+                                                        </TextBlock>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Fault and intake details -->
+                            <Border Classes="card">
+                                <StackPanel>
+                                    <TextBlock Text="Arıza ve kabul" Classes="section" />
+                                    <TextBlock Text="Arıza (müşterinin anlattığı)" Classes="label" />
+                                    <TextBox Classes="multiline" Text="{Binding Complaint}" />
+                                    <TextBlock Text="Aksesuarlar" Classes="label" />
+                                    <TextBox Text="{Binding Accessories}" PlaceholderText="Şarj aleti, kılıf, SIM kart…" />
+                                    <TextBlock Text="Görünür durumu" Classes="label" />
+                                    <TextBox Text="{Binding Condition}" PlaceholderText="Çizik, kırık, sıvı teması…" />
+                                    <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto">
+                                        <TextBlock Text="Getiren" Classes="label" VerticalAlignment="Bottom" />
+                                        <TextBlock Grid.Column="2" Text="Teknisyen" Classes="label" VerticalAlignment="Bottom" />
+                                        <TextBox Grid.Row="1" Text="{Binding BroughtBy}" TextInputOptions.ContentType="Name" />
+                                        <ComboBox Grid.Row="1" Grid.Column="2" ItemsSource="{Binding Staff}" SelectedItem="{Binding Technician}" PlaceholderText="Atanmadı">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="app:StaffDto">
+                                                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto">
+                                        <TextBlock Text="Teslim sözü" Classes="label" VerticalAlignment="Bottom" />
+                                        <TextBlock Grid.Column="2" Text="Cihaz şifresi" Classes="label" VerticalAlignment="Bottom" />
+                                        <CalendarDatePicker Grid.Row="1" SelectedDate="{Binding PromisedDate}" PlaceholderText="20 iş günü" HorizontalAlignment="Stretch" MinHeight="48" />
+                                        <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding UnlockCode}" PlaceholderText="İsteğe bağlı"
+                                                 TextInputOptions.IsSensitive="True" TextInputOptions.ShowSuggestions="False" TextInputOptions.AutoCapitalization="False" />
+                                    </Grid>
+                                    <TextBlock Classes="muted" Margin="2,6,0,0" Text="Teslim sözü boş bırakılırsa 20 iş günü sonrası yazılır." />
+                                    <CheckBox IsChecked="{Binding OnSite}" Margin="0,8,0,0">
+                                        <TextBlock Text="Yerinde servis (cihaz müşterinin adresinde)" TextWrapping="Wrap" />
+                                    </CheckBox>
+                                    <StackPanel IsVisible="{Binding OnSite}">
+                                        <TextBlock Text="Servis adresi" Classes="label" />
+                                        <TextBox Classes="multiline" MinHeight="72" Text="{Binding SiteAddress}" />
+                                    </StackPanel>
+                                    <Border Classes="panelnote" Margin="0,12,0,0">
+                                        <Grid ColumnDefinitions="Auto,*">
+                                            <c:LineIcon Data="{StaticResource IconLock}" Width="18" Height="18" VerticalAlignment="Top" Foreground="{StaticResource TextSecondaryBrush}" />
+                                            <TextBlock Grid.Column="1" Classes="muted" Margin="10,0,0,0"
+                                                       Text="Cihaz şifresini yalnızca onarım için gerekiyorsa isteyin. Şifre şifrelenmiş saklanır, kabul belgesine ve servis fişine yazılmaz, her görüntüleme kaydedilir ve teslimde silinir." />
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <Button x:Name="SaveIntakeButton" Classes="primary wide" Content="Kaydet" Command="{Binding SaveIntakeCommand}" IsEnabled="{Binding CanManage}" />
+                            <Button Classes="wide" Content="Vazgeç" Command="{Binding CancelIntakeCommand}" />
+                        </StackPanel>
+
+                        <!-- ===================== One ticket ===================== -->
+                        <StackPanel x:Name="TicketDetail" Spacing="14" IsVisible="{Binding ShowDetail}">
+                            <!-- Header: number, status, customer, device -->
+                            <Border Classes="card">
+                                <StackPanel Spacing="2">
+                                    <StackPanel Spacing="2" DataContext="{Binding Ticket}" x:DataType="app:TicketDto">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{Binding Summary.Number}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <Border Grid.Column="1" Classes="chip" Margin="8,0,0,0"
+                                                    Classes.done="{Binding Summary.StatusGroup, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=Done}"
+                                                    Classes.active="{Binding Summary.StatusGroup, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=Active}"
+                                                    Classes.pending="{Binding Summary.StatusGroup, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=Pending}"
+                                                    Classes.off="{Binding Summary.StatusGroup, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=Off}"
+                                                    Classes.plain="{Binding Summary.StatusGroup, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=Planned}">
+                                                <TextBlock Text="{Binding Summary.StatusText}" />
+                                            </Border>
+                                        </Grid>
+                                        <TextBlock Text="{Binding Summary.CustomerName}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                        <TextBlock Text="{Binding Summary.CustomerPhone}" Classes="subtle" />
+                                        <Border Classes="divider" Margin="0,10" />
+                                        <StackPanel Spacing="7">
+                                            <Grid ColumnDefinitions="112,*">
+                                                <TextBlock Classes="key" Text="Cihaz" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding Summary.DeviceText}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="112,*">
+                                                <TextBlock Classes="key" Text="Seri no" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding Intake.SerialNumber, TargetNullValue='—'}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="112,*">
+                                                <TextBlock Classes="key" Text="Arıza" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding Intake.Complaint}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="112,*" IsVisible="{Binding Intake.Accessories, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                <TextBlock Classes="key" Text="Aksesuarlar" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding Intake.Accessories}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="112,*" IsVisible="{Binding Intake.Condition, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                <TextBlock Classes="key" Text="Görünür durumu" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding Intake.Condition}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="112,*">
+                                                <TextBlock Classes="key" Text="Kabul" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding Summary.ReceivedAtUtc, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-datetime}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="112,*" IsVisible="{Binding Intake.BroughtBy, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                <TextBlock Classes="key" Text="Getiren" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding Intake.BroughtBy}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="112,*">
+                                                <TextBlock Classes="key" Text="Teslim sözü" />
+                                                <WrapPanel Grid.Column="1">
+                                                    <TextBlock Classes="value" Text="{Binding Summary.DueDate, Converter={x:Static m:Converters.Date}, ConverterParameter=date}" />
+                                                    <TextBlock Text=" · gecikti" FontWeight="SemiBold" Foreground="{StaticResource DangerBrush}" IsVisible="{Binding Summary.IsOverdue}" />
+                                                </WrapPanel>
+                                            </Grid>
+                                            <Grid ColumnDefinitions="112,*">
+                                                <TextBlock Classes="key" Text="Teknisyen" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding Summary.TechnicianName, TargetNullValue='atanmadı'}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="112,*" IsVisible="{Binding Intake.OnSite}">
+                                                <TextBlock Classes="key" Text="Yerinde servis" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding Intake.SiteAddress, TargetNullValue='adres yazılmadı'}" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <!-- Unlock code: shown only on request, every view is logged -->
+                                    <Border Classes="panelnote" Margin="0,12,0,0" IsVisible="{Binding #Root.HasUnlockCode}">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <c:LineIcon Data="{StaticResource IconLock}" Width="18" Height="18" Foreground="{StaticResource TextSecondaryBrush}" />
+                                            <StackPanel Grid.Column="1" Margin="10,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Cihaz şifresi kayıtlı." />
+                                                <TextBlock Text="{Binding RevealedCode}" Classes="mono" FontSize="19" FontWeight="SemiBold" Margin="0,2,0,0"
+                                                           IsVisible="{Binding RevealedCode, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                            </StackPanel>
+                                            <Button x:Name="RevealCodeButton" Grid.Column="2" Classes="link" Content="Göster" Command="{Binding RevealCodeCommand}" IsEnabled="{Binding CanManage}"
+                                                    IsVisible="{Binding RevealedCode, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- Same-fault warranty -->
+                                    <Border Classes="banner info" IsVisible="{Binding WarrantyText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="{Binding WarrantyText}" />
+                                            <Button Content="Garanti kapsamına al" Command="{Binding LinkWarrantyCommand}" IsVisible="{Binding CanLinkWarranty}" IsEnabled="{Binding CanManage}" HorizontalAlignment="Left" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Classes="divider" Margin="0,12,0,8" />
+                                    <TextBlock Classes="muted" Text="Kabul belgesi ve servis fişi Windows'taki Vernuko'dan yazdırılır." />
+                                    <Button x:Name="EditIntakeButton" Classes="wide" Margin="0,10,0,0" Command="{Binding EditIntakeCommand}" IsEnabled="{Binding CanManage}" IsVisible="{Binding IsOpenTicket}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <c:LineIcon Data="{StaticResource IconEdit}" Width="18" Height="18" />
+                                            <TextBlock Text="Kabul bilgilerini düzenle" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Sections -->
+                            <Border x:Name="TicketTabs" Classes="segments">
+                                <Grid ColumnDefinitions="*,*,*,*">
+                                    <Button x:Name="WorkTab" Classes="segment" Tag="work" Click="OnTab" Content="İşlem"
+                                            Classes.selected="{Binding #Root.Tab, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=work}" />
+                                    <Button x:Name="PartsTab" Grid.Column="1" Classes="segment" Tag="parts" Click="OnTab" Content="Parçalar"
+                                            Classes.selected="{Binding #Root.Tab, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=parts}" />
+                                    <Button x:Name="DeliveryTab" Grid.Column="2" Classes="segment" Tag="delivery" Click="OnTab" Content="Teslim"
+                                            Classes.selected="{Binding #Root.Tab, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=delivery}" />
+                                    <Button x:Name="HistoryTab" Grid.Column="3" Classes="segment" Tag="history" Click="OnTab" Content="Geçmiş"
+                                            Classes.selected="{Binding #Root.Tab, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=history}" />
+                                </Grid>
+                            </Border>
+
+                            <!-- ===== İşlem: status, diagnosis, price and approval ===== -->
+                            <StackPanel Spacing="14" IsVisible="{Binding #Root.Tab, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=work}">
+                                <Border Classes="card" IsVisible="{Binding IsOpenTicket}">
+                                    <StackPanel>
+                                        <TextBlock Text="Durum" Classes="section" />
+                                        <TextBlock Classes="muted" Margin="0,2,0,0" Text="Dokunduğunuz duruma geçer; şu anki durum çerçeveli gösterilir." />
+                                        <TextBlock Text="Açıklama (onarılamadıysa nedeni zorunlu)" Classes="label" />
+                                        <TextBox Text="{Binding StatusReason}" PlaceholderText="Ör. kamera modülü sipariş edildi" />
+                                        <CheckBox IsChecked="{Binding NotifyCustomer}" Margin="0,6,0,0">
+                                            <TextBlock Text="Hazır olunca müşteriye SMS gönder (Mesajlar ayarlıysa)" TextWrapping="Wrap" />
+                                        </CheckBox>
+                                        <Grid ColumnDefinitions="*,10,*" RowDefinitions="Auto,10,Auto,10,Auto" Margin="0,10,0,0">
+                                            <Button x:Name="StatusDiagnosing" Classes="tile status" Command="{Binding MoveCommand}" CommandParameter="Diagnosing" IsEnabled="{Binding CanManage}"
+                                                    Classes.selected="{Binding #Root.TicketStatus, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=Diagnosing}">
+                                                <StackPanel Spacing="5" HorizontalAlignment="Center">
+                                                    <c:LineIcon Data="{StaticResource IconSearch}" HorizontalAlignment="Center" Foreground="{StaticResource InfoBrush}" />
+                                                    <TextBlock Text="Arıza tespitinde" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button x:Name="StatusAwaitingParts" Grid.Column="2" Classes="tile status" Command="{Binding MoveCommand}" CommandParameter="AwaitingParts" IsEnabled="{Binding CanManage}"
+                                                    Classes.selected="{Binding #Root.TicketStatus, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=AwaitingParts}">
+                                                <StackPanel Spacing="5" HorizontalAlignment="Center">
+                                                    <c:LineIcon Data="{StaticResource IconBox}" HorizontalAlignment="Center" Foreground="{StaticResource WarningBrush}" />
+                                                    <TextBlock Text="Parça bekliyor" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button x:Name="StatusRepairing" Grid.Row="2" Classes="tile status" Command="{Binding MoveCommand}" CommandParameter="Repairing" IsEnabled="{Binding CanManage}"
+                                                    Classes.selected="{Binding #Root.TicketStatus, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=Repairing}">
+                                                <StackPanel Spacing="5" HorizontalAlignment="Center">
+                                                    <c:LineIcon Data="{StaticResource IconWrench}" HorizontalAlignment="Center" Foreground="{StaticResource InfoBrush}" />
+                                                    <TextBlock Text="Onarımda" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button x:Name="StatusReady" Grid.Row="2" Grid.Column="2" Classes="tile status" Command="{Binding MoveCommand}" CommandParameter="Ready" IsEnabled="{Binding CanManage}"
+                                                    Classes.selected="{Binding #Root.TicketStatus, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=Ready}">
+                                                <StackPanel Spacing="5" HorizontalAlignment="Center">
+                                                    <c:LineIcon Data="{StaticResource IconCheck}" HorizontalAlignment="Center" Foreground="{StaticResource SuccessBrush}" />
+                                                    <TextBlock Text="Teslime hazır" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button x:Name="StatusUnrepairable" Grid.Row="4" Grid.ColumnSpan="3" Classes="tile status danger" Command="{Binding MoveCommand}" CommandParameter="Unrepairable" IsEnabled="{Binding CanManage}"
+                                                    Classes.selected="{Binding #Root.TicketStatus, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=Unrepairable}">
+                                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                                                    <c:LineIcon Data="{StaticResource IconClose}" Width="20" Height="20" />
+                                                    <TextBlock Text="Onarılamadı" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Classes="card">
+                                    <StackPanel>
+                                        <TextBlock Text="Tespit ve yapılan işlem" Classes="section" />
+                                        <TextBlock Text="Tespit (teknisyen)" Classes="label" />
+                                        <TextBox Classes="multiline" Text="{Binding Diagnosis}" IsReadOnly="{Binding !IsOpenTicket}" />
+                                        <TextBlock Text="Yapılan işlem (servis fişine yazılır)" Classes="label" />
+                                        <TextBox Classes="multiline" Text="{Binding WorkDone}" IsReadOnly="{Binding !IsOpenTicket}" />
+                                        <Button x:Name="SaveDiagnosisButton" Classes="wide" Content="Kaydet" Command="{Binding SaveDiagnosisCommand}" IsEnabled="{Binding CanManage}" IsVisible="{Binding IsOpenTicket}" Margin="0,12,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Classes="card">
+                                    <StackPanel>
+                                        <TextBlock Text="Fiyat teklifi ve müşteri onayı" Classes="section" />
+                                        <Border Classes="banner" Classes.warn="{Binding IsApprovalPending}" Classes.info="{Binding !IsApprovalPending}" Margin="0,10,0,0">
+                                            <TextBlock Text="{Binding ApprovalText}" />
+                                        </Border>
+                                        <StackPanel IsVisible="{Binding IsOpenTicket}">
+                                            <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto">
+                                                <TextBlock Text="Teklif (₺, KDV dahil)" Classes="label" VerticalAlignment="Bottom" />
+                                                <TextBlock Grid.Column="2" Text="Onaylanmazsa tespit ücreti (₺)" Classes="label" VerticalAlignment="Bottom" />
+                                                <TextBox Grid.Row="1" Text="{Binding Estimate}" TextInputOptions.ContentType="Number" />
+                                                <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding DiagnosticFee}" TextInputOptions.ContentType="Number" />
+                                            </Grid>
+                                            <Button x:Name="SetEstimateButton" Classes="wide" Content="Teklifi kaydet" Command="{Binding SetEstimateCommand}" IsEnabled="{Binding CanManage}" Margin="0,12,0,0" />
+                                            <StackPanel IsVisible="{Binding IsApprovalPending}">
+                                                <Border Classes="divider" Margin="0,16,0,2" />
+                                                <TextBlock Text="Müşterinin cevabı" Classes="strong" Margin="0,10,0,0" />
+                                                <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto">
+                                                    <TextBlock Text="Onay nasıl alındı" Classes="label" VerticalAlignment="Bottom" />
+                                                    <TextBlock Grid.Column="2" Text="Onay veren" Classes="label" VerticalAlignment="Bottom" />
+                                                    <ComboBox Grid.Row="1" ItemsSource="{Binding ApprovalChannels}" SelectedItem="{Binding ApprovalChannel}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                                                    <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding ApprovedBy}" TextInputOptions.ContentType="Name" />
+                                                </Grid>
+                                                <Button x:Name="ApproveButton" Classes="primary wide" Content="Müşteri onayladı" Command="{Binding ApproveCommand}" IsEnabled="{Binding CanManage}" Margin="0,14,0,0" />
+                                                <Grid ColumnDefinitions="*,10,*" Margin="0,10,0,0">
+                                                    <Button Classes="wide" Content="Onaylamadı" Command="{Binding DeclineCommand}" IsEnabled="{Binding CanManage}" />
+                                                    <Button Grid.Column="2" Classes="ghost wide" Content="Teklifi geri çek" Command="{Binding WithdrawEstimateCommand}" IsEnabled="{Binding CanManage}" />
+                                                </Grid>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- ===== Parçalar: parts and labour ===== -->
+                            <StackPanel Spacing="14" IsVisible="{Binding #Root.Tab, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=parts}">
+                                <Border Classes="card" Padding="0" ClipToBounds="True">
+                                    <StackPanel>
+                                        <TextBlock Text="Parça ve işçilik" Classes="section" Margin="16,14,16,10" />
+                                        <TextBlock Text="Henüz parça veya işçilik eklenmedi." Classes="muted" Margin="16,0,16,14" IsVisible="{Binding !#Root.LineCount}" />
+                                        <ItemsControl ItemsSource="{Binding #Root.Lines}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="app:TicketLineDto">
+                                                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,8,4,8">
+                                                        <Grid ColumnDefinitions="*,Auto,Auto">
+                                                            <StackPanel VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Description}" FontWeight="Medium" TextWrapping="Wrap" />
+                                                                <WrapPanel>
+                                                                    <TextBlock Classes="muted"><Run Text="{Binding Quantity}" /><Run Text=" × " /><Run Text="{Binding UnitPriceMinor, Converter={x:Static m:Converters.Money}}" /></TextBlock>
+                                                                    <TextBlock Classes="muted" Text="{Binding StaffName, StringFormat=' · {0}'}"
+                                                                               IsVisible="{Binding StaffName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                                </WrapPanel>
+                                                            </StackPanel>
+                                                            <TextBlock Grid.Column="1" Classes="amount" Text="{Binding TotalMinor, Converter={x:Static m:Converters.Money}}" VerticalAlignment="Center" Margin="10,0,2,0" />
+                                                            <Button Grid.Column="2" Classes="icon" ToolTip.Tip="Kaldır" Foreground="{StaticResource TextMutedBrush}"
+                                                                    Click="OnRemoveLine" IsVisible="{Binding #Root.CanEditLines}">
+                                                                <c:LineIcon Data="{StaticResource IconClose}" Width="18" Height="18" />
+                                                            </Button>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Background="{StaticResource SurfaceAltBrush}" Padding="16,12">
+                                            <TextBlock Text="{Binding AmountDueText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Classes="card" IsVisible="{Binding IsOpenTicket}">
+                                    <StackPanel>
+                                        <TextBlock Text="Parça ekle" Classes="section" />
+                                        <TextBlock Text="Parça (barkod, kod veya ad)" Classes="label" />
+                                        <TextBox x:Name="PartBox" Text="{Binding PartCode}" PlaceholderText="Ör. ekran, batarya" TextInputOptions.ShowSuggestions="False" />
+                                        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="10" Margin="0,8,0,0" ClipToBounds="True"
+                                                IsVisible="{Binding #Root.PartSuggestions.Count, Converter={x:Static m:Converters.Positive}}">
+                                            <ItemsControl ItemsSource="{Binding #Root.PartSuggestions}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="app:ProductDto">
+                                                        <Button Classes="row inset" MinHeight="52" Padding="14,8" Click="OnPickPart">
+                                                            <Grid ColumnDefinitions="*,Auto">
+                                                                <StackPanel>
+                                                                    <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                                                                    <TextBlock Classes="muted">
+                                                                        <Run Text="{Binding Sku, TargetNullValue='kodsuz'}" /><Run Text=" · stok " /><Run Text="{Binding StockText}" />
+                                                                    </TextBlock>
+                                                                </StackPanel>
+                                                                <TextBlock Grid.Column="1" Classes="amount" Text="{Binding SalePriceMinor, Converter={x:Static m:Converters.Money}}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                            </Grid>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Border>
+                                        <Grid ColumnDefinitions="92,12,*" RowDefinitions="Auto,Auto">
+                                            <TextBlock Text="Adet" Classes="label" />
+                                            <TextBox Grid.Row="1" Text="{Binding PartQuantity}" TextInputOptions.ContentType="Digits" HorizontalContentAlignment="Center" />
+                                            <Button x:Name="AddPartButton" Grid.Row="1" Grid.Column="2" Classes="wide" Content="Parça ekle" Command="{Binding AddPartCommand}" IsEnabled="{Binding CanManage}" MinHeight="48" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Classes="card" IsVisible="{Binding IsOpenTicket}">
+                                    <StackPanel>
+                                        <TextBlock Text="İşçilik ekle" Classes="section" />
+                                        <TextBlock Text="Kayıtlı işçilik" Classes="label" />
+                                        <ComboBox ItemsSource="{Binding LaborItems}" SelectedItem="{Binding LaborItem}" PlaceholderText="Listeden seçin (isteğe bağlı)">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="app:ServiceDto">
+                                                    <Grid ColumnDefinitions="*,Auto">
+                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding DisplayPrice}" Classes="muted" Margin="10,0,0,0" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <TextBlock Text="İşçilik" Classes="label" />
+                                        <TextBox Text="{Binding LaborText}" PlaceholderText="Ör. ekran değişimi" />
+                                        <Grid ColumnDefinitions="120,12,*" RowDefinitions="Auto,Auto">
+                                            <TextBlock Text="Ücret (₺)" Classes="label" />
+                                            <TextBox Grid.Row="1" Text="{Binding LaborPrice}" TextInputOptions.ContentType="Number" />
+                                            <Button x:Name="AddLaborButton" Grid.Row="1" Grid.Column="2" Classes="wide" Content="İşçilik ekle" Command="{Binding AddLaborCommand}" IsEnabled="{Binding CanManage}" MinHeight="48" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Classes="muted" Margin="4,0" IsVisible="{Binding IsOpenTicket}"
+                                           Text="Eklenen parça stoktan düşer; kaldırırsanız stoğa geri döner. Garanti kapsamındaki onarımda işçilik ücreti alınmaz." />
+                            </StackPanel>
+
+                            <!-- ===== Teslim: deposit, delivery ===== -->
+                            <StackPanel Spacing="14" IsVisible="{Binding #Root.Tab, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=delivery}">
+                                <!-- What the customer pays at delivery (the deposit already taken is deducted) -->
+                                <Border Classes="card" IsVisible="{Binding IsOpenTicket}">
+                                    <StackPanel Spacing="4">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="Teslimde alınacak" Classes="subtle" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Classes="amount" FontSize="22" Text="{Binding #Root.RemainingText}" />
+                                        </Grid>
+                                        <TextBlock Text="{Binding AmountDueText}" Classes="muted" IsVisible="{Binding #Root.HasDeposits}" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Classes="card" IsVisible="{Binding IsOpenTicket}">
+                                    <StackPanel>
+                                        <TextBlock Text="Kapora (nakit)" Classes="section" />
+                                        <Grid ColumnDefinitions="*,12,Auto" Margin="0,12,0,0">
+                                            <TextBox Text="{Binding Deposit}" TextInputOptions.ContentType="Number" />
+                                            <Button x:Name="DepositButton" Grid.Column="2" Content="Kapora al" Command="{Binding TakeDepositCommand}" IsEnabled="{Binding CanManage}" MinHeight="48" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Classes="card" IsVisible="{Binding IsOpenTicket}">
+                                    <StackPanel>
+                                        <TextBlock Text="Teslim" Classes="section" />
+                                        <TextBlock Text="Teslim alan" Classes="label" />
+                                        <TextBox Text="{Binding DeliveredTo}" TextInputOptions.ContentType="Name" />
+                                        <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto">
+                                            <TextBlock Text="Nakit (₺)" Classes="label" />
+                                            <TextBlock Grid.Column="2" Text="Kart (₺)" Classes="label" />
+                                            <TextBox Grid.Row="1" Text="{Binding PayCash}" TextInputOptions.ContentType="Number" />
+                                            <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding PayCard}" TextInputOptions.ContentType="Number" />
+                                        </Grid>
+                                        <TextBlock Classes="muted" Margin="2,10,0,0"
+                                                   Text="Ödenmeyen kısım müşterinin hesabına yazılır. Teslimde cihaz şifresi silinir; servis fişini Windows'taki Vernuko'dan yazdırıp imzalatın." />
+                                        <Button x:Name="DeliverButton" Classes="primary wide" Content="Cihazı teslim et" Command="{Binding DeliverCommand}" IsEnabled="{Binding CanManage}" Margin="0,14,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Classes="card" IsVisible="{Binding !IsOpenTicket}">
+                                    <StackPanel Spacing="7" DataContext="{Binding Ticket}" x:DataType="app:TicketDto">
+                                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+                                            <c:LineIcon Data="{StaticResource IconCheck}" Foreground="{StaticResource SuccessBrush}" />
+                                            <TextBlock Text="Teslim edildi" Classes="section" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <Grid ColumnDefinitions="150,*">
+                                            <TextBlock Classes="key" Text="Tarih" />
+                                            <TextBlock Grid.Column="1" Classes="value" Text="{Binding DeliveredAtUtc, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-datetime}" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="150,*">
+                                            <TextBlock Classes="key" Text="Teslim alan" />
+                                            <TextBlock Grid.Column="1" Classes="value" Text="{Binding DeliveredTo}" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="150,*">
+                                            <TextBlock Classes="key" Text="Alınan toplam" />
+                                            <TextBlock Grid.Column="1" Classes="value amount" Text="{Binding TotalChargedMinor, Converter={x:Static m:Converters.Money}}" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="150,*">
+                                            <TextBlock Classes="key" Text="Aynı arıza garantisi" />
+                                            <TextBlock Grid.Column="1" Classes="value" Text="{Binding SameFaultWarrantyUntil, Converter={x:Static m:Converters.Date}, ConverterParameter=date}" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="150,*">
+                                            <TextBlock Classes="key" Text="Parça garantisi" />
+                                            <TextBlock Grid.Column="1" Classes="value" Text="{Binding PartsWarrantyUntil, Converter={x:Static m:Converters.Date}, ConverterParameter=date}" />
+                                        </Grid>
+                                        <TextBlock Classes="muted" Margin="0,6,0,0" Text="Servis fişi Windows'taki Vernuko'dan yazdırılır." />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- ===== Geçmiş ===== -->
+                            <Border Classes="card" IsVisible="{Binding #Root.Tab, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=history}">
+                                <StackPanel>
+                                    <TextBlock Text="Fiş geçmişi" Classes="section" Margin="0,0,0,6" />
+                                    <ItemsControl ItemsSource="{Binding #Root.History}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="app:TicketEventDto">
+                                                <Grid ColumnDefinitions="Auto,*" Margin="0,7">
+                                                    <Ellipse Width="8" Height="8" Fill="{StaticResource AccentBrush}" VerticalAlignment="Top" Margin="2,7,12,0" />
+                                                    <StackPanel Grid.Column="1" Spacing="1">
+                                                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                                                        <TextBlock Classes="muted"><Run Text="{Binding AtUtc, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-datetime}" /><Run Text="{Binding UserName, StringFormat=' · {0}'}" /></TextBlock>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Room for the message toast and the home indicator -->
+                        <Border Height="96" />
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Grid>
+
+        <!-- ===== Messages of the page: a toast at the bottom, tap to close ===== -->
+        <Button x:Name="Toast" Classes="toast" Click="OnDismissMessages" Margin="16,0,16,28">
+            <Button.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                    <Binding Path="HasError" />
+                    <Binding Path="HasInfo" />
+                </MultiBinding>
+            </Button.IsVisible>
+            <StackPanel>
+                <Border Classes="banner error" IsVisible="{Binding HasError}">
+                    <Grid ColumnDefinitions="Auto,*">
+                        <c:LineIcon Data="{StaticResource IconWarning}" Width="20" Height="20" VerticalAlignment="Top" Foreground="{StaticResource DangerBrush}" />
+                        <TextBlock Grid.Column="1" Text="{Binding ErrorMessage}" Margin="10,1,0,0" />
+                    </Grid>
+                </Border>
+                <Border Classes="banner info" IsVisible="{Binding HasInfo}">
+                    <Grid ColumnDefinitions="Auto,*">
+                        <c:LineIcon Data="{StaticResource IconCheck}" Width="20" Height="20" VerticalAlignment="Top" Foreground="{StaticResource InfoBrush}" />
+                        <TextBlock Grid.Column="1" Text="{Binding InfoMessage}" Margin="10,1,0,0" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </Button>
+    </Grid>
+</v:MobilePage>

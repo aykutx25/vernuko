@@ -1,0 +1,104 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Vernuko.Mobile.Controls"
+             xmlns:m="using:Vernuko.Mobile"
+             xmlns:pg="using:Vernuko.Presentation.Pages"
+             xmlns:cs="using:Vernuko.Application.Services"
+             x:Class="Vernuko.Mobile.Views.Pages.GiftCardsView"
+             x:Name="Root"
+             x:DataType="pg:GiftCardsViewModel">
+    <UserControl.Styles>
+        <StyleInclude Source="avares://Vernuko.Mobile/Views/Pages/ServisStyles.axaml" />
+    </UserControl.Styles>
+
+    <!-- Ödemeler › Hediye kartları: shown inside a card of the payments screen (sale, look-up, cancel). Paying with a
+         card is done in the payment sheet. -->
+    <StackPanel>
+        <Grid ColumnDefinitions="Auto,*">
+            <Border Classes="iconbadge"><c:LineIcon Data="{StaticResource IconCard}" /></Border>
+            <TextBlock Grid.Column="1" Text="Hediye kartları" Classes="section" VerticalAlignment="Center" Margin="10,0,0,0" />
+        </Grid>
+        <Border x:Name="ErrorBanner" Classes="banner error" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+        <Border x:Name="InfoBanner" Classes="banner info" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
+
+        <!-- Sell -->
+        <TextBlock Text="Satın alan müşteri" Classes="label" />
+        <TextBox Text="{Binding BuyerSearch}" PlaceholderText="Ad soyad veya telefon" TextInputOptions.ContentType="Name" />
+        <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto,Auto,Auto">
+            <TextBlock Text="Tutar (₺)" Classes="label" VerticalAlignment="Bottom" />
+            <TextBlock Grid.Column="2" Text="Ödeme" Classes="label" VerticalAlignment="Bottom" />
+            <TextBox Grid.Row="1" Text="{Binding Amount}" TextInputOptions.ContentType="Number" />
+            <ComboBox Grid.Row="1" Grid.Column="2" ItemsSource="{Binding Methods}" SelectedItem="{Binding Method}" DisplayMemberBinding="{ReflectionBinding Label}" />
+            <TextBlock Grid.Row="2" Text="Kime (isteğe bağlı)" Classes="label" VerticalAlignment="Bottom" />
+            <TextBlock Grid.Row="2" Grid.Column="2" Text="Geçerlilik (gün)" Classes="label" VerticalAlignment="Bottom" />
+            <TextBox Grid.Row="3" Text="{Binding RecipientName}" TextInputOptions.ContentType="Name" />
+            <TextBox Grid.Row="3" Grid.Column="2" Text="{Binding ValidDays}" PlaceholderText="Boş: süresiz" TextInputOptions.ContentType="Digits" />
+        </Grid>
+        <Button x:Name="SellButton" Classes="primary wide" Content="Hediye kartı sat" Command="{Binding SellCommand}" Margin="0,14,0,0" />
+
+        <Border Classes="divider" Margin="0,18,0,2" />
+
+        <!-- Look up a card -->
+        <TextBlock Text="Kart sorgula" Classes="label" />
+        <Grid ColumnDefinitions="*,10,Auto">
+            <TextBox x:Name="LookupBox" Text="{Binding LookupCode}" PlaceholderText="HK-XXXX-XXXX" FontFamily="Menlo, Consolas, monospace"
+                     TextInputOptions.Uppercase="True" TextInputOptions.ShowSuggestions="False" TextInputOptions.ReturnKeyType="Search" />
+            <Button x:Name="LookupButton" Grid.Column="2" Content="Sorgula" Command="{Binding LookupCommand}" MinHeight="48" />
+        </Grid>
+        <Border Classes="panelnote" Margin="0,10,0,0" Padding="14,12" IsVisible="{Binding Found, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <StackPanel Spacing="4">
+                <StackPanel Spacing="4" DataContext="{Binding Found}" x:DataType="cs:GiftCardDto">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding Code}" Classes="mono" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <Border Grid.Column="1" Classes="chip" Margin="8,0,0,0"
+                                Classes.done="{Binding StatusText, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=Geçerli}"
+                                Classes.plain="{Binding StatusText, Converter={x:Static m:Converters.EnumIsNot}, ConverterParameter=Geçerli}">
+                            <TextBlock Text="{Binding StatusText}" />
+                        </Border>
+                    </Grid>
+                    <TextBlock Margin="0,4,0,0">
+                        <Run Text="{Binding BalanceMinor, Converter={x:Static m:Converters.Money}}" FontSize="20" FontWeight="SemiBold" />
+                        <Run Text="{Binding InitialMinor, Converter={x:Static m:Converters.Money}, StringFormat='kalan / {0}'}" Foreground="{StaticResource TextMutedBrush}" />
+                    </TextBlock>
+                    <TextBlock Classes="muted"><Run Text="Alan: " /><Run Text="{Binding BuyerName}" /><Run Text=" · Kime: " /><Run Text="{Binding RecipientName, TargetNullValue='—'}" /></TextBlock>
+                    <ItemsControl ItemsSource="{Binding Entries}" Margin="0,6,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="cs:GiftCardEntryDto">
+                                <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                                    <TextBlock Classes="muted"><Run Text="{Binding AtUtc, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-date}" /><Run Text="  " /><Run Text="{Binding KindName}" /></TextBlock>
+                                    <TextBlock Grid.Column="1" Classes="amount" Text="{Binding AmountMinor, Converter={x:Static m:Converters.Money}}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+                <Button Classes="ghost danger" Content="Kartı iptal et…" Command="{Binding VoidCommand}" HorizontalAlignment="Left" Padding="0,10" />
+            </StackPanel>
+        </Border>
+
+        <!-- Cards that can still be used: tap one to see it -->
+        <StackPanel IsVisible="{Binding Active.Count, Converter={x:Static m:Converters.Positive}}">
+            <TextBlock Classes="label"><Run Text="Geçerli kartlar (" /><Run Text="{Binding Active.Count}" /><Run Text=")" /></TextBlock>
+            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
+                <ItemsControl ItemsSource="{Binding Active}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="cs:GiftCardDto">
+                            <Button Classes="row inset" MinHeight="52" Padding="12,8" Click="OnShowCard">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Code}" Classes="mono" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Classes="muted" TextTrimming="CharacterEllipsis" Text="{Binding BuyerName}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Classes="amount" Text="{Binding BalanceMinor, Converter={x:Static m:Converters.Money}}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+        </StackPanel>
+
+        <TextBlock Classes="muted" Margin="0,12,0,0"
+                   Text="Kartla ödeme: müşterinin ödeme penceresinde yöntem olarak &quot;Hediye kartı&quot; seçip kodu girin. Satışta para kasaya girer; kartla ödemede kasaya yeni para girmez." />
+    </StackPanel>
+</UserControl>
