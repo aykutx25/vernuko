@@ -416,6 +416,30 @@ public class ServisScreenTests
         window.Close();
     }
 
+    /// <summary>iPad upright: the side menu leaves about 570 pt, so the screens use the phone layout in that column.</summary>
+    [AvaloniaFact]
+    public async Task Portrait_ipad_shows_one_column_next_to_the_menu()
+    {
+        BindingErrors.Sink.Take();
+        await using var phone = await Phone.StartAsync(Device.IPadPortrait, BusinessMode.TeknikServis, "servis-dikey");
+        await phone.LoginDemoAsync(BusinessMode.TeknikServis);
+        await phone.GoAsync("servicetickets");
+        var tickets = Screen.Page<ServiceTicketsView>(phone);
+        Assert.False(tickets.IsWide);
+        var vm = Assert.IsType<ServiceTicketsViewModel>(tickets.DataContext);
+        await Screen.TapItemAsync(phone, Screen.Named<ListBox>(phone, "TicketList"), vm.Tickets.First(t => t.AwaitingApproval));
+        Screen.Check(phone, "01-fis");
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "PartsTab"));
+        Screen.Check(phone, "02-parcalar");
+
+        await phone.GoAsync("customers");
+        var customers = Assert.IsType<CustomersViewModel>(Screen.Page<CustomersView>(phone).DataContext);
+        await Screen.TapItemAsync(phone, Screen.Named<ListBox>(phone, "CustomerList"), customers.Results[0]);
+        Screen.Check(phone, "03-musteri");
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "EditButton"));
+        Screen.Check(phone, "04-musteri-duzenle");
+    }
+
     /// <summary>A small picture standing in for a photo of the device (PNG).</summary>
     private static byte[] SamplePhoto()
     {

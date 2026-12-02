@@ -30,8 +30,6 @@ public partial class CustomersView : MobilePage
 
     public static readonly StyledProperty<string> SectionTitleProperty = AvaloniaProperty.Register<CustomersView, string>(nameof(SectionTitle), string.Empty);
 
-    public static readonly StyledProperty<string> CustomerNameProperty = AvaloniaProperty.Register<CustomersView, string>(nameof(CustomerName), string.Empty);
-
     public static readonly StyledProperty<bool> IsArchivedProperty = AvaloniaProperty.Register<CustomersView, bool>(nameof(IsArchived));
 
     private const double ListWidth = 340;
@@ -107,12 +105,6 @@ public partial class CustomersView : MobilePage
     {
         get => GetValue(SectionTitleProperty);
         set => SetValue(SectionTitleProperty, value);
-    }
-
-    public string CustomerName
-    {
-        get => GetValue(CustomerNameProperty);
-        set => SetValue(CustomerNameProperty, value);
     }
 
     public bool IsArchived
@@ -239,7 +231,6 @@ public partial class CustomersView : MobilePage
         ShowCard = selected && !editing && !inSection;
         InSection = inSection;
         ShowBar = !IsWide || inSection;
-        CustomerName = name;
         SectionTitle = SectionTitles.GetValueOrDefault(Section, string.Empty);
         IsArchived = _vm?.Details?.State == "Archived";
         BarTitle = editing ? (_vm!.IsNew ? "Yeni müşteri" : "Müşteriyi düzenle") : name;
