@@ -10,6 +10,9 @@ public sealed partial class ViewLocator
     static partial void RegisterServis(Dictionary<Type, Func<Control>> views)
     {
         views[typeof(ServiceTicketsViewModel)] = () => new ServiceTicketsView();
+        views[typeof(CustomersViewModel)] = () => new CustomersView();
+        views[typeof(CustomerRecordsViewModel)] = () => new CustomerRecordsView();
+        views[typeof(PrivateNotesViewModel)] = () => new PrivateNotesView();
         views[typeof(GiftCardsViewModel)] = () => new GiftCardsView();
     }
 }

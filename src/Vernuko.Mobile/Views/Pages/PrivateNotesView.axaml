@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Vernuko.Mobile.Controls"
+             xmlns:m="using:Vernuko.Mobile"
+             xmlns:pg="using:Vernuko.Presentation.Pages"
+             xmlns:cs="using:Vernuko.Application.Services"
+             x:Class="Vernuko.Mobile.Views.Pages.PrivateNotesView"
+             x:Name="Root"
+             x:DataType="pg:PrivateNotesViewModel">
+    <UserControl.Styles>
+        <StyleInclude Source="avares://Vernuko.Mobile/Views/Pages/ServisStyles.axaml" />
+    </UserControl.Styles>
+
+    <!-- Müşteri kartı › Gizli notlar: only the signed-in specialist's own notes. -->
+    <StackPanel Spacing="14">
+        <Border x:Name="ErrorBanner" Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+        <Border x:Name="InfoBanner" Classes="banner info" Margin="0" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
+
+        <Border Classes="panelnote">
+            <Grid ColumnDefinitions="Auto,*">
+                <c:LineIcon Data="{StaticResource IconLock}" Width="18" Height="18" VerticalAlignment="Top" Foreground="{StaticResource TextSecondaryBrush}" />
+                <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="6">
+                    <TextBlock Classes="muted"
+                               Text="Bu notlar şifreli saklanır ve yalnızca siz görebilirsiniz; sekreter, diğer uzmanlar ve işletme sahibi göremez. Görüntüleme ve silme denetim kaydına yazılır (not içeriği yazılmaz)." />
+                    <TextBlock Text="{Binding OthersText}" Classes="muted" IsVisible="{Binding OthersText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Classes="card">
+            <StackPanel>
+                <TextBlock Text="Yeni not" Classes="section" />
+                <TextBox x:Name="NoteBox" Classes="multiline" MinHeight="120" Margin="0,10,0,0" Text="{Binding NewText}" PlaceholderText="Görüşme notu…" />
+                <Button x:Name="AddNoteButton" Classes="primary wide" Content="Notu kaydet" Command="{Binding AddCommand}" Margin="0,12,0,0" />
+            </StackPanel>
+        </Border>
+
+        <TextBlock Classes="muted" Margin="4,0" Text="Bu müşteri için yazdığınız not yok." IsVisible="{Binding !Notes.Count}" />
+        <ItemsControl ItemsSource="{Binding Notes}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="cs:PrivateNoteDto">
+                    <Border Classes="card" Padding="16,12,8,12">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="{Binding CreatedAtUtc, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-datetime}" Classes="muted" />
+                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Classes="ghost danger" Padding="10,0" Content="Sil" VerticalAlignment="Top" Margin="8,-8,0,0" Click="OnDelete" />
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

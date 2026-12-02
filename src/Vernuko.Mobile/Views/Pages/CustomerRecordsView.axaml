@@ -1,0 +1,138 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Vernuko.Mobile.Controls"
+             xmlns:m="using:Vernuko.Mobile"
+             xmlns:pg="using:Vernuko.Presentation.Pages"
+             xmlns:app="using:Vernuko.Application"
+             x:Class="Vernuko.Mobile.Views.Pages.CustomerRecordsView"
+             x:Name="Root"
+             x:DataType="pg:CustomerRecordsViewModel">
+    <UserControl.Styles>
+        <StyleInclude Source="avares://Vernuko.Mobile/Views/Pages/ServisStyles.axaml" />
+    </UserControl.Styles>
+
+    <!-- Müşteri kartı › Onam ve dosyalar. Files are encrypted on the device; a photo is decrypted into memory only
+         and every view is audited. -->
+    <StackPanel Spacing="14">
+        <Border x:Name="ErrorBanner" Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+        <Border x:Name="InfoBanner" Classes="banner info" Margin="0" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
+
+        <!-- ===== Consents ===== -->
+        <Border Classes="card" Padding="0" ClipToBounds="True">
+            <StackPanel>
+                <TextBlock Text="Onamlar" Classes="section" Margin="16,14,16,10" />
+                <TextBlock Classes="muted" Margin="16,0,16,14" Text="Kayıtlı onam yok." IsVisible="{Binding !Consents.Count}" />
+                <ItemsControl ItemsSource="{Binding Consents}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="app:CustomerConsentDto">
+                            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,10,8,10">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Spacing="2">
+                                        <WrapPanel>
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,8,2" />
+                                            <Border Classes="chip" Classes.done="{Binding IsActive}" Classes.plain="{Binding !IsActive}" Margin="0,0,0,2">
+                                                <TextBlock Text="{Binding StatusText}" />
+                                            </Border>
+                                        </WrapPanel>
+                                        <TextBlock Classes="muted"><Run Text="Sürüm " /><Run Text="{Binding TemplateVersion}" /><Run Text=" · " /><Run Text="{Binding MethodName}" /></TextBlock>
+                                        <TextBlock Classes="muted"><Run Text="{Binding AcceptedAtUtc, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-datetime}" /><Run Text="{Binding RecordedBy, StringFormat=' · {0}'}" /></TextBlock>
+                                        <TextBlock Text="{Binding Note}" Classes="subtle" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                        <TextBlock Text="{Binding RevokeReason, StringFormat='Geri alma gerekçesi: {0}'}" Classes="muted" IsVisible="{Binding RevokeReason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Classes="link" Content="Geri al" VerticalAlignment="Top" IsVisible="{Binding IsActive}" Click="OnRevokeConsent" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Record a consent -->
+                <StackPanel IsVisible="{Binding CanRecordConsent}">
+                    <Border Classes="divider" />
+                    <StackPanel Margin="16,4,16,16">
+                        <TextBlock Classes="muted" Margin="0,10,0,0" IsVisible="{Binding HasNoTemplates}"
+                                   Text="Henüz onam formu tanımlanmamış. Yönetici Windows'taki Vernuko'da Ayarlar › Onam formları bölümünden form ekleyebilir." />
+                        <StackPanel IsVisible="{Binding !HasNoTemplates}">
+                            <TextBlock Text="Onam formu" Classes="label" />
+                            <ComboBox ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="app:ConsentTemplateDto">
+                                        <TextBlock TextTrimming="CharacterEllipsis"><Run Text="{Binding Title}" /><Run Text=" (sürüm " /><Run Text="{Binding TextVersion}" /><Run Text=")" /></TextBlock>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Text="Onay yöntemi" Classes="label" />
+                            <ComboBox ItemsSource="{Binding Methods}" SelectedItem="{Binding Method}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                            <TextBlock Text="Not (isteğe bağlı)" Classes="label" />
+                            <TextBox Text="{Binding ConsentNote}" />
+                            <Button x:Name="RecordConsentButton" Classes="primary wide" Content="Onayı kaydet" Command="{Binding RecordConsentCommand}" Margin="0,14,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- ===== Photos and documents (encrypted) ===== -->
+        <Border Classes="card" Padding="0" ClipToBounds="True" IsVisible="{Binding CanViewFiles}">
+            <StackPanel>
+                <TextBlock Text="Fotoğraflar ve belgeler (şifreli)" Classes="section" Margin="16,14,16,10" />
+
+                <!-- The opened photo -->
+                <Border x:Name="Preview" Background="{StaticResource NeutralSoftBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1"
+                        Padding="12" IsVisible="{Binding HasPreview}">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock DataContext="{Binding SelectedFile}" x:DataType="app:CustomerFileDto" Text="{Binding OriginalName}"
+                                       FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <Button x:Name="ClosePreviewButton" Grid.Column="1" Classes="link" Content="Kapat" Command="{Binding ClosePreviewCommand}" />
+                        </Grid>
+                        <Border CornerRadius="10" ClipToBounds="True" HorizontalAlignment="Center">
+                            <Image Source="{Binding PreviewImage, Converter={x:Static m:Converters.BytesToImage}}" MaxHeight="460" Stretch="Uniform" />
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Classes="muted" Margin="16,0,16,14" Text="Kayıtlı dosya yok." IsVisible="{Binding !Files.Count}" />
+                <ItemsControl ItemsSource="{Binding Files}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="app:CustomerFileDto">
+                            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,10,8,6">
+                                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+                                    <Border Classes="iconbadge" VerticalAlignment="Top" Margin="0,2,0,0">
+                                        <c:LineIcon Data="{StaticResource IconClipboard}" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="12,0,8,0" Spacing="1">
+                                        <TextBlock FontWeight="SemiBold" TextTrimming="CharacterEllipsis"><Run Text="{Binding KindName}" /><Run Text=" · " /><Run Text="{Binding OriginalName}" /></TextBlock>
+                                        <TextBlock Classes="muted"><Run Text="{Binding SizeText}" /><Run Text=" · " /><Run Text="{Binding CreatedAtUtc, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-datetime}" /></TextBlock>
+                                        <TextBlock Text="{Binding Note}" Classes="subtle" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                    </StackPanel>
+                                    <WrapPanel Grid.Row="1" Grid.Column="1" Margin="2,2,0,0">
+                                        <Button Classes="link" Content="Görüntüle" Click="OnPreview" />
+                                        <Button Classes="link" Content="Dışa aktar" Click="OnExportFile" />
+                                        <Button Classes="ghost danger" Padding="8,0" Content="Sil" Click="OnDeleteFile" IsVisible="{Binding #Root.CanManageFiles}" />
+                                    </WrapPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Add a file: the Files app / document picker (iCloud Drive, Google Drive…) -->
+                <StackPanel IsVisible="{Binding CanManageFiles}">
+                    <Border Classes="divider" />
+                    <Grid ColumnDefinitions="*,10,Auto" Margin="16,14,16,0">
+                        <ComboBox ItemsSource="{Binding FileKinds}" SelectedItem="{Binding NewFileKind}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                        <Button x:Name="AddFileButton" Grid.Column="2" Command="{Binding AddFileCommand}" MinHeight="48">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <c:LineIcon Data="{StaticResource IconUpload}" Width="18" Height="18" />
+                                <TextBlock Text="Dosya ekle" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </StackPanel>
+                <TextBlock Classes="muted" Margin="16,12,16,16"
+                           Text="Dosyalar bu cihazda AES-256 ile şifreli saklanır ve yedeğe dahildir. Her görüntüleme denetim kaydına yazılır." />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

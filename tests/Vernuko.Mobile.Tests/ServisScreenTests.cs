@@ -4,6 +4,8 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.VisualTree;
+using Microsoft.Extensions.DependencyInjection;
+using Vernuko.Application.Services;
 using Vernuko.BusinessProfiles;
 using Vernuko.Mobile.Views;
 using Vernuko.Mobile.Views.Pages;
@@ -193,7 +195,7 @@ public class ServisScreenTests
         vm.OnSite = true;
         vm.SiteAddress = "Bağdat Cad. No: 12, Kadıköy";
         await Screen.WaitAsync(phone, () => vm.DeviceHistory.Count > 0);
-        await Screen.ScrollToAsync(phone, Screen.Named<Control>(phone, "IntakeForm"), 260);
+        await Screen.ScrollToAsync(phone, Screen.Named<Control>(phone, "SaveIntakeButton"), phone.Device.Height - 260);
         Screen.Check(phone, "05-kabul-dolu");
 
         await Screen.ScrollToAsync(phone, Screen.Named<Control>(phone, "SaveIntakeButton"));
@@ -215,6 +217,219 @@ public class ServisScreenTests
             Assert.Null(vm.Ticket);
             Screen.Check(phone, "08-listeye-don");
         }
+    }
+
+    /// <summary>The customer card of the service program: account, photos (encrypted), KVKK, edit and new customer.</summary>
+    [AvaloniaTheory]
+    [MemberData(nameof(Devices))]
+    public async Task Customer_card_sections_and_forms(string deviceName)
+    {
+        var device = DeviceNamed(deviceName);
+        BindingErrors.Sink.Take();
+        await using var phone = await Phone.StartAsync(device, BusinessMode.TeknikServis, "musteri");
+        await phone.LoginDemoAsync(BusinessMode.TeknikServis);
+        await phone.GoAsync("customers");
+        var view = Screen.Page<CustomersView>(phone);
+        var vm = Assert.IsType<CustomersViewModel>(view.DataContext);
+        Assert.NotEmpty(vm.Results);
+        Screen.Check(phone, "01-liste");
+
+        // A customer with payments; a photo is added to the encrypted files first.
+        var customer = vm.Results.First(c => c.FullName == "Kaan Uslu");
+        var records = phone.Host.Services.GetRequiredService<ICustomerRecordsService>();
+        Assert.True((await records.AddFileAsync(customer.Id, Customers.CustomerFileKind.Photo, "on-yuz.png", SamplePhoto(), "Teslim öncesi")).IsSuccess);
+        await Screen.TapItemAsync(phone, Screen.Named<ListBox>(phone, "CustomerList"), customer);
+        Assert.Equal(customer.Id, vm.Details?.Id);
+        Assert.True(view.ShowCard);
+        Assert.Equal(view.IsWide, Screen.Named<Control>(phone, "ListPane").IsEffectivelyVisible);
+        Screen.Check(phone, "02-kart");
+
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "AccountRow"));
+        Assert.Equal("account", view.Section);
+        Assert.NotEmpty(vm.Transactions);
+        Screen.Check(phone, "03-hesap");
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "BackButton"));
+        Assert.True(view.ShowCard);
+
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "RecordsRow"));
+        Assert.NotEmpty(vm.Records.Files);
+        Screen.Check(phone, "04-onam-dosyalar");
+        await Screen.TapAsync(phone, Screen.All<Button>(phone).First(b => b.Content as string == "Görüntüle"));
+        Assert.True(vm.Records.HasPreview, vm.Records.ErrorMessage);
+        await Screen.ScrollToAsync(phone, Screen.Named<Control>(phone, "Preview"), 40);
+        Screen.Check(phone, "05-fotograf");
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "ClosePreviewButton"));
+        Assert.False(vm.Records.HasPreview);
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "BackButton"));
+
+        // KVKK: export (into the Files app, then the share sheet), archive asks first.
+        await Screen.ScrollToAsync(phone, Screen.Named<Control>(phone, "PrivacyRow"), 300);
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "PrivacyRow"));
+        Screen.Check(phone, "06-kisisel-veriler");
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "ExportCustomerButton"));
+        Assert.True(vm.HasInfo, vm.ErrorMessage);
+        Screen.Check(phone, "07-disa-aktarildi");
+        var archive = Screen.TapAsync(phone, Screen.Named<Control>(phone, "ArchiveButton"));
+        await phone.SettleAsync();
+        Assert.NotNull(phone.Host.Dialogs.Current);
+        Screen.Check(phone, "08-arsivle-sor");
+        phone.Host.Dialogs.Current!.CancelCommand.Execute(null);
+        await archive;
+        await phone.SettleAsync();
+
+        // Edit, then the form closes with "Geri" (phone) or "Vazgeç".
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "BackButton"));
+        await Screen.ScrollToTopAsync(phone);
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "EditButton"));
+        Assert.True(vm.IsEditing);
+        Screen.Check(phone, "09-duzenle");
+        vm.CancelEditCommand.Execute(null);
+        await phone.SettleAsync();
+        Assert.True(view.ShowCard);
+
+        // A new customer.
+        if (!view.IsWide)
+        {
+            await Screen.TapAsync(phone, Screen.Named<Control>(phone, "BackButton"));
+            Assert.Null(vm.Details);
+            Assert.True(Screen.Named<Control>(phone, "ListPane").IsEffectivelyVisible);
+        }
+
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "NewCustomerButton"));
+        Assert.True(vm.IsNew);
+        Screen.Check(phone, "10-yeni-musteri");
+        vm.FirstName = "Deniz";
+        vm.LastName = "Aydın";
+        vm.Phone = "0533 444 55 66";
+        vm.Email = "deniz@example.com";
+        await Screen.ScrollToAsync(phone, Screen.Named<Control>(phone, "SaveButton"), 300);
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "SaveButton"));
+        Assert.False(vm.IsEditing, vm.ErrorMessage);
+        Assert.Equal("Deniz Aydın", vm.Details?.FullName);
+        Screen.Check(phone, "11-yeni-musteri-kaydedildi");
+    }
+
+    /// <summary>The same card in the appointment program: appointment history, packages, consents.</summary>
+    [AvaloniaTheory]
+    [MemberData(nameof(Devices))]
+    public async Task Customer_card_in_the_appointment_program(string deviceName)
+    {
+        var device = DeviceNamed(deviceName);
+        BindingErrors.Sink.Take();
+        await using var phone = await Phone.StartAsync(device, BusinessMode.Randevu, "musteri-randevu");
+        await phone.LoginDemoAsync(BusinessMode.Randevu);
+        var records = phone.Host.Services.GetRequiredService<ICustomerRecordsService>();
+        Assert.True((await records.SaveTemplateAsync(new Application.ConsentTemplateDto(Guid.Empty, "Lazer epilasyon bilgilendirme ve onam formu", "Uygulamanın riskleri bana anlatıldı.", 1, true))).IsSuccess);
+        await phone.GoAsync("customers");
+        var view = Screen.Page<CustomersView>(phone);
+        var vm = Assert.IsType<CustomersViewModel>(view.DataContext);
+        var customer = vm.Results.First(c => c.FullName == "Ayşe Kara");
+        await Screen.TapItemAsync(phone, Screen.Named<ListBox>(phone, "CustomerList"), customer);
+        Screen.Check(phone, "01-kart");
+
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "HistoryRow"));
+        Assert.NotEmpty(vm.History);
+        Screen.Check(phone, "02-randevu-gecmisi");
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "BackButton"));
+
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "PackagesRow"));
+        Assert.NotEmpty(vm.CustomerPackages);
+        Screen.Check(phone, "03-paketler");
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "BackButton"));
+
+        // A consent: confirmed first, then listed.
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "RecordsRow"));
+        Assert.False(vm.Records.HasNoTemplates);
+        Screen.Check(phone, "04-onam-formu");
+        vm.Records.ConsentNote = "Islak imzalı form dosyada.";
+        await Screen.ScrollToAsync(phone, Screen.Named<Control>(phone, "RecordConsentButton"), 300);
+        var record = Screen.TapAsync(phone, Screen.Named<Control>(phone, "RecordConsentButton"));
+        await phone.SettleAsync();
+        Assert.NotNull(phone.Host.Dialogs.Current);
+        phone.Host.Dialogs.Current!.ConfirmCommand.Execute(null);
+        await record;
+        await phone.SettleAsync();
+        Assert.NotEmpty(vm.Records.Consents);
+        await Screen.ScrollToTopAsync(phone);
+        Screen.Check(phone, "05-onam-kaydedildi");
+    }
+
+    /// <summary>Gizli notlar (no demo profile has them, so the screen is drawn on its own) and the gift cards card.</summary>
+    [AvaloniaTheory]
+    [MemberData(nameof(Devices))]
+    public async Task Private_notes_and_gift_cards(string deviceName)
+    {
+        var device = DeviceNamed(deviceName);
+        BindingErrors.Sink.Take();
+        await using var phone = await Phone.StartAsync(device, BusinessMode.Randevu, "notlar-hediye");
+        await phone.LoginDemoAsync(BusinessMode.Randevu);
+
+        // Gift cards on the payments screen: sell one, then open it from the list of valid cards.
+        await phone.GoAsync("payments");
+        var payments = Assert.IsType<PaymentsViewModel>(phone.Shell.CurrentPage);
+        Assert.True(payments.ShowGiftCards);
+        var cards = Screen.Page<GiftCardsView>(phone);
+        payments.GiftCards.BuyerSearch = "Ayşe Kara";
+        payments.GiftCards.Amount = "750";
+        payments.GiftCards.RecipientName = "Zeynep Ak";
+        await Screen.ScrollToAsync(phone, Screen.Named<Control>(phone, "SellButton"), 400);
+        await Screen.TapAsync(phone, Screen.Named<Control>(phone, "SellButton"));
+        Assert.NotNull(payments.GiftCards.Found);
+        Assert.NotEmpty(payments.GiftCards.Active);
+        await Screen.ScrollToAsync(phone, Screen.Named<Control>(phone, "LookupBox"), 360);
+        Screen.Check(phone, "01-hediye-karti-satildi");
+        payments.GiftCards.Found = null;
+        await phone.SettleAsync();
+        var row = Screen.All<Button>(phone).First(b => b.DataContext is Application.Services.GiftCardDto && b.FindAncestorOfType<GiftCardsView>() == cards);
+        await Screen.ScrollToAsync(phone, row, 300);
+        await Screen.TapAsync(phone, row);
+        Assert.NotNull(payments.GiftCards.Found);
+
+        // Private notes of a customer, on a screen of their own.
+        var customers = phone.Host.Services.GetRequiredService<ICustomerService>();
+        var ayse = (await customers.SearchAsync("Ayşe", false, 1)).Value[0];
+        var notes = phone.Host.Services.GetRequiredService<PrivateNotesViewModel>();
+        await notes.LoadAsync(ayse.Id);
+        if (notes.CanUse)
+        {
+            notes.NewText = "İlk görüşme: hedefler konuşuldu, iki hafta sonra kontrol.";
+            await notes.AddCommand.ExecuteAsync(null);
+            Assert.NotEmpty(notes.Notes);
+        }
+
+        var notesView = new Views.Pages.PrivateNotesView { DataContext = notes };
+        var window = new Window
+        {
+            Width = phone.Device.Width,
+            Height = phone.Device.Height,
+            Content = new Border
+            {
+                Background = (Avalonia.Media.IBrush)Avalonia.Application.Current!.FindResource("AppBackgroundBrush")!,
+                Child = new ScrollViewer { Content = new Border { Padding = new Thickness(16, 70, 16, 24), Child = notesView } },
+            },
+        };
+        window.Show();
+        await phone.SettleAsync();
+        Directory.CreateDirectory(Phone.ScreenshotFolder);
+        window.CaptureRenderedFrame()!.Save(Path.Combine(Phone.ScreenshotFolder, $"{phone.Label}-{phone.Device.Name}-02-gizli-notlar.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        Expect.NoBindingErrors($"{phone.Label} {phone.Device.Name} gizli notlar");
+        window.Close();
+    }
+
+    /// <summary>A small picture standing in for a photo of the device (PNG).</summary>
+    private static byte[] SamplePhoto()
+    {
+        using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(480, 360));
+        using (var context = bitmap.CreateDrawingContext())
+        {
+            context.FillRectangle(new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#D9E4F5")), new Rect(0, 0, 480, 360));
+            context.FillRectangle(new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#1F2A44")), new Rect(170, 60, 140, 240), 18);
+            context.FillRectangle(new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#6D8FD9")), new Rect(182, 78, 116, 190), 6);
+        }
+
+        using var stream = new MemoryStream();
+        bitmap.Save(stream, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        return stream.ToArray();
     }
 }
 
