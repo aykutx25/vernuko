@@ -143,7 +143,7 @@ jobs:
       - name: Install the .NET iOS workload
         run: dotnet workload install ios
       - name: Build for the iOS simulator
-        run: dotnet build src/Vernuko.Mobile.iOS/Vernuko.Mobile.iOS.csproj -c Release -r iossimulator-arm64 -p:ValidateXcodeVersion=false
+        run: dotnet build src/Vernuko.Mobile.iOS/Vernuko.Mobile.iOS.csproj -c Release -r iossimulator-arm64 -p:ValidateXcodeVersion=false -p:CodesignKey=-
       - name: Run on iPhone and iPad simulators (self-check + screenshots)
         run: |
           APP=$(find src/Vernuko.Mobile.iOS/bin/Release -maxdepth 4 -name "Vernuko.app" -type d | head -1)
