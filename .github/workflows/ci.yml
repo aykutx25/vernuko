@@ -134,12 +134,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
-      - name: Select Xcode
+      - name: Xcode (the runner's default)
         run: |
-          ls -d /Applications/Xcode*.app
-          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
+          xcode-select -p
           xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
       - name: Install the .NET iOS workload
         run: dotnet workload install ios
       - name: Build for the iOS simulator
