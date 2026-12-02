@@ -5,11 +5,26 @@
  *
  * Ortam değişkenleri: VK_DB (SQLite dosyası), VK_KEY (özel anahtar PEM dosyası), VK_SECRET (anahtar sırrı),
  * VK_CLOCK (saat dosyası: içinde unix zamanı; yoksa gerçek saat), VK_RELEASES (güncelleme dosyaları klasörü).
+ *
+ * App Store (POST /wp-json/vernuko/v1/appstore), wp-config'teki VERNUKO_APPSTORE_* sabitlerinin karşılıkları. İlk dördü
+ * yoksa uç nokta 503 appstore.not_configured döner:
+ *   VK_APPSTORE_ISSUER_ID     Issuer ID
+ *   VK_APPSTORE_KEY_ID        In-App Purchase anahtarının Key ID'si (JWT "kid")
+ *   VK_APPSTORE_PRIVATE_KEY   .p8 dosyasının yolu (ya da PEM metni): ECDSA P-256, PKCS#8 "BEGIN PRIVATE KEY"
+ *   VK_APPSTORE_BUNDLE_ID     uygulamanın bundle id'si (JWT "bid", işlemdeki bundleId bununla karşılaştırılır)
+ *   VK_APPSTORE_ALLOW_SANDBOX isteğe bağlı; "0"/"false" sandbox'ı kapatır (varsayılan açık)
+ *   VK_APPSTORE_API_BASE      sahte Apple sunucusu, ör. http://127.0.0.1:8124 — üretim istekleri {base}/inApps/v1/…,
+ *                             sandbox istekleri {base}/sandbox/inApps/v1/… adresine gider (yoksa gerçek Apple sunucuları)
+ *   VK_APPSTORE_ROOT_CA       sahte zincirin kök sertifikası (PEM dosyası); yalnızca VK_APPSTORE_API_BASE ile geçerli
+ * Sahte Apple sunucusu hazır: tests/fake-apple-server.php (kendi başındaki açıklamaya bakın).
  */
 
 require __DIR__ . '/../src/Core.php';
+require __DIR__ . '/../src/AppStore.php';
 
 use Vernuko\License\Api;
+use Vernuko\License\AppStore;
+use Vernuko\License\AppStoreSales;
 use Vernuko\License\Issuer;
 use Vernuko\License\PdoDb;
 use Vernuko\License\Signer;
@@ -51,6 +66,30 @@ if (str_starts_with($route, 'v1/updates/feed/')) {
     return;
 }
 
-[$status, $response] = (new Api($issuer))->handle($route, $body);
+$appStore = null;
+if ($route === 'v1/appstore') {
+    $env = static fn (string $name): ?string => ($v = getenv($name)) === false || $v === '' ? null : $v;
+    $apple = AppStore::fromSettings([
+        'issuerId' => $env('VK_APPSTORE_ISSUER_ID'),
+        'keyId' => $env('VK_APPSTORE_KEY_ID'),
+        'privateKey' => $env('VK_APPSTORE_PRIVATE_KEY'),
+        'bundleId' => $env('VK_APPSTORE_BUNDLE_ID'),
+        'allowSandbox' => $env('VK_APPSTORE_ALLOW_SANDBOX') ?? true,
+        'apiBase' => $env('VK_APPSTORE_API_BASE'),
+        'rootCertificate' => $env('VK_APPSTORE_ROOT_CA'),
+    ], static function (string $url, array $headers): array {
+        $lines = [];
+        foreach ($headers as $name => $value) {
+            $lines[] = "$name: $value";
+        }
+        $context = stream_context_create(['http' => ['method' => 'GET', 'header' => implode("\r\n", $lines), 'ignore_errors' => true, 'timeout' => 15, 'follow_location' => 0]]);
+        $response = @file_get_contents($url, false, $context);
+        $status = preg_match('#^HTTP/\S+\s+(\d{3})#', $http_response_header[0] ?? '', $m) === 1 ? (int) $m[1] : 0;
+        return [$status, $response === false ? '' : $response];
+    }, $clock);
+    $appStore = $apple === null ? null : new AppStoreSales($db, $issuer, $apple);
+}
+
+[$status, $response] = (new Api($issuer, $appStore))->handle($route, $body);
 http_response_code($status);
 echo json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

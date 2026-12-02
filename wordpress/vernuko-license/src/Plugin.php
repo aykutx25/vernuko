@@ -7,6 +7,10 @@
  *   VERNUKO_LICENSE_RELEASES_DIR  (isteğe bağlı) kurulum ve güncelleme dosyaları klasörü, web kökünün DIŞINDA.
  *                                 Vernuko Randevu dosyaları klasörün kendisinde, diğer programlar alt klasörde
  *                                 (vernuko-stok/, vernuko-teknik-servis/).
+ *   App Store (iPhone/iPad) satışları, src/AppStore.php — hepsi varsa POST v1/appstore çalışır:
+ *   VERNUKO_APPSTORE_ISSUER_ID, VERNUKO_APPSTORE_KEY_ID, VERNUKO_APPSTORE_PRIVATE_KEY (.p8 içeriği ya da dosya yolu),
+ *   VERNUKO_APPSTORE_BUNDLE_ID; isteğe bağlı VERNUKO_APPSTORE_ALLOW_SANDBOX (varsayılan true). Yalnızca testler için:
+ *   VERNUKO_APPSTORE_API_BASE (iki Apple sunucusunun yerine) ve onunla birlikte VERNUKO_APPSTORE_ROOT_CA.
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -118,7 +122,7 @@ final class Plugin
 
     public static function registerRoutes(): void
     {
-        foreach (['activate', 'refresh', 'deactivate', 'trial', 'updates/permission'] as $action) {
+        foreach (['activate', 'refresh', 'deactivate', 'trial', 'updates/permission', 'appstore'] as $action) {
             register_rest_route(self::REST_NAMESPACE, '/' . $action, [
                 'methods' => 'POST',
                 'permission_callback' => '__return_true',
@@ -142,10 +146,32 @@ final class Plugin
             return new \WP_REST_Response(['code' => 'request.rate_limited', 'message' => 'Çok fazla deneme yapıldı. Bir dakika sonra tekrar deneyin.'], 429);
         }
         $body = $request->get_json_params();
-        [$status, $data] = (new Api($issuer))->handle($route, is_array($body) ? $body : []);
+        $api = new Api($issuer, $route === 'v1/appstore' ? self::appStore($issuer) : null);
+        [$status, $data] = $api->handle($route, is_array($body) ? $body : []);
         $response = new \WP_REST_Response($data, $status);
         $response->header('Cache-Control', 'no-store');
         return $response;
+    }
+
+    /** App Store sales from the VERNUKO_APPSTORE_* constants, or null when they are missing or unusable. */
+    private static function appStore(Issuer $issuer): ?AppStoreSales
+    {
+        $c = static fn (string $name): mixed => defined($name) ? constant($name) : null;
+        $apple = AppStore::fromSettings([
+            'issuerId' => $c('VERNUKO_APPSTORE_ISSUER_ID'),
+            'keyId' => $c('VERNUKO_APPSTORE_KEY_ID'),
+            'privateKey' => $c('VERNUKO_APPSTORE_PRIVATE_KEY'),
+            'bundleId' => $c('VERNUKO_APPSTORE_BUNDLE_ID'),
+            'allowSandbox' => $c('VERNUKO_APPSTORE_ALLOW_SANDBOX') ?? true,
+            'apiBase' => $c('VERNUKO_APPSTORE_API_BASE'),
+            'rootCertificate' => $c('VERNUKO_APPSTORE_ROOT_CA'),
+        ], static function (string $url, array $headers): array {
+            // wp_remote_get checks Apple's TLS certificate; no redirects.
+            $r = wp_remote_get($url, ['headers' => $headers, 'timeout' => 15, 'redirection' => 0]);
+            return is_wp_error($r) ? [0, ''] : [(int) wp_remote_retrieve_response_code($r), (string) wp_remote_retrieve_body($r)];
+        }, [$issuer, 'now']);
+        global $wpdb;
+        return $apple === null ? null : new AppStoreSales(new WpDb($wpdb), $issuer, $apple);
     }
 
     /** 30 requests per minute per IP (the IP itself is not stored). */
@@ -580,7 +606,11 @@ final class Plugin
         echo '<table class="widefat striped" style="margin-top:8px"><thead><tr><th>Müşteri</th><th>Program ve paket</th><th>Bilgisayar</th><th>Dönem sonu</th><th>Durum</th><th>Kaynak</th><th></th></tr></thead><tbody>';
         foreach ($issuer->licenses($search ?: null) as $l) {
             $devices = array_values(array_filter($issuer->activations($l['id']), static fn ($a) => $a['deactivated_at'] === null));
-            $source = $l['source'] === 'woocommerce' && $l['order_id'] ? '<a href="' . esc_url(admin_url('post.php?post=' . (int) $l['order_id'] . '&action=edit')) . '">Sipariş #' . (int) $l['order_id'] . '</a>' : esc_html($l['source']);
+            $source = match (true) {
+                $l['source'] === 'woocommerce' && (bool) $l['order_id'] => '<a href="' . esc_url(admin_url('post.php?post=' . (int) $l['order_id'] . '&action=edit')) . '">Sipariş #' . (int) $l['order_id'] . '</a>',
+                $l['source'] === AppStoreSales::SOURCE => 'App Store',
+                default => esc_html($l['source']),
+            };
             echo '<tr><td><strong>' . esc_html($l['customer_name']) . '</strong><br><small>' . esc_html((string) $l['customer_email']) . ' · ' . esc_html($l['id']) . '</small></td>';
             echo '<td>' . esc_html(Products::name($l['product'] ?? null)) . '<br><small>' . esc_html($l['edition']) . '</small></td><td>' . count($devices) . ' / ' . (int) $l['max_devices'];
             foreach ($devices as $a) {

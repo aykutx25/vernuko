@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name:       Vernuko Lisans
- * Description:       Vernuko masaüstü uygulamasının lisans sunucusu: kendi satış sayfası (iyzico/PayTR) veya WooCommerce ile satış, dış satış sistemleri için bağlantı, lisans anahtarı, etkinleştirme, yenileme, bilgisayar taşıma ve güncelleme izni. Müşterilerin randevu/müşteri verisi bu siteye gelmez.
- * Version:           1.4.1
+ * Description:       Vernuko masaüstü ve iPhone/iPad uygulamasının lisans sunucusu: kendi satış sayfası (iyzico/PayTR) veya WooCommerce ile satış, dış satış sistemleri için bağlantı, App Store aboneliklerinin doğrulanması, lisans anahtarı, etkinleştirme, yenileme, bilgisayar taşıma ve güncelleme izni. Müşterilerin randevu/müşteri verisi bu siteye gelmez.
+ * Version:           1.5.0
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Author:            Vernuko
@@ -17,6 +17,7 @@ if (!defined('ABSPATH')) {
 }
 
 require_once __DIR__ . '/src/Core.php';
+require_once __DIR__ . '/src/AppStore.php';
 require_once __DIR__ . '/src/WpDb.php';
 require_once __DIR__ . '/src/Sales.php';
 require_once __DIR__ . '/src/Payments.php';

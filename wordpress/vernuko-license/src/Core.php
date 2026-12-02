@@ -590,6 +590,20 @@ final class Issuer
         return $this->license($licenseId);
     }
 
+    /**
+     * A subscription whose period end the seller decides (App Store): the end moves to $until if that is later, never
+     * earlier; a later end also makes a cancelled license active again (as extend() does).
+     */
+    public function extendUntil(string $licenseId, int $until, string $reason): array
+    {
+        $license = $this->license($licenseId);
+        if ($until > (int) $license['paid_until']) {
+            $this->db->execute("UPDATE {licenses} SET paid_until = ?, status = 'active' WHERE id = ?", [$until, $licenseId]);
+            $this->audit('license.extended', $licenseId, "$reason: yeni dönem sonu " . gmdate('Y-m-d H:i', $until) . ' UTC');
+        }
+        return $this->license($licenseId);
+    }
+
     /** İade edilen yenileme: eklenen süre geri alınır (bugünden geriye gitmez). */
     public function shorten(string $licenseId, int $days, string $reason): void
     {
@@ -727,9 +741,10 @@ final class Issuer
             $params[] = $userId;
         }
         if ($search !== null && trim($search) !== '') {
-            $where[] = '(id = ? OR customer_name LIKE ? OR customer_email LIKE ?)';
+            // The note holds e.g. an App Store subscription's originalTransactionId.
+            $where[] = '(id = ? OR customer_name LIKE ? OR customer_email LIKE ? OR note LIKE ?)';
             $like = '%' . trim($search) . '%';
-            array_push($params, trim($search), $like, $like);
+            array_push($params, trim($search), $like, $like, $like);
         }
         $sql = 'SELECT * FROM {licenses}' . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY created_at DESC LIMIT ' . max(1, min($limit, 500));
         return $this->db->rows($sql, $params);
@@ -807,7 +822,7 @@ final class Issuer
         }
     }
 
-    private function requireDevice(?string $deviceHash): void
+    public function requireDevice(?string $deviceHash): void
     {
         if (!$this->validDevice($deviceHash)) {
             throw new Error(400, 'request.device', 'Cihaz bilgisi eksik.');
@@ -822,11 +837,12 @@ final class Issuer
 
 /**
  * Masaüstünün çağırdığı uç noktalar, WordPress'ten bağımsız: [HTTP durum kodu, JSON gövdesi].
- * Yollar: v1/activate, v1/refresh, v1/deactivate, v1/trial, v1/updates/permission.
+ * Yollar: v1/activate, v1/refresh, v1/deactivate, v1/trial, v1/updates/permission, v1/appstore (iPhone/iPad: App Store
+ * satın alması → v1/activate ile aynı yanıt; $appStore null ise "kurulu değil").
  */
 final class Api
 {
-    public function __construct(private readonly Issuer $issuer)
+    public function __construct(private readonly Issuer $issuer, private readonly ?AppStoreSales $appStore = null)
     {
     }
 
@@ -840,6 +856,8 @@ final class Api
                 'v1/deactivate' => $this->issuer->deactivate(self::str($body, 'activationId'), self::str($body, 'deviceHash')),
                 'v1/trial' => $this->issuer->trial(self::str($body, 'deviceHash'), self::str($body, 'product')),
                 'v1/updates/permission' => $this->issuer->updatePermission(self::str($body, 'activationId'), self::str($body, 'deviceHash')),
+                'v1/appstore' => ($this->appStore ?? throw new Error(503, 'appstore.not_configured', 'App Store satışı bu sunucuda kurulu değil.'))
+                    ->purchase(self::str($body, 'transactionId'), self::str($body, 'deviceHash'), self::str($body, 'product'), self::str($body, 'machineLabel')),
                 default => throw new Error(404, 'request.unknown', 'Bilinmeyen işlem.'),
             };
             return [200, $result];

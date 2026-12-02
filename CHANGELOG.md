@@ -21,6 +21,26 @@ Biçim: [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/). Sürümleme: [
 ### Telefonda henüz olmayanlar
 Yazdırma, kamerayla barkod, kameradan fotoğraf, arka planda hatırlatma, cihazlar arası eşitleme, uygulama içi satın alma (App Store için StoreKit gerekir). Gerçek cihazda ve TestFlight'ta denenmedi.
 
+## Lisans eklentisi 1.5.0 — 2026-12-02 — App Store satın almaları
+
+### Eklenenler
+- **`POST /wp-json/vernuko/v1/appstore`:** iPhone/iPad uygulaması App Store işlem numarasını, özetlenmiş cihaz kimliğini ve programı gönderir. Yanıt `v1/activate` ile aynıdır: aynı imzalı lisans belgesi, aynı hata biçimi. Ayrıntı: [eklenti README'si](wordpress/vernuko-license/README.md#app-store-iphoneipad-satışları-150).
+  - İşlem Apple'ın App Store Server API'sine sorulur (ES256 JWT). Bulunamazsa ve sandbox açıksa (varsayılan) sandbox'ta aranır: App Review ve TestFlight.
+  - Apple'ın imzası `x5c` sertifikasıyla, zincir eklentiye gömülü Apple Root CA - G3'e kadar doğrulanır.
+  - Bundle ID, ürün, tür (otomatik yenilenen abonelik), iade ve bitiş tarihi denetlenir.
+- **Lisans:** abonelik (Apple'ın `originalTransactionId`'si) ve program başına tek lisans; 2 cihaz (iPhone ve iPad), paket "App Store". Apple'ın dönem sonunda biter.
+  - Yenileme süreyi Apple'ın yeni tarihine uzatır, hiç kısaltmaz.
+  - İade edilen işlem lisansı durdurur.
+  - Aynı işlem tekrar gelirse yeni lisans açılmaz.
+- **Ürünler:** `vernuko.randevu.yillik`, `vernuko.stok.yillik`, `vernuko.servis.yillik`; `vernuko_license_appstore_products` süzgeciyle değiştirilebilir.
+- **Ayarlar** `wp-config.php`'de: `VERNUKO_APPSTORE_ISSUER_ID`, `_KEY_ID`, `_PRIVATE_KEY`, `_BUNDLE_ID`, isteğe bağlı `_ALLOW_SANDBOX`. Eksikse uç nokta "App Store satışı bu sunucuda kurulu değil." der.
+- Yönetim listesinde kaynak "App Store" görünür; arama `originalTransactionId`'yi de bulur.
+- **Testler:** `tests/appstore-test.php` (82 kontrol, CI'da). `tests/dev-server.php` App Store ayarlarını `VK_APPSTORE_*` ortam değişkenlerinden alır. `tests/fake-apple-server.php` uçtan uca testler için sahte Apple sunucusudur.
+
+### Henüz yok
+- App Store Server Notifications: uygulama kapalıyken olan iade ve yenilemeler, uygulama işlemi bir sonraki gönderişinde görülür.
+- Gerçek bir App Store satın almasıyla denenmedi.
+
 ## Satış sitesi (tema 1.3.1)
 
 ### Tema 1.3.1
