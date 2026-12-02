@@ -629,7 +629,7 @@
                         </Border>
                     </StackPanel>
 
-                    <!-- ===== Lisans (status only: no key entry or purchase in the iOS app) ===== -->
+                    <!-- ===== Lisans: status, App Store subscription, a key from another platform ===== -->
                     <StackPanel Spacing="14" IsVisible="{Binding #Root.Section, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=license}">
                         <Border Classes="card">
                             <StackPanel Spacing="10">
@@ -638,6 +638,7 @@
                                 <TextBlock Classes="muted" Text="Lisans süresi dolsa bile verileriniz silinmez veya kilitlenmez; Vernuko salt-okunur moda geçer ve yedek almanıza, dışa aktarmanıza izin verir." />
                             </StackPanel>
                         </Border>
+                        <pages:LicensePurchaseView x:Name="LicensePurchase" />
                         <Border Classes="card">
                             <StackPanel Spacing="6">
                                 <TextBlock Text="Cihaz kimliği" Classes="section" />

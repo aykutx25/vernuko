@@ -65,14 +65,17 @@ public sealed class Phone : IAsyncDisposable
     public static string ScreenshotFolder { get; } = Environment.GetEnvironmentVariable("VERNUKO_MOBILE_SCREENS")
         ?? Path.Combine(AppContext.BaseDirectory, "mobile-screens");
 
-    public static async Task<Phone> StartAsync(Device device, BusinessMode? demo, string label)
+    public static async Task<Phone> StartAsync(Device device, BusinessMode? demo, string label,
+        Action<PreviewPlatform>? platformSetup = null, Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? services = null)
     {
         var folder = Path.Combine(Path.GetTempPath(), "vernuko-mobile-test", Guid.NewGuid().ToString("N"));
         RootView.SimulatedSafeArea = device.SafeArea;
         var root = new RootView();
         var window = new Window { Width = device.Width, Height = device.Height, Content = root };
         window.Show();
-        var host = await MobileHost.StartAsync(new PreviewPlatform(folder, device.Word), new MobileStartOptions(demo, FixedClock.BusinessMorning()));
+        var platform = new PreviewPlatform(folder, device.Word);
+        platformSetup?.Invoke(platform);
+        var host = await MobileHost.StartAsync(platform, new MobileStartOptions(demo, FixedClock.BusinessMorning()) { ConfigureServices = services });
         root.Attach(host);
         var phone = new Phone(device, label, window, root, host, folder);
         await phone.SettleAsync();

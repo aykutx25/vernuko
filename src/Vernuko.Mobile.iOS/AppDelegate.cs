@@ -1,6 +1,8 @@
+using System.Reflection;
 using Avalonia;
 using Avalonia.iOS;
 using Foundation;
+using Vernuko.Application.Services;
 
 namespace Vernuko.Mobile.iOS;
 
@@ -16,7 +18,11 @@ public partial class AppDelegate : AvaloniaAppDelegate<App>
     {
         var args = NSProcessInfo.ProcessInfo.Arguments;
         var platform = new IosPlatform();
-        var options = MobileStartOptions.FromArguments(args);
+        var options = MobileStartOptions.FromArguments(args) with
+        {
+            Licensing = LicensingOptions.FromBuild(Metadata("VernukoLicenseServerUrl"), Metadata("VernukoLicenseKeys")),
+            PrivacyPolicyUrl = Uri.TryCreate(Metadata("VernukoPrivacyPolicyUrl"), UriKind.Absolute, out var privacy) && privacy.Scheme == Uri.UriSchemeHttps ? privacy : null,
+        };
         var selfCheck = args.Contains("--self-check", StringComparer.OrdinalIgnoreCase);
         App.HostFactory = async () =>
         {
@@ -31,4 +37,8 @@ public partial class AppDelegate : AvaloniaAppDelegate<App>
         };
         return base.CustomizeAppBuilder(builder).WithInterFont();
     }
+
+    /// <summary>Set by the release build (-p:VernukoLicenseServerUrl=… etc.), as in the Windows app.</summary>
+    private static string? Metadata(string key) =>
+        typeof(AppDelegate).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == key)?.Value;
 }

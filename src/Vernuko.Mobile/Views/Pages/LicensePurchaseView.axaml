@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:st="using:Vernuko.Mobile.Store"
+             x:Class="Vernuko.Mobile.Views.Pages.LicensePurchaseView"
+             x:Name="Root"
+             x:DataType="st:AppStoreLicensing"
+             DataContext="{x:Null}">
+    <!-- Ayarlar › Lisans on iPhone/iPad: the yearly subscription of this program in the App Store. -->
+    <StackPanel Spacing="14">
+        <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+        <Border Classes="banner info" Margin="0" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
+
+        <Border Classes="card">
+            <StackPanel Spacing="10">
+                <TextBlock Text="Abonelik" Classes="section" />
+                <TextBlock Text="{Binding UnavailableReason}" Classes="subtle" IsVisible="{Binding !CanBuy}" />
+                <ItemsControl ItemsSource="{Binding Products}" IsVisible="{Binding CanBuy}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="st:StoreProduct">
+                            <StackPanel Spacing="6" Margin="0,0,0,8">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="{Binding Title}" Classes="strong" FontSize="16" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Price}" Classes="amount" FontSize="16" Margin="12,0,0,0" />
+                                </Grid>
+                                <TextBlock Text="{Binding Description}" Classes="muted" />
+                                <Button Classes="primary" HorizontalAlignment="Stretch" Margin="0,6,0,0"
+                                        Command="{Binding #Root.((st:AppStoreLicensing)DataContext).BuyCommand}" CommandParameter="{Binding}">
+                                    <TextBlock>
+                                        <Run Text="Abone ol · " /><Run Text="{Binding Price}" /><Run Text=" / yıl" />
+                                    </TextBlock>
+                                </Button>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="muted" IsVisible="{Binding CanBuy}"
+                           Text="Abonelik bir yıllıktır ve dönem bitmeden en az 24 saat önce iptal edilmezse Apple hesabınızdan aynı ücretle kendiliğinden yenilenir. Aboneliği iPhone/iPad Ayarlar › Apple hesabınız › Abonelikler'den yönetebilir veya iptal edebilirsiniz. Abonelik bitse de verileriniz silinmez; Vernuko salt-okunur moda geçer." />
+                <WrapPanel IsVisible="{Binding CanBuy}">
+                    <Button Classes="ghost" Content="Kullanım koşulları (EULA)" Command="{Binding OpenTermsCommand}" Padding="0,8" Margin="0,0,16,0" />
+                    <Button Classes="ghost" Content="Gizlilik politikası" Command="{Binding OpenPrivacyPolicyCommand}" Padding="0,8" IsVisible="{Binding HasPrivacyPolicy}" />
+                </WrapPanel>
+                <Button Content="Satın alımları geri yükle" Command="{Binding RestoreCommand}" HorizontalAlignment="Stretch" IsVisible="{Binding CanBuy}" />
+            </StackPanel>
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding CanManage}">
+            <StackPanel Spacing="8">
+                <TextBlock Text="Lisans anahtarım var" Classes="section" />
+                <TextBlock Classes="muted" Text="Vernuko lisansınız bir anahtarla verildiyse (örneğin Windows sürümüyle birlikte) buraya girin." />
+                <TextBox Text="{Binding LicenseKey}" PlaceholderText="VRNK-…" TextInputOptions.AutoCapitalization="False" TextInputOptions.ShowSuggestions="False" />
+                <Button Content="Etkinleştir" Command="{Binding ActivateKeyCommand}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

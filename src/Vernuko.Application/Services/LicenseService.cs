@@ -25,6 +25,37 @@ public sealed class LicensingOptions
     /// normal case): the business's mode decides (Randevu, Stok or Teknik Servis, chosen at setup).
     /// </summary>
     public string? Product { get; init; }
+
+    /// <summary>
+    /// From the build's metadata (release pipeline): the license server (HTTPS only) and the trusted public keys as
+    /// "kid:base64-SPKI|kid2:…". Malformed keys are skipped; a missing or non-HTTPS server leaves online licensing off.
+    /// </summary>
+    public static LicensingOptions FromBuild(string? serverUrl, string? publicKeys)
+    {
+        var keys = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var entry in (publicKeys ?? string.Empty).Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var colon = entry.IndexOf(':', StringComparison.Ordinal);
+            if (colon <= 0)
+            {
+                continue;
+            }
+
+            try
+            {
+                keys[entry[..colon]] = Convert.FromBase64String(entry[(colon + 1)..]);
+            }
+            catch (FormatException)
+            {
+            }
+        }
+
+        return new LicensingOptions
+        {
+            PublicKeys = keys,
+            ServerUrl = Uri.TryCreate(serverUrl, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps ? u : null,
+        };
+    }
 }
 
 /// <summary>The license product of each mode: a mode is sold with its own license.</summary>

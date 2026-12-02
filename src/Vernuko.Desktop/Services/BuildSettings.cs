@@ -9,39 +9,10 @@ namespace Vernuko.Desktop.Services;
 /// </summary>
 internal static class BuildSettings
 {
-    public static LicensingOptions Licensing()
-    {
-        var url = Metadata("VernukoLicenseServerUrl");
-        return new LicensingOptions
-        {
-            PublicKeys = LicenseKeys(),
-            ServerUrl = Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps ? u : null,
-        };
-    }
+    public static LicensingOptions Licensing() => LicensingOptions.FromBuild(Metadata("VernukoLicenseServerUrl"), Metadata("VernukoLicenseKeys"));
 
     /// <summary>"kid:base64|kid2:base64" → key id → SubjectPublicKeyInfo bytes. Malformed entries are skipped.</summary>
-    public static IReadOnlyDictionary<string, byte[]> LicenseKeys()
-    {
-        var keys = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        foreach (var entry in (Metadata("VernukoLicenseKeys") ?? string.Empty).Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var colon = entry.IndexOf(':', StringComparison.Ordinal);
-            if (colon <= 0)
-            {
-                continue;
-            }
-
-            try
-            {
-                keys[entry[..colon]] = Convert.FromBase64String(entry[(colon + 1)..]);
-            }
-            catch (FormatException)
-            {
-            }
-        }
-
-        return keys;
-    }
+    public static IReadOnlyDictionary<string, byte[]> LicenseKeys() => LicensingOptions.FromBuild(null, Metadata("VernukoLicenseKeys")).PublicKeys;
 
     private static string? Metadata(string key) =>
         typeof(BuildSettings).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == key)?.Value;

@@ -23,6 +23,12 @@ public interface ILicenseOnlineService
 
     Task<Result<LicenseStatus>> ActivateAsync(string licenseKey, CancellationToken ct = default);
 
+    /// <summary>
+    /// iPhone/iPad: the license of an App Store purchase. The server checks the transaction with Apple and answers
+    /// with the same signed document as <see cref="ActivateAsync"/>; only the transaction id is sent.
+    /// </summary>
+    Task<Result<LicenseStatus>> ActivateAppStoreAsync(string transactionId, CancellationToken ct = default);
+
     Task<Result<LicenseStatus>> RefreshAsync(CancellationToken ct = default);
 
     Task AutoRefreshAsync(CancellationToken ct = default);
@@ -42,6 +48,8 @@ public sealed class HostManagedLicenseOnline : ILicenseOnlineService
     public bool IsAvailable => false;
 
     public Task<Result<LicenseStatus>> ActivateAsync(string licenseKey, CancellationToken ct = default) => Task.FromResult<Result<LicenseStatus>>(OnHost);
+
+    public Task<Result<LicenseStatus>> ActivateAppStoreAsync(string transactionId, CancellationToken ct = default) => Task.FromResult<Result<LicenseStatus>>(OnHost);
 
     public Task<Result<LicenseStatus>> RefreshAsync(CancellationToken ct = default) => Task.FromResult<Result<LicenseStatus>>(OnHost);
 
@@ -86,6 +94,27 @@ public sealed class LicenseOnlineService(LicenseService license, LicensingOption
         }
 
         var response = await PostAsync<LicenseReply>("v1/activate", new { licenseKey, deviceHash = device.DeviceHash, product = await license.ProductAsync(null, ct) }, ct);
+        return response.IsFailure ? response.Error : await license.StoreFromServerAsync(response.Value.License, activation: true, ct);
+    }
+
+    public async Task<Result<LicenseStatus>> ActivateAppStoreAsync(string transactionId, CancellationToken ct = default)
+    {
+        if (!session.Has(Permission.LicenseManage))
+        {
+            return Error.Forbidden;
+        }
+
+        if (UnavailableReason is { } reason)
+        {
+            return new Error("license.offline", reason);
+        }
+
+        if (string.IsNullOrWhiteSpace(transactionId) || transactionId.Length > 64 || !transactionId.All(char.IsAsciiLetterOrDigit))
+        {
+            return new Error("license.appstore_transaction", "App Store satın alma numarası geçersiz.");
+        }
+
+        var response = await PostAsync<LicenseReply>("v1/appstore", new { transactionId, deviceHash = device.DeviceHash, product = await license.ProductAsync(null, ct) }, ct);
         return response.IsFailure ? response.Error : await license.StoreFromServerAsync(response.Value.License, activation: true, ct);
     }
 

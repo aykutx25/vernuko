@@ -17,6 +17,15 @@ public sealed record MobileStartOptions(BusinessMode? Demo = null, TimeProvider?
 {
     public bool IsDemo => Demo is not null;
 
+    /// <summary>License server and keys of this build (release pipeline); none: trial rules, no purchases.</summary>
+    public LicensingOptions? Licensing { get; init; }
+
+    /// <summary>The privacy policy linked next to the subscription (required by the App Store); from the build.</summary>
+    public Uri? PrivacyPolicyUrl { get; init; }
+
+    /// <summary>Tests: replace services after the app's own (a fake license server, for example).</summary>
+    public Action<IServiceCollection>? ConfigureServices { get; init; }
+
     /// <summary>Demos only (CI screenshots on the simulator): sign in with the demo account and open <see cref="StartPage"/>.</summary>
     public bool AutoLogin { get; init; }
 
@@ -89,8 +98,9 @@ public sealed class MobileHost : IAsyncDisposable
             services.AddSingleton(options.Clock);
         }
 
-        // No license server on the phone yet (App Store purchases come with the store version): trial rules apply.
-        services.AddSingleton(new LicensingOptions());
+        // Demos never contact the license server.
+        services.AddSingleton(options.IsDemo || options.Licensing is null ? new LicensingOptions { PublicKeys = options.Licensing?.PublicKeys ?? new Dictionary<string, byte[]>() } : options.Licensing);
+        services.AddSingleton(options);
         services.AddVernuko(env);
         // The phone's own key storage and id replace the Windows ones registered above.
         services.AddSingleton(platform.CreateSecretProtector(env.DataDirectory));
@@ -101,6 +111,9 @@ public sealed class MobileHost : IAsyncDisposable
         services.AddSingleton<IPlatformServices, MobilePlatformServices>();
         services.AddSingleton<IUpdateService>(new AppStoreUpdateService(env.AppVersion));
         services.AddVernukoPresentation();
+        services.AddTransient<Store.AppStoreLicensing>();
+        services.AddSingleton<Store.AppStorePending>();
+        options.ConfigureServices?.Invoke(services);
         return services.BuildServiceProvider();
     }
 
@@ -137,6 +150,8 @@ public sealed class MobileHost : IAsyncDisposable
         }
 
         await services.GetRequiredService<ILicenseService>().RefreshAsync(ct);
+        // Listens from the start: App Store renewals arrive right after launch.
+        _ = services.GetRequiredService<Store.AppStorePending>();
         await host.Root.StartAsync();
         if (options is { Demo: { } mode, AutoLogin: true } && host.Root.Screen is LoginViewModel login)
         {
@@ -158,6 +173,7 @@ public sealed class MobileHost : IAsyncDisposable
     {
         await Root.RunMessagingAsync();
         await Root.RunScheduledBackupIfDueAsync();
+        await Root.RunLicenseCheckInAsync();
     }
 
     public async ValueTask DisposeAsync()

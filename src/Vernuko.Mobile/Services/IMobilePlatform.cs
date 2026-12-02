@@ -35,6 +35,9 @@ public interface IMobilePlatform
     Task<bool> ShareFileAsync(string path, string title);
 
     void OpenUri(Uri uri);
+
+    /// <summary>App Store in-app purchases (StoreKit); null where there is no store (tests, previews).</summary>
+    Store.IStorePurchases? Store => null;
 }
 
 /// <summary>Used by the screen tests and when the screens run outside a phone: plain folders, development key file.</summary>
@@ -49,6 +52,9 @@ public sealed class PreviewPlatform(string root, string deviceWord = "iPhone") :
     public List<string> SharedFiles { get; } = [];
 
     public List<string> ExcludedFromBackup { get; } = [];
+
+    /// <summary>A fake App Store for tests; null: no store.</summary>
+    public Store.IStorePurchases? Store { get; set; }
 
     public ISecretProtector CreateSecretProtector(string dataDirectory) =>
         new Infrastructure.DevelopmentSecretProtector(Path.Combine(dataDirectory, "dev-secret.key"));

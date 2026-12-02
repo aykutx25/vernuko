@@ -34,4 +34,15 @@
   <ItemGroup>
     <BundleResource Include="PrivacyInfo.xcprivacy" LogicalName="PrivacyInfo.xcprivacy" />
   </ItemGroup>
+  <!-- Release build settings (repository variables, as for Windows): the license server (HTTPS), the trusted license
+       public keys ("kid:base64-SPKI|…"; not secret) and the privacy policy linked next to the subscription. -->
+  <ItemGroup Condition="'$(VernukoLicenseServerUrl)' != ''">
+    <AssemblyMetadata Include="VernukoLicenseServerUrl" Value="$(VernukoLicenseServerUrl)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(VernukoLicenseKeys)' != ''">
+    <AssemblyMetadata Include="VernukoLicenseKeys" Value="$(VernukoLicenseKeys)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(VernukoPrivacyPolicyUrl)' != ''">
+    <AssemblyMetadata Include="VernukoPrivacyPolicyUrl" Value="$(VernukoPrivacyPolicyUrl)" />
+  </ItemGroup>
 </Project>

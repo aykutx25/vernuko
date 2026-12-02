@@ -108,8 +108,9 @@ public class SettingsScreenTests
             }
         }
 
-        // No license key, no purchase and no folder choice on iPhone/iPad.
-        foreach (var text in new[] { "Etkinleştir", "Lisans dosyası yükle…", "Gözat…", "Klasörü aç", "Bulut kopyasını aç", "Çoklu bilgisayar" })
+        // No license file, no folder choice, no multi-computer on iPhone/iPad. (The license section offers the App Store
+        // subscription and, as App Store rule 3.1.3(b) allows next to it, a key bought elsewhere: AppStoreLicensingTests.)
+        foreach (var text in new[] { "Lisans dosyası yükle…", "Gözat…", "Klasörü aç", "Bulut kopyasını aç", "Çoklu bilgisayar" })
         {
             Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), b => b.Content as string == text);
         }
