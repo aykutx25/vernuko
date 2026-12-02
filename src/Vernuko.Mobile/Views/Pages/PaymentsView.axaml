@@ -32,7 +32,7 @@
                     <Border Classes="card">
                         <StackPanel>
                             <TextBlock Text="Ödeme al" Classes="section" />
-                            <TextBox Text="{Binding CustomerSearch}" Watermark="Müşteri adı veya telefonu" Margin="0,10,0,0" />
+                            <TextBox Text="{Binding CustomerSearch}" PlaceholderText="Müşteri adı veya telefonu" Margin="0,10,0,0" />
                             <ListBox ItemsSource="{Binding CustomerResults}" SelectedItem="{Binding PaymentCustomer}" Background="Transparent" Margin="0,6,0,0"
                                      IsVisible="{Binding CustomerResults.Count, Converter={x:Static m:Converters.Positive}}">
                                 <ListBox.ItemTemplate>

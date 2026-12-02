@@ -157,5 +157,4 @@ jobs:
           path: ios-screens
           if-no-files-found: warn
       - name: Device build (AOT compile check, unsigned)
-        continue-on-error: true
         run: dotnet build src/Vernuko.Mobile.iOS/Vernuko.Mobile.iOS.csproj -c Release -r ios-arm64 -p:ValidateXcodeVersion=false -p:EnableCodeSigning=false

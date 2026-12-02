@@ -21,10 +21,17 @@ public sealed partial class ViewLocator : IDataTemplate
 
     public static bool IsSupported(Type viewModelType) => Views.ContainsKey(viewModelType);
 
-    public Control? Build(object? param) =>
-        param is not null && Views.TryGetValue(param.GetType(), out var create)
+    public Control? Build(object? param)
+    {
+        var control = param is not null && Views.TryGetValue(param.GetType(), out var create)
             ? create()
             : new TextBlock { Text = MissingText, Margin = new Avalonia.Thickness(20) };
+
+        // Each screen keeps its own view model. Otherwise, while the shell swaps pages, the old screen inherits the
+        // new page's view model for a moment and its compiled bindings fail.
+        control.DataContext = param;
+        return control;
+    }
 
     public bool Match(object? data) => data is ViewModelBase;
 

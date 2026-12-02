@@ -99,9 +99,9 @@
                 <!-- 3. Business -->
                 <StackPanel Margin="0,8,0,0" IsVisible="{Binding Step, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=Business}">
                     <TextBlock Text="İşletme adı *" Classes="label" />
-                    <TextBox Text="{Binding BusinessName}" Watermark="Ör. Işıltı Güzellik ve Lazer" />
+                    <TextBox Text="{Binding BusinessName}" PlaceholderText="Ör. Işıltı Güzellik ve Lazer" />
                     <TextBlock Text="Telefon" Classes="label" />
-                    <TextBox Text="{Binding Phone}" Watermark="0212 555 44 33" TextInputOptions.ContentType="Digits" />
+                    <TextBox Text="{Binding Phone}" PlaceholderText="0212 555 44 33" TextInputOptions.ContentType="Digits" />
                     <TextBlock Text="Adres" Classes="label" />
                     <TextBox Text="{Binding Address}" Classes="multiline" />
                 </StackPanel>
@@ -152,8 +152,8 @@
                             <DataTemplate x:DataType="p:EditableStaff">
                                 <Border Classes="card" Margin="0,0,0,10" Padding="12">
                                     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,8,Auto">
-                                        <TextBox Text="{Binding Name}" Watermark="Ad soyad" />
-                                        <TextBox Grid.Row="2" Text="{Binding Title}" Watermark="Unvan (ör. Lazer Uzmanı)" />
+                                        <TextBox Text="{Binding Name}" PlaceholderText="Ad soyad" />
+                                        <TextBox Grid.Row="2" Text="{Binding Title}" PlaceholderText="Unvan (ör. Lazer Uzmanı)" />
                                         <Button Grid.Column="1" Classes="icon" Margin="6,0,0,0" ToolTip.Tip="Kaldır"
                                                 Command="{Binding #Root.((p:SetupWizardViewModel)DataContext).RemoveStaffCommand}" CommandParameter="{Binding}">
                                             <c:LineIcon Data="{StaticResource IconClose}" Width="16" Height="16" />
@@ -173,7 +173,7 @@
                             <DataTemplate x:DataType="p:EditableService">
                                 <Border Classes="card" Margin="0,0,0,10" Padding="12">
                                     <Grid ColumnDefinitions="*,8,*,8,*,Auto" RowDefinitions="Auto,Auto,Auto">
-                                        <TextBox Grid.ColumnSpan="5" Text="{Binding Name}" Watermark="Hizmet adı" />
+                                        <TextBox Grid.ColumnSpan="5" Text="{Binding Name}" PlaceholderText="Hizmet adı" />
                                         <Button Grid.Column="5" Classes="icon" Margin="6,0,0,0" ToolTip.Tip="Kaldır"
                                                 Command="{Binding #Root.((p:SetupWizardViewModel)DataContext).RemoveServiceCommand}" CommandParameter="{Binding}">
                                             <c:LineIcon Data="{StaticResource IconClose}" Width="16" Height="16" />
@@ -197,7 +197,7 @@
                             <DataTemplate x:DataType="p:EditableResource">
                                 <Border Classes="card" Margin="0,0,0,10" Padding="12">
                                     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,8,Auto">
-                                        <TextBox Text="{Binding Name}" Watermark="Oda ya da cihaz adı" />
+                                        <TextBox Text="{Binding Name}" PlaceholderText="Oda ya da cihaz adı" />
                                         <ComboBox Grid.Row="2" ItemsSource="{Binding #Root.((p:SetupWizardViewModel)DataContext).ResourceKinds}"
                                                   SelectedValueBinding="{ReflectionBinding Value}" SelectedValue="{Binding Kind}" DisplayMemberBinding="{ReflectionBinding Label}" />
                                         <Button Grid.Column="1" Classes="icon" Margin="6,0,0,0" ToolTip.Tip="Kaldır"
@@ -217,7 +217,7 @@
                     <TextBlock Text="Ad soyad *" Classes="label" />
                     <TextBox Text="{Binding AdminDisplayName}" TextInputOptions.ContentType="Name" />
                     <TextBlock Text="Kullanıcı adı *" Classes="label" />
-                    <TextBox Text="{Binding AdminUsername}" Watermark="ör. ayse" TextInputOptions.AutoCapitalization="False" TextInputOptions.ShowSuggestions="False" />
+                    <TextBox Text="{Binding AdminUsername}" PlaceholderText="ör. ayse" TextInputOptions.AutoCapitalization="False" TextInputOptions.ShowSuggestions="False" />
                     <TextBlock Text="Parola * (en az 8 karakter)" Classes="label" />
                     <TextBox Text="{Binding AdminPassword}" PasswordChar="•" TextInputOptions.ContentType="Password" />
                     <TextBlock Text="Parola (tekrar) *" Classes="label" />

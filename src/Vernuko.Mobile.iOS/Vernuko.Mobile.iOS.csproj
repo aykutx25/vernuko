@@ -3,7 +3,8 @@
        (dotnet workload install ios); CI: the "ios" job in .github/workflows/ci.yml. Not part of Vernuko.sln. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0-ios</TargetFramework>
+    <!-- iOS 26.5 SDK: the newest that GitHub's macOS runners have (Xcode 26.x). The default (newest) bindings need Xcode 27. -->
+    <TargetFramework>net10.0-ios26.5</TargetFramework>
     <SupportedOSPlatformVersion>16.0</SupportedOSPlatformVersion>
     <RootNamespace>Vernuko.Mobile.iOS</RootNamespace>
     <AssemblyName>Vernuko</AssemblyName>
