@@ -1,0 +1,150 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:m="using:Vernuko.Mobile"
+             xmlns:pg="using:Vernuko.Presentation.Pages"
+             xmlns:cs="using:Vernuko.Application.Services"
+             x:Class="Vernuko.Mobile.Views.Pages.MessagingSettingsView"
+             x:Name="Root"
+             x:DataType="pg:MessagingSettingsViewModel">
+    <UserControl.Styles>
+        <Style Selector="ToggleSwitch">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Margin" Value="10,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Styles>
+    <!-- Ayarlar › Hatırlatma ve mesajlar: shown inside the settings page's own scroller. -->
+    <StackPanel Spacing="14">
+        <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+        <Border Classes="banner info" Margin="0" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
+        <Border Classes="banner warn" Margin="0"><TextBlock Text="{Binding CostNote}" /></Border>
+
+        <!-- Rules -->
+        <Border Classes="card">
+            <StackPanel>
+                <TextBlock Text="{Binding RulesTitle}" Classes="section" />
+                <Grid ColumnDefinitions="*,Auto" MinHeight="48" Margin="0,8,0,0" IsVisible="{Binding ShowReminders}">
+                    <TextBlock Text="Randevudan önce müşteriye otomatik hatırlatma gönder" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding RemindersEnabled}" OnContent="" OffContent="" />
+                </Grid>
+                <StackPanel IsVisible="{Binding ShowReminders}">
+                    <TextBlock Text="Kanal" Classes="label" />
+                    <ComboBox ItemsSource="{Binding Channels}" SelectedItem="{Binding Channel}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                    <TextBlock Text="Kaç saat önce" Classes="label" />
+                    <TextBox Text="{Binding HoursBefore}" TextInputOptions.ContentType="Digits" Width="140" HorizontalAlignment="Left" />
+                </StackPanel>
+                <Grid ColumnDefinitions="*,12,*">
+                    <StackPanel>
+                        <TextBlock Text="Sessiz saat başı" Classes="label" />
+                        <TextBox Text="{Binding QuietStart}" TextInputOptions.ContentType="Number" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Sessiz saat sonu" Classes="label" />
+                        <TextBox Text="{Binding QuietEnd}" TextInputOptions.ContentType="Number" />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="*,12,*">
+                    <StackPanel>
+                        <TextBlock Text="Aylık mesaj limiti" Classes="label" />
+                        <TextBox Text="{Binding MonthlyLimit}" TextInputOptions.ContentType="Digits" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="SMS birim fiyatı (₺)" Classes="label" />
+                        <TextBox Text="{Binding SmsUnitPrice}" TextInputOptions.ContentType="Number" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock Classes="muted" Margin="0,8,0,0" Text="SMS birim fiyatı yalnızca aylık maliyet tahmini içindir." />
+                <TextBlock Classes="muted" Margin="0,6,0,0" IsVisible="{Binding ShowReminders}"
+                           Text="Hatırlatma, müşteri kartında ilgili kanaldan bildirime izin verilmişse gönderilir. Randevu iptal edilir veya taşınırsa bekleyen hatırlatma iptal edilir; taşınan saate yeni hatırlatma planlanır." />
+            </StackPanel>
+        </Border>
+
+        <!-- SMS -->
+        <Border Classes="card">
+            <StackPanel>
+                <TextBlock Text="SMS — İleti Merkezi hesabınız" Classes="section" />
+                <TextBlock Text="Onaylı SMS başlığı" Classes="label" />
+                <TextBox Text="{Binding SmsSender}" TextInputOptions.AutoCapitalization="False" TextInputOptions.ShowSuggestions="False" />
+                <TextBlock Text="API key" Classes="label" />
+                <TextBox Text="{Binding SmsKey}" PasswordChar="•" TextInputOptions.ContentType="Password" />
+                <TextBlock Text="API hash" Classes="label" />
+                <TextBox Text="{Binding SmsHash}" PasswordChar="•" TextInputOptions.ContentType="Password" />
+                <TextBlock Text="{Binding SmsCredentialText}" Classes="subtle" FontSize="13.5" Margin="0,10,0,0" />
+                <TextBlock Classes="muted" Margin="0,6,0,0">
+                    <Run Text="Anahtar ve hash İleti Merkezi panelindeki Ayarlar › Güvenlik bölümünden alınır; panelde &quot;API kullanımına izin ver&quot; açık olmalıdır. Bilgiler " /><Run Text="{Binding #Root.OnThisDevice}" /><Run Text=" şifreli saklanır ve yalnızca İleti Merkezi'ne gönderilir." />
+                </TextBlock>
+            </StackPanel>
+        </Border>
+
+        <!-- WhatsApp -->
+        <Border Classes="card">
+            <StackPanel>
+                <TextBlock Text="WhatsApp Cloud API — Meta işletme hesabınız" Classes="section" />
+                <TextBlock Text="Telefon numarası kimliği" Classes="label" />
+                <TextBox Text="{Binding WaPhoneNumberId}" TextInputOptions.ContentType="Digits" />
+                <TextBlock Text="Erişim anahtarı (token)" Classes="label" />
+                <TextBox Text="{Binding WaToken}" PasswordChar="•" TextInputOptions.ContentType="Password" />
+                <TextBlock Text="Şablon adı" Classes="label" />
+                <TextBox Text="{Binding WaTemplate}" TextInputOptions.AutoCapitalization="False" TextInputOptions.ShowSuggestions="False" />
+                <Grid ColumnDefinitions="*,12,*">
+                    <StackPanel>
+                        <TextBlock Text="Dil" Classes="label" />
+                        <TextBox Text="{Binding WaLanguage}" TextInputOptions.AutoCapitalization="False" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="API sürümü" Classes="label" />
+                        <TextBox Text="{Binding WaApiVersion}" TextInputOptions.AutoCapitalization="False" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock Text="{Binding WhatsAppCredentialText}" Classes="subtle" FontSize="13.5" Margin="0,10,0,0" />
+                <TextBlock Text="{Binding TemplateHelp}" Classes="muted" Margin="0,6,0,0" />
+            </StackPanel>
+        </Border>
+
+        <Button Classes="primary" Content="Kaydet" Command="{Binding SaveCommand}" HorizontalAlignment="Stretch" />
+
+        <!-- Test message -->
+        <Border Classes="card">
+            <StackPanel>
+                <TextBlock Text="Deneme mesajı" Classes="section" />
+                <TextBlock Classes="muted" Margin="0,4,0,0" Text="Ayarları kaydettikten sonra kendi numaranıza bir deneme mesajı göndererek hesabınızı sınayın." />
+                <TextBlock Text="Telefon numaranız" Classes="label" />
+                <TextBox Text="{Binding TestPhone}" PlaceholderText="05xx xxx xx xx" TextInputOptions.ContentType="Digits" />
+                <TextBlock Text="Kanal" Classes="label" />
+                <ComboBox ItemsSource="{Binding Channels}" SelectedItem="{Binding TestChannel}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                <Button Content="Deneme mesajı gönder" Command="{Binding SendTestCommand}" HorizontalAlignment="Stretch" Margin="0,14,0,0" />
+            </StackPanel>
+        </Border>
+
+        <!-- Outbox -->
+        <Border Classes="card" Padding="0" ClipToBounds="True">
+            <StackPanel>
+                <Grid ColumnDefinitions="*,Auto" Margin="16,12,8,4">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Giden mesajlar" Classes="section" />
+                        <TextBlock Text="{Binding MonthText}" Classes="muted" IsVisible="{Binding MonthText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="ghost" Content="Yenile" Command="{Binding RefreshCommand}" VerticalAlignment="Top" />
+                </Grid>
+                <TextBlock Text="Henüz mesaj gönderilmedi." Classes="muted" Margin="16,4,16,16" IsVisible="{Binding !Outbox.Count}" />
+                <ItemsControl ItemsSource="{Binding Outbox}" Margin="0,6,0,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="cs:OutboxItem">
+                            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,10">
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+                                    <TextBlock Classes="strong" TextTrimming="CharacterEllipsis"><Run Text="{Binding PurposeName}" /><Run Text=" · " /><Run Text="{Binding ChannelName}" /></TextBlock>
+                                    <Border Grid.Column="1" Classes="chip" Margin="8,0,0,0"><TextBlock Text="{Binding StatusName}" /></Border>
+                                    <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="muted" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,2,0,0">
+                                        <Run Text="{Binding RecipientMasked}" /><Run Text=" · " /><Run Text="{Binding CreatedAtUtc, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-datetime}" />
+                                    </TextBlock>
+                                    <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding LastError}" Classes="muted" Foreground="{StaticResource DangerBrush}" Margin="0,2,0,0"
+                                               IsVisible="{Binding LastError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

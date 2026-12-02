@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pg="using:Vernuko.Presentation.Pages"
+             x:Class="Vernuko.Mobile.Views.Pages.UpdatesView"
+             x:Name="Root"
+             x:DataType="pg:UpdatesViewModel">
+    <!-- Ayarlar › Uygulama hakkında: version and where updates come from (the App Store; Vernuko does not update itself on iOS). -->
+    <Border Classes="card">
+        <StackPanel Spacing="8">
+            <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+            <TextBlock Text="Sürüm ve güncellemeler" Classes="section" />
+            <Grid ColumnDefinitions="*,Auto" MinHeight="40">
+                <TextBlock Text="Kurulu sürüm" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding CurrentVersion}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </Grid>
+            <Border Classes="divider" />
+            <TextBlock Text="{Binding UnavailableReason}" Classes="subtle" Margin="0,4,0,0" IsVisible="{Binding UnavailableReason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Classes="muted" Text="Yeni sürümler App Store'dan yüklenir; App Store ayarlarında otomatik güncellemeleri açabilirsiniz. Güncelleme verilerinizi silmez: yeni sürüm veritabanını güncellemeden önce ayrıca bir güvenlik kopyası alır." />
+        </StackPanel>
+    </Border>
+</UserControl>

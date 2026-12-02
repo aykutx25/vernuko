@@ -1,0 +1,102 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pg="using:Vernuko.Presentation.Pages"
+             xmlns:app="using:Vernuko.Application"
+             x:Class="Vernuko.Mobile.Views.Pages.CommissionRulesView"
+             x:Name="Root"
+             x:DataType="pg:CommissionRulesViewModel">
+    <UserControl.Styles>
+        <Style Selector="ToggleSwitch">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Margin" Value="10,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.chip.attention">
+            <Setter Property="Background" Value="{StaticResource WarningSoftBrush}" />
+        </Style>
+        <Style Selector="Border.chip.attention > TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+        </Style>
+        <!-- List rows: the app's calm selection instead of Fluent's bright accent. -->
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="12,9" />
+        </Style>
+        <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SelectionBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SelectionBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SelectionBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SelectionBrush}" />
+        </Style>
+    </UserControl.Styles>
+    <!-- Ayarlar › Prim kuralları: the rules, then the form (a tapped rule fills it; "+ Yeni" empties it). -->
+    <StackPanel Spacing="14">
+        <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+        <Border Classes="banner info" Margin="0" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
+
+        <Border Classes="card" Padding="0" ClipToBounds="True">
+            <StackPanel>
+                <TextBlock Text="Kurallar" Classes="section" Margin="16,14,16,4" />
+                <TextBlock Text="Henüz prim kuralı yok. Aşağıdan ilk kuralı ekleyin." Classes="muted" Margin="16,4,16,16" IsVisible="{Binding !Rules.Count}" />
+                <ListBox ItemsSource="{Binding Rules}" SelectedItem="{Binding Selected}" Background="Transparent" Margin="0,4,0,6">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="app:CommissionRuleDto">
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="4,4">
+                                <TextBlock Text="{Binding BasisName}" Classes="strong" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="1" Text="{Binding RateText}" Classes="amount" Margin="8,0,0,0" />
+                                <TextBlock Grid.Row="1" Classes="muted" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
+                                    <Run Text="{Binding StaffName}" /><Run Text=" · " /><Run Text="{Binding ItemName}" />
+                                </TextBlock>
+                                <Border Grid.Row="1" Grid.Column="1" Classes="chip attention" Margin="8,2,0,0" IsVisible="{Binding !IsActive}"><TextBlock Text="Pasif" /></Border>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+            <StackPanel>
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Prim kuralı" Classes="section" />
+                        <TextBlock Text="Yeni kural" Classes="muted" IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNull}}" />
+                        <TextBlock Text="Seçili kuralı düzenliyorsunuz" Classes="muted" IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="ghost" Content="+ Yeni" Command="{Binding NewCommand}" />
+                </Grid>
+                <TextBlock Text="Ne için" Classes="label" />
+                <ComboBox ItemsSource="{Binding BasisOptions}" SelectedItem="{Binding Basis}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                <TextBlock Text="Personel" Classes="label" />
+                <ComboBox ItemsSource="{Binding StaffOptions}" SelectedItem="{Binding Staff}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                <TextBlock Text="Hizmet / ürün" Classes="label" />
+                <ComboBox ItemsSource="{Binding ItemOptions}" SelectedItem="{Binding Item}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                <Grid ColumnDefinitions="*,12,*">
+                    <StackPanel>
+                        <TextBlock Text="Hesaplama" Classes="label" />
+                        <ComboBox ItemsSource="{Binding RateKindOptions}" SelectedItem="{Binding RateKind}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Değer" Classes="label" />
+                        <TextBox Text="{Binding Value}" TextInputOptions.ContentType="Number" />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto" MinHeight="48" Margin="0,10,0,0">
+                    <TextBlock Text="Aktif" VerticalAlignment="Center" FontSize="16" />
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsActive}" OnContent="" OffContent="" />
+                </Grid>
+                <TextBlock Classes="muted" Margin="0,8,0,0"
+                           Text="En özel kural geçerlidir: personel + hizmet &gt; yalnız personel &gt; yalnız hizmet &gt; genel kural. Hizmet primi randevu tamamlanınca, paket/ürün primi satışta hesaplanır. Kural değişikliği geçmiş primleri değiştirmez." />
+                <Button Classes="primary" Content="Kaydet" Command="{Binding SaveCommand}" HorizontalAlignment="Stretch" Margin="0,16,0,0" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

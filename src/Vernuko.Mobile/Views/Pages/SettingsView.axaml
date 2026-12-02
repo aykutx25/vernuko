@@ -1,0 +1,654 @@
+<v:MobilePage xmlns="https://github.com/avaloniaui"
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:v="using:Vernuko.Mobile.Views"
+              xmlns:c="using:Vernuko.Mobile.Controls"
+              xmlns:m="using:Vernuko.Mobile"
+              xmlns:pages="using:Vernuko.Mobile.Views.Pages"
+              xmlns:pg="using:Vernuko.Presentation.Pages"
+              xmlns:app="using:Vernuko.Application"
+              xmlns:cs="using:Vernuko.Application.Services"
+              x:Class="Vernuko.Mobile.Views.Pages.SettingsView"
+              x:Name="Root"
+              x:DataType="pg:SettingsViewModel">
+    <v:MobilePage.Styles>
+        <!-- Grouped list (iOS Settings): a rounded card per group, rows with a navy icon tile and a chevron. -->
+        <Style Selector="TextBlock.grouphead">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="LetterSpacing" Value="0.4" />
+            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+            <Setter Property="Margin" Value="16,0,0,7" />
+        </Style>
+        <Style Selector="Border.group">
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+        <Style Selector="Button.setting">
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="14,9,12,9" />
+            <Setter Property="MinHeight" Value="56" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="FontWeight" Value="Normal" />
+        </Style>
+        <Style Selector="Button.setting:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SurfaceAltBrush}" />
+        </Style>
+        <Style Selector="Button.setting:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+        </Style>
+        <Style Selector="Button.setting.selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SelectionBrush}" />
+        </Style>
+        <Style Selector="Button.setting.selected TextBlock.rowtitle">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource PrimaryBrush}" />
+        </Style>
+        <Style Selector="Border.tile">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="{StaticResource PrimaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.tile > c|LineIcon">
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="StrokeThickness" Value="1.9" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.detail">
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
+        <Style Selector="TextBlock.detail.warn">
+            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+        </Style>
+        <Style Selector="Border.sep">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Background" Value="{StaticResource BorderBrush}" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Margin" Value="60,0,0,0" />
+        </Style>
+
+        <!-- Status chips -->
+        <Style Selector="Border.chip.ok">
+            <Setter Property="Background" Value="{StaticResource SuccessSoftBrush}" />
+        </Style>
+        <Style Selector="Border.chip.ok > TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+        </Style>
+        <Style Selector="Border.chip.attention">
+            <Setter Property="Background" Value="{StaticResource WarningSoftBrush}" />
+        </Style>
+        <Style Selector="Border.chip.attention > TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+        </Style>
+
+        <!-- Rows inside a card: label left, value right. -->
+        <Style Selector="Grid.kv">
+            <Setter Property="MinHeight" Value="46" />
+        </Style>
+        <Style Selector="Grid.kv > TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.value">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="12,0,0,0" />
+        </Style>
+        <Style Selector="TextBlock.value.warn">
+            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+        </Style>
+        <Style Selector="ToggleSwitch">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Margin" Value="10,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.keybox">
+            <Setter Property="Background" Value="{StaticResource SurfaceAltBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="12,10" />
+        </Style>
+        <!-- List rows: the app's calm selection instead of Fluent's bright accent. -->
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="12,9" />
+        </Style>
+        <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SelectionBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SelectionBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SelectionBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SelectionBrush}" />
+        </Style>
+    </v:MobilePage.Styles>
+
+    <Grid x:Name="Panes" ColumnDefinitions="*">
+        <!-- ===== The list of sections ===== -->
+        <Border x:Name="ListPane">
+            <ScrollViewer x:Name="ListScroller">
+                <StackPanel x:Name="ListBody" Margin="16,16,16,24">
+                    <TextBlock Text="{Binding Title}" Classes="title" Margin="0,0,0,4" />
+                    <Border Classes="banner error" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+                    <ItemsControl ItemsSource="{Binding #Root.Groups}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="pages:SettingsGroup">
+                                <StackPanel IsVisible="{Binding IsShown}" Margin="0,18,0,0">
+                                    <TextBlock Text="{Binding Title}" Classes="grouphead" />
+                                    <Border Classes="group">
+                                        <ItemsControl ItemsSource="{Binding Items}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="pages:SettingsSection">
+                                                    <Panel IsVisible="{Binding IsShown}">
+                                                        <Button Classes="setting" Classes.selected="{Binding IsSelected}" Click="OnOpenSection">
+                                                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                                                <Border Classes="tile">
+                                                                    <c:LineIcon Data="{Binding Icon, Converter={x:Static m:Converters.Icon}}" />
+                                                                </Border>
+                                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,8,0" Spacing="1">
+                                                                    <TextBlock Text="{Binding Title}" Classes="rowtitle" FontSize="16" TextTrimming="CharacterEllipsis" />
+                                                                    <TextBlock Text="{Binding Detail}" Classes="detail" Classes.warn="{Binding Warn}"
+                                                                               IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                                </StackPanel>
+                                                                <c:LineIcon Grid.Column="2" Data="{StaticResource IconChevronRight}" Width="15" Height="15" Foreground="{StaticResource TextMutedBrush}" />
+                                                            </Grid>
+                                                        </Button>
+                                                        <Border Classes="sep" IsVisible="{Binding ShowSeparator}" />
+                                                    </Panel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Border>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Classes="muted" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,22,0,0">
+                        <Run Text="{Binding Shell.ProgramFullName}" /><Run Text=" · sürüm " /><Run Text="{Binding Updates.CurrentVersion}" />
+                    </TextBlock>
+                    <Border Height="{DynamicResource SafeBottomHeight}" IsVisible="{Binding #Root.IsWide}" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <Border x:Name="PaneDivider" Background="{StaticResource BorderBrush}" IsVisible="False" />
+
+        <!-- ===== The open section ===== -->
+        <DockPanel x:Name="DetailPane" IsVisible="False">
+            <!-- Phone: back to the list -->
+            <Border x:Name="BackBar" DockPanel.Dock="Top">
+                <Button Classes="ghost" Click="OnBack" HorizontalAlignment="Left" Padding="8,0,14,0" Margin="6,4,0,0" ToolTip.Tip="Ayarlar listesine dön">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <c:LineIcon Data="{StaticResource IconChevronLeft}" Width="20" Height="20" StrokeThickness="2.1" />
+                        <TextBlock Text="Ayarlar" VerticalAlignment="Center" FontSize="16" />
+                    </StackPanel>
+                </Button>
+            </Border>
+            <ScrollViewer x:Name="DetailScroller">
+                <StackPanel x:Name="DetailBody" Margin="16,2,16,24" Spacing="14">
+                    <TextBlock Text="{Binding #Root.SectionTitle}" Classes="title" />
+                    <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+                    <Border Classes="banner info" Margin="0" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
+
+                    <!-- ===== İşletme bilgileri ===== -->
+                    <StackPanel Spacing="14" IsVisible="{Binding #Root.Section, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=business}">
+                        <Border Classes="card">
+                            <StackPanel>
+                                <TextBlock Classes="muted"><Run Text="Faaliyet alanı: " /><Run Text="{Binding ProfileName}" FontWeight="SemiBold" /></TextBlock>
+                                <TextBlock Text="İşletme adı" Classes="label" />
+                                <TextBox Text="{Binding BusinessName}" />
+                                <TextBlock Text="Telefon" Classes="label" />
+                                <TextBox Text="{Binding Phone}" TextInputOptions.ContentType="Digits" />
+                                <TextBlock Text="E-posta" Classes="label" />
+                                <TextBox Text="{Binding Email}" TextInputOptions.ContentType="Email" TextInputOptions.AutoCapitalization="False" />
+                                <TextBlock Text="Adres" Classes="label" />
+                                <TextBox Text="{Binding Address}" Classes="multiline" />
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="card">
+                            <StackPanel>
+                                <TextBlock Text="Ekran kilidi" Classes="section" />
+                                <TextBlock Classes="muted" Margin="0,4,0,0" Text="Vernuko bu süre kullanılmazsa kilitlenir ve parolanızı ister. 0 yazarsanız otomatik kilit kapanır." />
+                                <TextBlock Text="Otomatik kilit (dakika)" Classes="label" />
+                                <TextBox Text="{Binding AutoLockMinutes}" TextInputOptions.ContentType="Digits" Width="140" HorizontalAlignment="Left" />
+                            </StackPanel>
+                        </Border>
+                        <Button Classes="primary" Content="Kaydet" Command="{Binding SaveBusinessCommand}" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+
+                    <!-- ===== Çalışma saatleri ===== -->
+                    <StackPanel Spacing="14" IsVisible="{Binding #Root.Section, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=hours}">
+                        <Border Classes="card" Padding="0" ClipToBounds="True">
+                            <ItemsControl ItemsSource="{Binding Hours}" Margin="0,0,0,-1">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="pg:DayHoursRow">
+                                        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" MinHeight="58" Margin="16,5,12,5">
+                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontSize="16" TextTrimming="CharacterEllipsis" />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" IsVisible="{Binding IsWorking}">
+                                                    <TextBox Text="{Binding Start}" Width="72" Padding="6,10" TextAlignment="Center" TextInputOptions.ContentType="Number" />
+                                                    <TextBlock Text="–" VerticalAlignment="Center" Foreground="{StaticResource TextMutedBrush}" />
+                                                    <TextBox Text="{Binding End}" Width="72" Padding="6,10" TextAlignment="Center" TextInputOptions.ContentType="Number" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="Kapalı" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding !IsWorking}" />
+                                                <ToggleSwitch Grid.Column="2" IsChecked="{Binding IsWorking}" OnContent="" OffContent="" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+                        <TextBlock Classes="muted" Text="Saatleri SS:DD biçiminde girin (ör. 09:00). Öğle arası gibi molalar, açılış ve kapanış saati değişmedikçe korunur." />
+                        <Border Classes="card" IsVisible="{Binding Shell.IsAppointmentMode}">
+                            <StackPanel>
+                                <TextBlock Text="Randevu" Classes="section" />
+                                <TextBlock Text="Randevu aralığı (dakika)" Classes="label" />
+                                <TextBox Text="{Binding SlotMinutes}" TextInputOptions.ContentType="Digits" Width="140" HorizontalAlignment="Left" />
+                                <Border Classes="divider" Margin="0,16,0,6" />
+                                <Grid ColumnDefinitions="*,Auto" MinHeight="48">
+                                    <TextBlock Text="Yeni randevular doğrudan &quot;Onaylandı&quot; olarak açılsın" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoConfirm}" OnContent="" OffContent="" />
+                                </Grid>
+                                <Border Classes="divider" Margin="0,6" />
+                                <Grid ColumnDefinitions="*,Auto" MinHeight="48">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Gelmeyen müşterinin paket seansı düşülsün" TextWrapping="Wrap" />
+                                        <TextBlock Text="Varsayılan: hayır" Classes="muted" />
+                                    </StackPanel>
+                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding NoShowConsumesSession}" OnContent="" OffContent="" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Button Classes="primary" Content="Kaydet" Command="{Binding SaveBusinessCommand}" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+
+                    <!-- ===== Prim kuralları, mesajlar, onam formları (their own views) ===== -->
+                    <ContentControl Content="{Binding CommissionRules}" IsVisible="{Binding #Root.Section, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=commission}" />
+                    <ContentControl Content="{Binding Messaging}" IsVisible="{Binding #Root.Section, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=messaging}" />
+                    <ContentControl Content="{Binding ConsentTemplates}" IsVisible="{Binding #Root.Section, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=consent}" />
+
+                    <!-- ===== Kullanıcılar ve roller ===== -->
+                    <StackPanel Spacing="14" IsVisible="{Binding #Root.Section, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=users}">
+                        <Border Classes="card" Padding="0" ClipToBounds="True">
+                            <StackPanel>
+                                <TextBlock Text="Bir kullanıcıya dokunarak rolünü, parolasını ve durumunu değiştirin." Classes="muted" Margin="16,12,16,6" />
+                                <ListBox x:Name="UserList" ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" Background="Transparent" Margin="0,0,0,6">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="app:UserSummary">
+                                            <Grid ColumnDefinitions="*,Auto" Margin="4,4" MinHeight="40">
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding DisplayName}" Classes="strong" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Classes="muted" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"><Run Text="{Binding Username}" /><Run Text=" · " /><Run Text="{Binding RoleName}" /></TextBlock>
+                                                </StackPanel>
+                                                <Border Grid.Column="1" Classes="chip attention" Margin="8,0,0,0" IsVisible="{Binding !IsActive}"><TextBlock Text="Pasif" /></Border>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                        </Border>
+
+                        <ContentControl Content="{Binding SelectedUser}">
+                            <ContentControl.ContentTemplate>
+                                <DataTemplate x:DataType="app:UserSummary">
+                                    <Border Classes="card">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="{Binding DisplayName}" Classes="section" />
+                                            <TextBlock Classes="muted"><Run Text="Kullanıcı adı: " /><Run Text="{Binding Username}" /></TextBlock>
+                                            <TextBlock Classes="muted" IsVisible="{Binding LastLoginAtUtc, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                                <Run Text="Son giriş: " /><Run Text="{Binding LastLoginAtUtc, Converter={x:Static pages:SettingsConverters.UtcDateTime}}" />
+                                            </TextBlock>
+                                            <TextBlock Text="Rol" Classes="label" Margin="2,6,0,0" />
+                                            <ComboBox ItemsSource="{Binding #Root.((pg:SettingsViewModel)DataContext).Roles}" SelectedValueBinding="{ReflectionBinding Value}"
+                                                      SelectedValue="{Binding Role, Mode=OneWay}" DisplayMemberBinding="{ReflectionBinding Label}" SelectionChanged="OnUserRoleChanged" />
+                                            <Grid ColumnDefinitions="*,10,*" Margin="0,8,0,0">
+                                                <Button Content="Parola sıfırla" HorizontalAlignment="Stretch"
+                                                        Command="{Binding #Root.((pg:SettingsViewModel)DataContext).ResetUserPasswordCommand}" CommandParameter="{Binding}" />
+                                                <Button Grid.Column="2" Classes="danger" Content="Pasifleştir" Click="OnToggleUser" HorizontalAlignment="Stretch" IsVisible="{Binding IsActive}" />
+                                                <Button Grid.Column="2" Content="Aktifleştir" Click="OnToggleUser" HorizontalAlignment="Stretch" IsVisible="{Binding !IsActive}" />
+                                            </Grid>
+                                            <TextBlock Classes="muted" Text="Pasif kullanıcı giriş yapamaz; yaptığı kayıtlar silinmez." />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ContentControl.ContentTemplate>
+                        </ContentControl>
+
+                        <Border Classes="card">
+                            <StackPanel>
+                                <TextBlock Text="Yeni kullanıcı" Classes="section" />
+                                <TextBlock Text="Ad soyad" Classes="label" />
+                                <TextBox Text="{Binding NewUserDisplayName}" TextInputOptions.ContentType="Name" />
+                                <TextBlock Text="Kullanıcı adı" Classes="label" />
+                                <TextBox Text="{Binding NewUsername}" TextInputOptions.AutoCapitalization="False" TextInputOptions.ShowSuggestions="False" />
+                                <TextBlock Text="Geçici parola (en az 8 karakter)" Classes="label" />
+                                <TextBox Text="{Binding NewUserPassword}" PasswordChar="•" TextInputOptions.ContentType="Password" />
+                                <TextBlock Text="Rol" Classes="label" />
+                                <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding NewUserRole}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                                <TextBlock Classes="muted" Margin="0,10,0,0" Text="Sekreter günlük işleri ve müşteri işlemlerini yapabilir; finansal raporları, kullanıcıları ve geri yüklemeyi göremez." />
+                                <Button Classes="primary" Content="Kullanıcı ekle" Command="{Binding AddUserCommand}" HorizontalAlignment="Stretch" Margin="0,14,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ===== Hesabım ===== -->
+                    <StackPanel Spacing="14" IsVisible="{Binding #Root.Section, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=account}">
+                        <Border Classes="card">
+                            <Grid ColumnDefinitions="Auto,*">
+                                <Border Width="52" Height="52" CornerRadius="26" Background="{StaticResource SelectionBrush}">
+                                    <TextBlock Text="{Binding Shell.UserInitials}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="18" Foreground="{StaticResource AccentBrush}" />
+                                </Border>
+                                <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Shell.UserDisplayName}" FontWeight="SemiBold" FontSize="17" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Shell.UserRoleName}" Classes="muted" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Border Classes="card">
+                            <StackPanel>
+                                <TextBlock Text="Parola değiştir" Classes="section" />
+                                <TextBlock Text="Mevcut parola" Classes="label" />
+                                <TextBox Text="{Binding CurrentPassword}" PasswordChar="•" TextInputOptions.ContentType="Password" />
+                                <TextBlock Text="Yeni parola (en az 8 karakter)" Classes="label" />
+                                <TextBox Text="{Binding NewPassword}" PasswordChar="•" TextInputOptions.ContentType="Password" />
+                                <Button Classes="primary" Content="Parolayı değiştir" Command="{Binding ChangeOwnPasswordCommand}" HorizontalAlignment="Stretch" Margin="0,16,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ===== Yedekleme ===== -->
+                    <StackPanel Spacing="14" IsVisible="{Binding #Root.Section, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=backup}">
+                        <Border Classes="banner warn" Margin="0" IsVisible="{Binding !#Root.Backup.KeyConfigured}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Şifreli yedekleme henüz açık değil. Açtığınızda size bir kurtarma anahtarı verilir; yedekleri başka bir cihazda yalnızca bu anahtarla açabilirsiniz." />
+                                <Button x:Name="EnableBackupButton" Classes="primary" Content="Yedeklemeyi aç" Command="{Binding EnableBackupCommand}" IsVisible="{Binding CanManageBackups}" HorizontalAlignment="Stretch" />
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="banner warn" Margin="0" IsVisible="{Binding #Root.Backup.HasProblem}"><TextBlock Text="{Binding #Root.Backup.Problem}" /></Border>
+
+                        <!-- A new recovery key: shown once -->
+                        <Border Classes="card" IsVisible="{Binding ShownRecoveryKey, Converter={x:Static ObjectConverters.IsNotNull}}" BorderBrush="{StaticResource PrimaryBrush}" BorderThickness="1.5">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Yeni kurtarma anahtarınız" Classes="section" />
+                                <Border Classes="keybox">
+                                    <SelectableTextBlock Text="{Binding ShownRecoveryKey}" FontFamily="Menlo, Consolas, monospace" FontSize="17" TextAlignment="Center" TextWrapping="Wrap" />
+                                </Border>
+                                <TextBlock Classes="subtle">
+                                    <Run Text="Bu anahtarı kâğıda yazıp " /><Run Text="{Binding #Root.Device.Away}" /><Run Text=" ayrı, güvenli bir yerde saklayın. Bu ekrandan çıktıktan sonra tekrar gösterilmez; Vernuko bu anahtarı saklamaz ve kurtaramaz." />
+                                </TextBlock>
+                                <Grid ColumnDefinitions="*,10,*">
+                                    <Button Content="Kopyala" Command="{Binding CopyRecoveryKeyCommand}" HorizontalAlignment="Stretch" />
+                                    <Button x:Name="ConfirmShownKeyButton" Grid.Column="2" Classes="primary" Content="Yazdım, doğrula" Command="{Binding ConfirmRecoveryKeyCommand}" HorizontalAlignment="Stretch" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Status and the two everyday actions -->
+                        <Border Classes="card" Padding="16,4,16,16">
+                            <StackPanel>
+                                <Grid Classes="kv" ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Şifreli yedekleme" />
+                                    <Border Grid.Column="1" Classes="chip ok" IsVisible="{Binding #Root.Backup.KeyConfigured}"><TextBlock Text="Açık" /></Border>
+                                    <Border Grid.Column="1" Classes="chip attention" IsVisible="{Binding !#Root.Backup.KeyConfigured}"><TextBlock Text="Kapalı" /></Border>
+                                </Grid>
+                                <Border Classes="divider" />
+                                <Grid Classes="kv" ColumnDefinitions="Auto,*">
+                                    <TextBlock Text="Son yedek" />
+                                    <TextBlock Grid.Column="1" Classes="value" Text="{Binding #Root.Backup.LastBackupText}" />
+                                </Grid>
+                                <Border Classes="divider" />
+                                <Grid Classes="kv" ColumnDefinitions="Auto,*">
+                                    <TextBlock Text="Otomatik yedek" />
+                                    <TextBlock Grid.Column="1" Classes="value" Text="{Binding #Root.Backup.ScheduleText}" />
+                                </Grid>
+                                <Border Classes="divider" />
+                                <Grid Classes="kv" ColumnDefinitions="Auto,*">
+                                    <TextBlock Text="Kurtarma anahtarı" />
+                                    <TextBlock Grid.Column="1" Classes="value" Classes.warn="{Binding #Root.Backup.RecoveryKeyNeedsCheck}" Text="{Binding #Root.Backup.RecoveryKeyText}" />
+                                </Grid>
+                                <Button x:Name="BackupNowButton" Classes="primary" Content="Şimdi yedekle" Command="{Binding BackupNowCommand}" IsEnabled="{Binding #Root.Backup.KeyConfigured}"
+                                        HorizontalAlignment="Stretch" Margin="0,12,0,0" />
+                                <ProgressBar IsIndeterminate="True" IsVisible="{Binding BackupNowCommand.IsRunning}" Height="4" MinHeight="4" Margin="0,10,0,0" Foreground="{StaticResource AccentBrush}" />
+                                <Button x:Name="ShareLatestButton" Click="OnShareLatest" IsEnabled="{Binding #Root.Backup.CanShare}" HorizontalAlignment="Stretch" Margin="0,10,0,0">
+                                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                                        <c:LineIcon Data="{StaticResource IconUpload}" Width="19" Height="19" />
+                                        <TextBlock Text="Yedeği paylaş" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock Classes="muted" Margin="0,10,0,0"
+                                           Text="Son yedeği paylaşım ekranına gönderir: “Dosyalar'a Kaydet” ile iCloud Drive'ı ya da Google Drive'ı seçin. Dosya şifrelidir; yalnızca kurtarma anahtarıyla açılır." />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Where the backups are -->
+                        <Border Classes="card">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Yedekleriniz nerede?" Classes="section" />
+                                <TextBlock Classes="subtle"><Run Text="Yedekler " /><Run Text="{Binding #Root.Device.OnThis}" /><Run Text=", Dosyalar uygulamasında şu klasörde durur:" /></TextBlock>
+                                <Border Classes="keybox" Padding="12,9">
+                                    <TextBlock Text="{Binding #Root.Backup.Location}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                </Border>
+                                <TextBlock Classes="muted" Text="Her yedek AES-256-GCM ile şifrelenir; veritabanının tamamını, müşteri fotoğraf ve belgelerini içerir." />
+                                <TextBlock Classes="muted"><Run Text="{Binding #Root.Device.Name}" /><Run Text=" kaybolur ya da bozulursa yerel yedekler de gider. Düzenli olarak bir kopyasını iCloud Drive'a veya Google Drive'a gönderin." /></TextBlock>
+                                <TextBlock Classes="muted"><Run Text="Vernuko'nun sunucusu yoktur; yedekleriniz bize gelmez. Şifrelenmemiş veritabanı " /><Run Text="{Binding #Root.Device.Of}" /><Run Text=" iCloud yedeğine alınmaz." /></TextBlock>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- The backups on this device -->
+                        <Border Classes="card" Padding="0" ClipToBounds="True">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="*,Auto" Margin="16,14,16,6">
+                                    <TextBlock Text="Bu cihazdaki yedekler" Classes="section" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Backups.Count}" Classes="muted" VerticalAlignment="Center" />
+                                </Grid>
+                                <TextBlock Text="Henüz yedek yok." Classes="muted" Margin="16,0,16,16" IsVisible="{Binding !Backups.Count}" />
+                                <ListBox x:Name="BackupList" ItemsSource="{Binding Backups}" SelectedItem="{Binding SelectedBackup}" Background="Transparent"
+                                         IsVisible="{Binding Backups.Count, Converter={x:Static m:Converters.Positive}}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="cs:BackupListItem">
+                                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" Margin="4,4">
+                                                <TextBlock Text="{Binding CreatedAtUtc, Converter={x:Static pages:SettingsConverters.UtcDateTime}}" Classes="strong" />
+                                                <TextBlock Grid.Column="1" Text="{Binding SizeBytes, Converter={x:Static pages:SettingsConverters.FileSize}}" Classes="muted" Margin="8,0,0,0" />
+                                                <TextBlock Grid.Row="1" Text="{Binding Trigger, Converter={x:Static pages:SettingsConverters.Trigger}}" Classes="muted" VerticalAlignment="Center" />
+                                                <Border Grid.Row="1" Grid.Column="1" Classes="chip attention" Margin="8,2,0,0" IsVisible="{Binding !KeyMatches}"><TextBlock Text="Farklı anahtar" /></Border>
+                                                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding Problem}" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" FontSize="13.5"
+                                                           IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <StackPanel Margin="16,6,16,16" Spacing="8" IsVisible="{Binding SelectedBackup, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                    <Border Classes="divider" Margin="0,0,0,4" />
+                                    <Grid ColumnDefinitions="*,8,*,8,*">
+                                        <Button x:Name="VerifyBackupButton" Content="Doğrula" Command="{Binding VerifyBackupCommand}" HorizontalAlignment="Stretch" Padding="6,10" />
+                                        <Button x:Name="ShareSelectedButton" Grid.Column="2" Content="Paylaş" Click="OnShareSelected" HorizontalAlignment="Stretch" Padding="6,10" />
+                                        <Button x:Name="RestoreSelectedButton" Grid.Column="4" Classes="danger" Content="Geri yükle" Command="{Binding RestoreSelectedCommand}"
+                                                HorizontalAlignment="Stretch" Padding="6,10" IsVisible="{Binding CanRestore}" />
+                                    </Grid>
+                                    <TextBlock Classes="muted" Text="Doğrula: yedeği şifresini çözüp bütünlüğünü dener, verilerinize dokunmaz." />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Restore from a file (iCloud Drive, Google Drive, Files) -->
+                        <Border Classes="card" IsVisible="{Binding CanRestore}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Başka bir yedekten geri yükle" Classes="section" />
+                                <TextBlock Classes="muted" Text="iCloud Drive'daki, Google Drive'daki ya da Dosyalar'daki bir Vernuko yedeğini (.vbk) seçin. Geri yüklemeden önce mevcut verilerinizin güvenlik kopyası otomatik alınır." />
+                                <Button x:Name="RestoreFileButton" Content="Yedek dosyası seç…" Command="{Binding RestoreFromFileCommand}" HorizontalAlignment="Stretch" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Automatic backups -->
+                        <Border Classes="card" IsVisible="{Binding CanManageBackups}">
+                            <StackPanel>
+                                <TextBlock Text="Otomatik yedekleme" Classes="section" />
+                                <TextBlock Classes="muted" Margin="0,4,0,0" Text="Vernuko açıkken seçtiğiniz sıklıkta kendiliğinden yedek alır." />
+                                <TextBlock Text="Sıklık" Classes="label" />
+                                <ComboBox ItemsSource="{Binding Schedules}" SelectedItem="{Binding Schedule}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                                <TextBlock Text="Saklanacak yedek sayısı" Classes="label" />
+                                <Grid ColumnDefinitions="*,10,*,10,*">
+                                    <StackPanel>
+                                        <TextBlock Text="Günlük" Classes="muted" Margin="2,0,0,4" />
+                                        <TextBox Text="{Binding RetainDaily}" TextInputOptions.ContentType="Digits" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Haftalık" Classes="muted" Margin="2,0,0,4" />
+                                        <TextBox Text="{Binding RetainWeekly}" TextInputOptions.ContentType="Digits" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="4">
+                                        <TextBlock Text="Aylık" Classes="muted" Margin="2,0,0,4" />
+                                        <TextBox Text="{Binding RetainMonthly}" TextInputOptions.ContentType="Digits" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Classes="muted" Margin="0,10,0,0" Text="Daha eski yedekler bu sayılara göre kendiliğinden silinir. iCloud Drive'a ya da Google Drive'a gönderdiğiniz kopyalara dokunulmaz." />
+                                <Button Content="Ayarları kaydet" Command="{Binding SaveBackupSettingsCommand}" HorizontalAlignment="Stretch" Margin="0,14,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Recovery key -->
+                        <Border Classes="card" IsVisible="{Binding #Root.Backup.KeyConfigured}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Kurtarma anahtarı" Classes="section" />
+                                <TextBlock Classes="muted" Text="Yedekleri başka bir cihazda (yeni bir iPhone, iPad ya da Windows bilgisayar) açmak için kurtarma anahtarı gerekir. Anahtarı doğru yazdığınızdan emin olmak için bir kez doğrulayın." />
+                                <Button x:Name="ConfirmKeyButton" Content="Kurtarma anahtarını doğrula" Command="{Binding ConfirmRecoveryKeyCommand}" HorizontalAlignment="Stretch" Margin="0,4,0,0" />
+                                <Button Classes="ghost" Content="Yeni kurtarma anahtarı oluştur" Command="{Binding EnableBackupCommand}" IsVisible="{Binding CanManageBackups}" HorizontalAlignment="Stretch" />
+                                <TextBlock Classes="muted" Text="Yeni anahtar oluşturursanız eski yedekleri açmak için ESKİ anahtar gerekmeye devam eder." IsVisible="{Binding CanManageBackups}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ===== Veriler ve KVKK ===== -->
+                    <StackPanel Spacing="14" IsVisible="{Binding #Root.Section, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=privacy}">
+                        <Border Classes="card">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Verileriniz nerede?" Classes="section" />
+                                <TextBlock Classes="subtle"><Run Text="Tüm kayıtlarınız " /><Run Text="{Binding #Root.Device.OnThis}" /><Run Text=", Vernuko'nun kendi veritabanında tutulur. Vernuko'nun sunucusu yoktur: müşteri ve işletme bilgileri Vernuko'ya ya da başka bir yere gönderilmez. Vernuko internetsiz çalışır." /></TextBlock>
+                                <TextBlock Classes="muted"><Run Text="Müşteri fotoğrafları ve belgeleri şifreli saklanır. Veritabanı " /><Run Text="{Binding #Root.Device.Of}" /><Run Text=" iCloud yedeğine alınmaz; cihazdan yalnızca sizin gönderdiğiniz şifreli Vernuko yedekleri çıkar." /></TextBlock>
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="card">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="KVKK talepleri" Classes="section" />
+                                <TextBlock Classes="subtle" Text="Bir müşteri kendisi hakkında tutulan bilgileri isterse ya da silinmesini talep ederse, müşterinin kartını açın: tüm kayıtlarını dışa aktarabilir, kaydı arşivleyebilir veya kişisel verilerini kalıcı olarak anonimleştirebilirsiniz. Finansal kayıtlar kimliksiz olarak kalır." />
+                                <Button Content="Müşterilere git" Click="OnGoToCustomers" IsVisible="{Binding #Root.CanOpenCustomers}" HorizontalAlignment="Stretch" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="card" Padding="0" ClipToBounds="True">
+                            <StackPanel>
+                                <StackPanel Margin="16,14,16,10" Spacing="6">
+                                    <TextBlock Text="Maliyet şeffaflığı" Classes="section" />
+                                    <TextBlock Classes="muted" Text="Ücretli entegrasyonların hepsi varsayılan olarak kapalıdır ve otomatik harcama limiti 0 ₺'dir. Açtığınız hizmetler kendi hesabınızdan faturalandırılır; Vernuko mesaj veya bulut depolama ücreti almaz." />
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding #Root.Integrations}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="pg:IntegrationRow">
+                                            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,11">
+                                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+                                                    <TextBlock Text="{Binding Name}" Classes="strong" TextWrapping="Wrap" />
+                                                    <Border Grid.Column="1" Classes="chip" Classes.ok="{Binding IsActive}" Margin="10,0,0,0" VerticalAlignment="Top"><TextBlock Text="{Binding Status}" /></Border>
+                                                    <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Note}" Classes="muted" Margin="0,3,0,0" />
+                                                    <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding Cost}" Classes="subtle" FontSize="13.5" Margin="0,3,0,0" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ===== Denetim kaydı ===== -->
+                    <StackPanel Spacing="14" IsVisible="{Binding #Root.Section, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=audit}">
+                        <Border Classes="card">
+                            <StackPanel Spacing="10">
+                                <TextBlock Classes="muted" Text="Önemli işlemler (girişler, silmeler, ödemeler, yedekler…) zincirleme kaydedilir: her kayıt bir öncekine bağlıdır. Sonradan değiştirilen bir kayıt doğrulamada ortaya çıkar." />
+                                <Button Content="Bütünlüğü doğrula" Command="{Binding VerifyAuditCommand}" HorizontalAlignment="Stretch" />
+                                <TextBlock Text="{Binding AuditVerification}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                           IsVisible="{Binding AuditVerification, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="card" Padding="0" ClipToBounds="True">
+                            <StackPanel>
+                                <TextBlock Text="Son işlemler" Classes="section" Margin="16,14,16,10" />
+                                <TextBlock Text="Kayıt yok." Classes="muted" Margin="16,0,16,16" IsVisible="{Binding !AuditEntries.Count}" />
+                                <ItemsControl ItemsSource="{Binding AuditEntries}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="cs:AuditEntryDto">
+                                            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,10">
+                                                <StackPanel Spacing="2">
+                                                    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                                                    <TextBlock Classes="muted" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
+                                                        <Run Text="{Binding OccurredAtUtc, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-datetime}" /><Run Text=" · " /><Run Text="{Binding UserName}" /><Run Text=" · #" /><Run Text="{Binding Sequence}" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ===== Lisans (status only: no key entry or purchase in the iOS app) ===== -->
+                    <StackPanel Spacing="14" IsVisible="{Binding #Root.Section, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=license}">
+                        <Border Classes="card">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Lisans durumu" Classes="section" />
+                                <TextBlock Text="{Binding LicenseText}" FontSize="16" TextWrapping="Wrap" />
+                                <TextBlock Classes="muted" Text="Lisans süresi dolsa bile verileriniz silinmez veya kilitlenmez; Vernuko salt-okunur moda geçer ve yedek almanıza, dışa aktarmanıza izin verir." />
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="card">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Cihaz kimliği" Classes="section" />
+                                <TextBlock Classes="muted" Text="Gizlilik için özetlenmiş bir değerdir; kişisel veri içermez." />
+                                <Border Classes="keybox" Padding="12,9">
+                                    <SelectableTextBlock Text="{Binding DeviceId}" FontFamily="Menlo, Consolas, monospace" FontSize="13.5" TextWrapping="Wrap" />
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ===== Uygulama hakkında ===== -->
+                    <StackPanel Spacing="14" IsVisible="{Binding #Root.Section, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=about}">
+                        <ContentControl Content="{Binding Updates}" />
+                        <Border Classes="card">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Açık kaynak" Classes="section" />
+                                <TextBlock Classes="subtle" Text="Vernuko özgür yazılımdır: GNU Affero Genel Kamu Lisansı sürüm 3 (AGPL-3.0) koşullarıyla dağıtılır. Kaynak kodunu inceleyebilir, bu lisansın koşullarına uyarak değiştirip paylaşabilirsiniz." />
+                                <TextBlock Classes="muted" Text="Program HİÇBİR GARANTİ olmaksızın sunulur; ayrıntılar lisans metnindedir. Kullanılan açık kaynak bileşenlerin bildirimleri kaynak kodundaki THIRD-PARTY-NOTICES.md dosyasındadır." />
+                                <TextBlock Text="Kaynak kodu" Classes="label" Margin="2,6,0,0" />
+                                <Button Classes="ghost" Command="{Binding OpenSourceCodeCommand}" HorizontalAlignment="Left" HorizontalContentAlignment="Left" Padding="2,10" ToolTip.Tip="Kaynak kodunu tarayıcıda aç">
+                                    <TextBlock Text="{Binding SourceCodeText}" TextWrapping="Wrap" />
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <Border Height="{DynamicResource SafeBottomHeight}" IsVisible="{Binding #Root.IsWide}" />
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Grid>
+</v:MobilePage>
