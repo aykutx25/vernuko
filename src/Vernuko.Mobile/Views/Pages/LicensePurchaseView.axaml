@@ -17,27 +17,26 @@
                 <ItemsControl ItemsSource="{Binding Products}" IsVisible="{Binding CanBuy}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="st:StoreProduct">
-                            <StackPanel Spacing="6" Margin="0,0,0,8">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Text="{Binding Title}" Classes="strong" FontSize="16" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Price}" Classes="amount" FontSize="16" Margin="12,0,0,0" />
-                                </Grid>
+                            <StackPanel Spacing="4" Margin="0,0,0,8">
+                                <TextBlock Text="{Binding Title}" Classes="strong" FontSize="16" TextWrapping="Wrap" />
+                                <!-- App Store rule: the amount that will be billed is the most prominent price. -->
+                                <TextBlock Text="{Binding PricePerYear}" Classes="amount" FontSize="24" />
+                                <TextBlock Text="{Binding FreeTrial}" IsVisible="{Binding HasFreeTrial}" Foreground="{StaticResource SuccessBrush}" FontWeight="Medium" />
                                 <TextBlock Text="{Binding Description}" Classes="muted" />
-                                <Button Classes="primary" HorizontalAlignment="Stretch" Margin="0,6,0,0"
-                                        Command="{Binding #Root.((st:AppStoreLicensing)DataContext).BuyCommand}" CommandParameter="{Binding}">
-                                    <TextBlock>
-                                        <Run Text="Abone ol · " /><Run Text="{Binding Price}" /><Run Text=" / yıl" />
-                                    </TextBlock>
-                                </Button>
+                                <Button Classes="primary" Content="{Binding BuyText}" HorizontalAlignment="Stretch" Margin="0,8,0,0"
+                                        Command="{Binding #Root.((st:AppStoreLicensing)DataContext).BuyCommand}" CommandParameter="{Binding}" />
+                                <TextBlock Classes="muted" IsVisible="{Binding HasFreeTrial}" Margin="0,4,0,0"
+                                           Text="Ücretsiz deneme yalnızca bu aboneliği ilk kez başlatanlar içindir. Deneme bitmeden en az 24 saat önce iptal etmezseniz yıllık ücret Apple hesabınızdan alınır." />
                             </StackPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <TextBlock Classes="muted" IsVisible="{Binding CanBuy}"
-                           Text="Abonelik bir yıllıktır ve dönem bitmeden en az 24 saat önce iptal edilmezse Apple hesabınızdan aynı ücretle kendiliğinden yenilenir. Aboneliği iPhone/iPad Ayarlar › Apple hesabınız › Abonelikler'den yönetebilir veya iptal edebilirsiniz. Abonelik bitse de verileriniz silinmez; Vernuko salt-okunur moda geçer." />
+                           Text="Abonelik bir yıllıktır. Dönem bitmeden en az 24 saat önce iptal edilmezse Apple hesabınızdan aynı ücretle kendiliğinden yenilenir. Aboneliği App Store hesabınızdan yönetebilir veya iptal edebilirsiniz. Abonelik bitse de kayıtlarınız silinmez; Vernuko salt-okunur moda geçer." />
                 <WrapPanel IsVisible="{Binding CanBuy}">
                     <Button Classes="ghost" Content="Kullanım koşulları (EULA)" Command="{Binding OpenTermsCommand}" Padding="0,8" Margin="0,0,16,0" />
-                    <Button Classes="ghost" Content="Gizlilik politikası" Command="{Binding OpenPrivacyPolicyCommand}" Padding="0,8" IsVisible="{Binding HasPrivacyPolicy}" />
+                    <Button Classes="ghost" Content="Gizlilik politikası" Command="{Binding OpenPrivacyPolicyCommand}" Padding="0,8" Margin="0,0,16,0" IsVisible="{Binding HasPrivacyPolicy}" />
+                    <Button Classes="ghost" Content="Aboneliği yönet" Command="{Binding ManageSubscriptionCommand}" Padding="0,8" />
                 </WrapPanel>
                 <Button Content="Satın alımları geri yükle" Command="{Binding RestoreCommand}" HorizontalAlignment="Stretch" IsVisible="{Binding CanBuy}" />
             </StackPanel>

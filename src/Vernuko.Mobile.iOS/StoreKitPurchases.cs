@@ -145,12 +145,32 @@ public sealed class StoreKitPurchases : SKPaymentTransactionObserver, IStorePurc
             {
                 owner._products[p.ProductIdentifier] = p;
                 using var format = new NSNumberFormatter { NumberStyle = NSNumberFormatterStyle.Currency, Locale = p.PriceLocale };
-                list.Add(new StoreProduct(p.ProductIdentifier, p.LocalizedTitle ?? p.ProductIdentifier, p.LocalizedDescription ?? string.Empty, format.StringFromNumber(p.Price) ?? string.Empty));
+                list.Add(new StoreProduct(p.ProductIdentifier, p.LocalizedTitle ?? p.ProductIdentifier, p.LocalizedDescription ?? string.Empty,
+                    format.StringFromNumber(p.Price) ?? string.Empty, FreeTrial(p)));
             }
 
             done.TrySetResult(list);
         }
 
         public override void RequestFailed(SKRequest request, NSError error) => done.TrySetResult([]);
+
+        /// <summary>The introductory free trial set in App Store Connect ("İlk 7 gün ücretsiz"), or null.</summary>
+        private static string? FreeTrial(SKProduct product)
+        {
+            if (product.IntroductoryPrice is not { PaymentMode: SKProductDiscountPaymentMode.FreeTrial, SubscriptionPeriod: { } period })
+            {
+                return null;
+            }
+
+            var n = (int)period.NumberOfUnits;
+            var length = period.Unit switch
+            {
+                SKProductPeriodUnit.Day => $"{n} gün",
+                SKProductPeriodUnit.Week => $"{n * 7} gün",
+                SKProductPeriodUnit.Month => $"{n} ay",
+                _ => $"{n} yıl",
+            };
+            return $"İlk {length} ücretsiz";
+        }
     }
 }

@@ -16,6 +16,9 @@ public sealed class FakeStore : IStorePurchases
 {
     public bool CanPurchase { get; set; } = true;
 
+    /// <summary>The introductory offer set in App Store Connect, as the App Store reports it.</summary>
+    public string? FreeTrial { get; set; }
+
     public StorePurchaseResult NextPurchase { get; set; } = new(StorePurchaseState.Cancelled, null);
 
     public List<StoreTransaction> Restorable { get; } = [];
@@ -25,7 +28,7 @@ public sealed class FakeStore : IStorePurchases
     public event EventHandler<StoreTransaction>? TransactionArrived;
 
     public Task<IReadOnlyList<StoreProduct>> LoadProductsAsync(IReadOnlyCollection<string> productIds, CancellationToken ct = default) =>
-        Task.FromResult<IReadOnlyList<StoreProduct>>(productIds.Select(id => new StoreProduct(id, Title(id), "Bir yıllık kullanım; iPhone ve iPad.", "1.499,99 ₺")).ToList());
+        Task.FromResult<IReadOnlyList<StoreProduct>>(productIds.Select(id => new StoreProduct(id, Title(id), "Bir yıllık kullanım; iPhone ve iPad.", "1.499,99 ₺", FreeTrial)).ToList());
 
     public Task<StorePurchaseResult> PurchaseAsync(string productId, CancellationToken ct = default) => Task.FromResult(NextPurchase);
 
@@ -198,25 +201,56 @@ public class AppStoreLicensingTests
     }
 
     [AvaloniaFact]
-    public async Task The_phone_trial_is_seven_days_then_read_only()
+    public async Task Without_a_subscription_the_app_is_read_only_and_points_to_the_subscription()
     {
-        var clock = new MutableClock(FixedClock.BusinessMorning().GetUtcNow());
-        var root = Path.Combine(Path.GetTempPath(), "vernuko-trial", Guid.NewGuid().ToString("N"));
-        await using (var host = await MobileHost.StartAsync(new PreviewPlatform(root), new MobileStartOptions(BusinessMode.Randevu, clock)))
-        {
-            var license = host.Services.GetRequiredService<ILicenseService>();
-            var now = await license.RefreshAsync();
-            Assert.Equal(LicenseState.Trial, now.State);
-            Assert.Equal(7, now.DaysLeft);
-            Assert.Equal("Deneme sürümü: 7 gün kaldı.", now.Message);
+        // App Store rule: a subscription's free trial is Apple's introductory offer, so the app has none of its own.
+        BindingErrors.Sink.Take();
+        var store = new FakeStore();
+        await using var phone = await Phone.StartAsync(Device.IPhone, null, "abonelik-yok", p => p.Store = store);
+        var wizard = Assert.IsType<Presentation.SetupWizardViewModel>(phone.Vm.Screen);
+        wizard.SelectProfileCommand.Execute(wizard.Profiles.First(p => p.Profile.Mode == BusinessMode.Randevu));
+        wizard.BusinessName = "Işıl Güzellik";
+        wizard.AdminDisplayName = "Işıl Kara";
+        wizard.AdminUsername = "isil";
+        wizard.AdminPassword = "Guzellik-2026!";
+        wizard.AdminPasswordConfirm = "Guzellik-2026!";
+        wizard.EnableBackup = false;
+        await wizard.FinishCommand.ExecuteAsync(null);
+        wizard.RecoveryKeyWrittenDown = true;
+        await wizard.StartUsingCommand.ExecuteAsync(null);
+        await phone.SettleAsync();
 
-            clock.Advance(TimeSpan.FromDays(8));
-            var later = await license.RefreshAsync();
-            Assert.Equal(LicenseState.TrialExpired, later.State);
-            Assert.Equal(AccessMode.ReadOnly, later.Mode);
-        }
+        var status = await phone.Host.Services.GetRequiredService<ILicenseService>().RefreshAsync();
+        Assert.Equal(AccessMode.ReadOnly, status.Mode);
+        Assert.True(phone.Shell.LicenseReadOnly);
+        var created = await phone.Host.Services.GetRequiredService<CustomerService>().CreateAsync(new Customers.CustomerDetails("Ayşe", "Kara", "0532 456 78 90"), allowDuplicates: true);
+        Assert.True(created.IsFailure);
+        phone.Shot("01-salt-okunur");
 
-        Directory.Delete(root, recursive: true);
+        // The notice's button opens Ayarlar › Lisans with the subscription.
+        var open = phone.Root.GetVisualDescendants().OfType<Avalonia.Controls.Button>().Single(b => b.Content as string == "Lisans ve abonelik");
+        open.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+        await phone.SettleAsync();
+        Assert.Equal("license", phone.Root.GetVisualDescendants().OfType<Views.Pages.SettingsView>().Single().Section);
+        phone.Shot("02-lisans");
+        Expect.NoBindingErrors("abonelik yok");
+    }
+
+    [AvaloniaFact]
+    public async Task The_free_trial_is_shown_under_the_billed_price()
+    {
+        var (phone, store, _) = await StartAsync(Device.IPhone, BusinessMode.Randevu, "ucretsiz-deneme");
+        await using var _phone = phone;
+        store.FreeTrial = "İlk 7 gün ücretsiz";
+        var vm = await OpenLicenseAsync(phone);
+        await vm.LoadAsync();
+        await phone.SettleAsync();
+        var product = vm.Products.Single();
+        Assert.Equal("İlk 7 gün ücretsiz", product.FreeTrial);
+        Assert.Equal("Ücretsiz denemeyi başlat", product.BuyText);
+        Assert.Equal("1.499,99 ₺ / yıl", product.PricePerYear);
+        phone.Shot("01-deneme");
+        Expect.NoBindingErrors("ücretsiz deneme");
     }
 
     [AvaloniaFact]

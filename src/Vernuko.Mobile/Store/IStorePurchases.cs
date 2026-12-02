@@ -2,8 +2,19 @@ using Vernuko.BusinessProfiles;
 
 namespace Vernuko.Mobile.Store;
 
-/// <summary>A subscription as the App Store shows it (price in the user's currency, from Apple).</summary>
-public sealed record StoreProduct(string Id, string Title, string Description, string Price);
+/// <summary>
+/// A subscription as the App Store shows it: price in the user's currency and the introductory free trial
+/// ("İlk 7 gün ücretsiz"), both from Apple. Apple shows the final terms in its own payment sheet.
+/// </summary>
+public sealed record StoreProduct(string Id, string Title, string Description, string Price, string? FreeTrial = null)
+{
+    public bool HasFreeTrial => FreeTrial is not null;
+
+    /// <summary>The billed amount, the most prominent price on the screen (App Store rule).</summary>
+    public string PricePerYear => Price + " / yıl";
+
+    public string BuyText => HasFreeTrial ? "Ücretsiz denemeyi başlat" : "Abone ol";
+}
 
 /// <summary>A completed App Store purchase (new, renewed or restored) that still has to be turned into a license.</summary>
 public sealed record StoreTransaction(string ProductId, string TransactionId, string? OriginalTransactionId, bool Restored);

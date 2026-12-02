@@ -4,6 +4,7 @@ using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Vernuko.Presentation;
 
 namespace Vernuko.Mobile.Views;
@@ -165,6 +166,27 @@ public partial class ShellView : UserControl
     }
 
     private void OnOpenMore(object? sender, RoutedEventArgs e) => IsMoreOpen = true;
+
+    /// <summary>The read-only notice's button: Ayarlar › Lisans (subscription, restore, key).</summary>
+    private async void OnOpenLicense(object? sender, RoutedEventArgs e)
+    {
+        if (_shell is null || !_shell.HasPage("settings"))
+        {
+            return;
+        }
+
+        IsMoreOpen = false;
+        try
+        {
+            await _shell.NavigateAsync("settings");
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                this.GetVisualDescendants().OfType<Pages.SettingsView>().FirstOrDefault()?.Open("license"));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _shell.ErrorMessage = "Lisans ekranı açılamadı.";
+        }
+    }
 
     private void OnCloseMore(object? sender, RoutedEventArgs e) => IsMoreOpen = false;
 }

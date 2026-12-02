@@ -36,8 +36,9 @@ public static class MobileSelfCheck
     public static async Task<SelfCheckReport> RunAsync(IMobilePlatform platform, CancellationToken ct = default)
     {
         var steps = new List<SelfCheckStep>();
-        var first = new MobileStartOptions(DataFolder: "SelfCheckA");
-        var second = new MobileStartOptions(DataFolder: "SelfCheckB");
+        // A technical check that writes records: it runs without the subscription the real app needs.
+        var first = new MobileStartOptions(DataFolder: "SelfCheckA") { AppTrialDays = 1 };
+        var second = new MobileStartOptions(DataFolder: "SelfCheckB") { AppTrialDays = 1 };
         Clean(platform, first);
         Clean(platform, second);
         MobileHost? a = null;

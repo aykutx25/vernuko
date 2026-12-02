@@ -152,7 +152,8 @@ public sealed class LicenseOnlineService(LicenseService license, LicensingOption
         var doc = await license.GetDocumentAsync(ct);
         if (doc is null)
         {
-            if (license.Current.State is LicenseState.Trial or LicenseState.TrialExpired)
+            // No trial of the app's own (iPhone/iPad): nothing to sync, nothing is sent.
+            if (options.TrialDays > 0 && license.Current.State is LicenseState.Trial or LicenseState.TrialExpired)
             {
                 await SyncTrialAsync(ct);
             }

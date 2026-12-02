@@ -71,8 +71,16 @@
         </Border>
         <Border Grid.Column="1" Height="{DynamicResource SafeTopHeight}" IsVisible="{Binding #Root.IsWide}" />
 
-        <!-- ===== Page ===== -->
-        <ContentControl Grid.Column="1" Grid.Row="1" Content="{Binding CurrentPage}" />
+        <!-- ===== Page, with the notice while the license is read-only (no subscription yet, or it ended) ===== -->
+        <DockPanel Grid.Column="1" Grid.Row="1">
+            <Border DockPanel.Dock="Top" Classes="banner warn" Margin="12,10,12,0" IsVisible="{Binding LicenseReadOnly}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Kayıt eklemek ve değiştirmek için abonelik gerekir." VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="ghost" Content="Lisans ve abonelik" Click="OnOpenLicense" Margin="8,0,0,0" Padding="6,0" />
+                </Grid>
+            </Border>
+            <ContentControl Content="{Binding CurrentPage}" />
+        </DockPanel>
 
         <!-- ===== Tab bar (iPhone) ===== -->
         <Border Grid.Column="1" Grid.Row="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0"

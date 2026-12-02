@@ -42,7 +42,10 @@ public sealed record LicenseLocalState(DateTime TrialStartedUtc, DateTime HighWa
 /// </summary>
 public static class LicenseEvaluator
 {
-    /// <summary>The trial on Windows (the iPhone/iPad app gives 7 days: LicensingOptions.TrialDays).</summary>
+    /// <summary>
+    /// The trial on Windows. The iPhone/iPad app has no trial of its own (0): App Store rules want the free trial of
+    /// a subscription to be Apple's introductory offer, so the 7 free days come from the App Store.
+    /// </summary>
     public const int TrialDays = 30;
 
     /// <summary>Clock differences below this are treated as normal drift / time-zone fixes.</summary>
@@ -57,6 +60,12 @@ public static class LicenseEvaluator
         {
             return new LicenseStatus(LicenseState.Invalid, AccessMode.ReadOnly, null, null, rollback,
                 "Lisans dosyası doğrulanamadı. Verileriniz güvende; lisansınızı yeniden etkinleştirin.");
+        }
+
+        if (license is null && trialDays <= 0)
+        {
+            return new LicenseStatus(LicenseState.TrialExpired, AccessMode.ReadOnly, local.TrialStartedUtc, 0, rollback,
+                "Kayıt eklemek ve değiştirmek için abonelik gerekir. Kayıtlarınızı görüntüleyebilir, yedek alabilir ve dışa aktarabilirsiniz.");
         }
 
         if (license is null)

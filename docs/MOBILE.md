@@ -64,10 +64,15 @@ Apple, iPhone/iPad'de lisansın uygulama içinden satılmasını şart koşar (k
 6. **Satın alımları geri yükle:** Yeni cihazda ya da yeniden kurulumda kullanılır. Bu programın en son satın alması alınır.
 7. **Lisans anahtarı:** Windows için ya da sitemizden alınmış bir lisansın anahtarı da girilebilir. Apple, aynı lisans uygulama içinde de satıldığı sürece buna izin verir (kural 3.1.3(b)). Uygulamada dış satın alma bağlantısı yoktur.
 
-**Deneme: 7 gün** (Windows'ta 30 gün).
-- Kurulumda başlar; bitince uygulama salt-okunur moda geçer, veri silinmez.
-- Deneme uygulamanın kendisinde. App Store Connect'te aboneliğe ayrıca "ücretsiz deneme" teklifi tanımlamayın; iki deneme üst üste biner.
-- Apple incelemesi uygulamanın kendi denemesini kabul etmezse aynı 7 gün App Store'un ücretsiz deneme teklifiyle verilir. O durumda iOS'ta uygulamanın denemesi kapatılır; bu küçük bir kod değişikliği.
+**Deneme: 7 gün, App Store'un ücretsiz deneme teklifiyle.** Apple, abonelikli uygulamalarda ücretsiz denemenin uygulamanın kendi sayacıyla değil, aboneliğin "introductory offer"ıyla verilmesini istiyor (kural 3.1.1, 3.1.2). Bu yüzden:
+- iPhone/iPad uygulamasının kendi deneme süresi yoktur (Windows'ta 30 gün kalır).
+- Kurulumdan sonra uygulama salt-okunur açılır. Her ekranın üstünde "abonelik gerekir" uyarısı ve Lisans ekranına götüren düğme durur.
+- Lisans ekranında yıllık ücret en belirgin yazıdır. Altında App Store'dan gelen "İlk 7 gün ücretsiz" satırı ve "Ücretsiz denemeyi başlat" düğmesi yer alır.
+- Apple ödeme sayfasında koşulları kendisi gösterir; deneme bitmeden iptal edilmezse yıllık ücret alınır.
+- Deneme süresince lisans sunucusu Apple'daki deneme bitişine kadar geçerli bir lisans verir. Ücret alınınca yenileme aynı lisansı bir yıl uzatır.
+- Deneme yalnızca ilk kez abone olanlar içindir; bunu Apple denetler.
+- Demolar (yalnızca başlatma parametresiyle açılır, kullanıcı ulaşamaz) ve öz-denetim sınırsız çalışır.
+- Uygulama, lisans sunucusuna deneme kaydı göndermez. Sunucuya yalnızca satın alma ve lisans etkinleştirme için gidilir.
 
 **Ürünler** (App Store Connect'te tek bir abonelik grubunda, yıllık):
 
@@ -143,10 +148,10 @@ Rapor `Documents/vernuko-self-check.json` dosyasına yazılır. CI'da `vernuko-i
 ## Ne denendi (2026-12-02)
 
 - **App Store satın alması:**
-  - Uygulama tarafı sahte bir mağazayla denendi (6 test, 7 günlük deneme dahil): satın alma, sunucu hatasında satın almanın açık kalması, onay bekleyen, vazgeçilen, geri yükleme, girişten önce gelen yenileme, mağazası olmayan cihaz.
+  - Uygulama tarafı sahte bir mağazayla denendi (7 test; abonelik yokken salt-okunur açılış ve ücretsiz denemenin gösterimi dahil): satın alma, sunucu hatasında satın almanın açık kalması, onay bekleyen, vazgeçilen, geri yükleme, girişten önce gelen yenileme, mağazası olmayan cihaz.
   - Uçtan uca test: uygulamanın lisans istemcisi, eklentinin PHP sunucusu ve Apple gibi imzalayan sahte bir Apple sunucusuyla çalıştırıldı. Satın alma, aynı işlemin yeniden gönderilmesi, yıllık yenileme, başka programın satın alması, başka uygulamanın satın alması ve bilinmeyen işlem beklendiği gibi sonuçlandı.
   - Eklentinin PHP testleri: 82 kontrol.
-- **Linux, ekran testleri:** 77 test geçti. Sayfaların hepsi, randevu oluşturma ve taşıma, satış ve iade, alış, sayım, servis fişi işlemleri, müşteri kartı, ödeme ve paket satışı pencereleri, ayarların her bölümü ve yedek alıp paylaşma iPhone ve iPad boyutunda çalıştırıldı. Ekran görüntülerine tek tek bakıldı.
+- **Linux, ekran testleri:** 78 test geçti. Sayfaların hepsi, randevu oluşturma ve taşıma, satış ve iade, alış, sayım, servis fişi işlemleri, müşteri kartı, ödeme ve paket satışı pencereleri, ayarların her bölümü ve yedek alıp paylaşma iPhone ve iPad boyutunda çalıştırıldı. Ekran görüntülerine tek tek bakıldı.
 - **iOS simülatörü** (GitHub macOS, Xcode 26.6, iOS 26.5; iPhone 17 ve iPad Air 11 inç):
   - Öz-denetim iki cihazda da 8/8 adım geçti.
   - Üç demonun giriş ekranı ve sayfaları gerçek iOS çiziminde açıldı: randevular, müşteriler, satış, ürünler, servis fişleri, ayarlar.
@@ -228,18 +233,27 @@ TestFlight'taki satın almalar ücretsizdir (sandbox). Lisans kısa sürer; bu b
 ## App Store'a çıkmadan önce
 
 1. **Apple Developer hesabı** (yıllık ücretli) ve App Store Connect'te uygulama kaydı.
-2. **Paket kimliği:** `com.vernuko.app` yer tutucudur. Hesapta kaydedilen kimlik `Vernuko.Mobile.iOS.csproj` (`ApplicationId`) ve `Entitlements.plist` dosyalarına yazılır.
+2. **Paket kimliği:** Hesapta kaydedilen kimlik GitHub'da `IOS_BUNDLE_ID` değişkenine yazılır. TestFlight derlemesi onu kullanır; Keychain erişim grubu da kendiliğinden ona uyar.
 3. **İmza ve yükleme:** "TestFlight'a yükleme" bölümündeki adımlar.
-4. **Satın alma:** Uygulama ve lisans sunucusu hazır ("Satın alma (App Store)"). App Store Connect'te şunlar yapılmalı:
-   - üç yıllık abonelik ürünü, yukarıdaki kimliklerle,
-   - Paid Apps sözleşmesi, banka ve vergi bilgileri,
-   - In-App Purchase anahtarı: sunucunun `wp-config.php` dosyasına girer.
+4. **Satın alma:** Uygulama ve lisans sunucusu hazır ("Satın alma (App Store)"). App Store Connect'te yapılacaklar:
+   - **Abonelikler:** Uygulamanın sayfası › Monetization › Subscriptions. Bir abonelik grubu oluşturun ("Vernuko"), içine üç ürün ekleyin: kimlikler yukarıda, süre 1 yıl, fiyat sizin seçiminiz. Her birine Türkçe görünen ad ve açıklama yazın.
+   - **Ücretsiz deneme:** Her aboneliğin sayfasında Subscription Prices › Introductory Offers › **+**: tüm ülkeler, tür **Free**, süre **1 Week**.
+   - **Satış hazırlığı:** Paid Apps sözleşmesini onaylayın; banka ve vergi bilgilerini girin.
+   - **Sunucu anahtarı:** In-App Purchase anahtarını oluşturun; sitenin `wp-config.php` dosyasına girer.
+   - **Yayın derlemesi:** Lisans sunucusu ve gizlilik politikası adresi GitHub değişkenlerinde olmalı.
+5. **Gizlilik etiketi (App Privacy):** "Data Used to Track You" yok. Toplanan veri olarak şunları işaretleyin:
+   - **Identifiers › Device ID:** App Functionality, kişiyle ilişkilendirilmiş (sitede alınan lisans alıcının e-postasıyla tutulur), izleme yok.
+   - **Purchases › Purchase History:** App Functionality, ilişkilendirilmemiş, izleme yok.
 
-   Yayın derlemesine lisans sunucusu ve gizlilik politikası adresi verilmeli.
-5. **App Store Connect bilgileri:**
-   - gizlilik etiketi: "veri toplanmaz"
-   - şifreleme (ihracat) sorusu: veriyi korumak için standart şifreleme
-   - ekran görüntüleri
-   - destek ve gizlilik politikası adresleri
-   - KVKK metni
-6. **Gerçek cihazda deneme:** TestFlight ile, en az bir iPhone ve bir iPad üzerinde. Yedek paylaşma ve geri yükleme iCloud Drive ve Google Drive ile denenmeli.
+   İşletmenin müşteri kayıtları cihazdan çıkmadığı için etikete girmez. Uygulamadaki gizlilik bildirimi (`PrivacyInfo.xcprivacy`) aynı şekilde yazıldı.
+6. **İnceleme notu (App Review Information › Notes):**
+
+   > Vernuko works offline; all business data stays on the device. Complete the short setup (any business name, an admin user and password of your choice). Without a subscription the app is read-only; start the free trial in Settings (Ayarlar) › Lisans › "Ücretsiz denemeyi başlat" with a sandbox account. Purchases are verified with the App Store Server API by our license server, which then issues the license; no account or sign-in is needed.
+
+7. **Açıklamada kullanım koşulları:** App Store açıklamasının sonuna Apple'ın standart kullanım koşulları bağlantısını (EULA) ve gizlilik politikası adresini ekleyin; abonelik uygulamalarında istenir.
+8. **App Store Connect'te diğer bilgiler:**
+   - şifreleme (ihracat) sorusu: veriyi korumak için standart şifreleme kullanılıyor
+   - ekran görüntüleri (iPhone 6,9" ve iPad 13")
+   - destek ve gizlilik politikası adresleri, KVKK metni
+   - yaş sınırı anketi (4+)
+9. **Gerçek cihazda deneme:** TestFlight ile, en az bir iPhone ve bir iPad üzerinde. Yedek paylaşma ve geri yükleme iCloud Drive ve Google Drive ile denenmeli.

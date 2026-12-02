@@ -108,10 +108,11 @@ public class LicensingAndMessagingTests
         Assert.Equal(30, LicenseEvaluator.Evaluate(local, null, "d", Now).DaysLeft);
         Assert.Equal(AccessMode.ReadOnly, LicenseEvaluator.Evaluate(local, null, "d", Now.AddDays(31)).Mode);
 
-        // iPhone/iPad: a 7-day trial.
-        Assert.Equal(7, LicenseEvaluator.Evaluate(local, null, "d", Now, trialDays: 7).DaysLeft);
-        Assert.Equal(AccessMode.Full, LicenseEvaluator.Evaluate(local, null, "d", Now.AddDays(6), trialDays: 7).Mode);
-        Assert.Equal(AccessMode.ReadOnly, LicenseEvaluator.Evaluate(local, null, "d", Now.AddDays(8), trialDays: 7).Mode);
+        // iPhone/iPad: no trial of the app's own (the App Store's free trial instead): read-only until licensed.
+        var none = LicenseEvaluator.Evaluate(local, null, "d", Now, trialDays: 0);
+        Assert.Equal(AccessMode.ReadOnly, none.Mode);
+        Assert.Equal(LicenseState.TrialExpired, none.State);
+        Assert.Contains("abonelik gerekir", none.Message, StringComparison.Ordinal);
     }
 
     [Fact]

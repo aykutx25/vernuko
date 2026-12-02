@@ -25,6 +25,7 @@ public sealed partial class AppStoreLicensing : ViewModelBase
     private readonly UserSession _session;
     private readonly IMobilePlatform _platform;
     private readonly AppStorePending _pending;
+    private readonly Presentation.RootViewModel _root;
 
     [ObservableProperty]
     private string _statusText = string.Empty;
@@ -38,10 +39,11 @@ public sealed partial class AppStoreLicensing : ViewModelBase
     [ObservableProperty]
     private string _productId = AppStoreProducts.Randevu;
 
-    public AppStoreLicensing(ILicenseOnlineService online, ILicenseService license, ISettingsService settings, UserSession session, IMobilePlatform platform, MobileStartOptions options, AppStorePending pending)
+    public AppStoreLicensing(ILicenseOnlineService online, ILicenseService license, ISettingsService settings, UserSession session, IMobilePlatform platform, MobileStartOptions options, AppStorePending pending, Presentation.RootViewModel root)
     {
         _platform = platform;
         _pending = pending;
+        _root = root;
         PrivacyPolicyUrl = options.PrivacyPolicyUrl;
         _store = platform.Store;
         _online = online;
@@ -52,6 +54,9 @@ public sealed partial class AppStoreLicensing : ViewModelBase
     }
 
     public ObservableCollection<StoreProduct> Products { get; } = [];
+
+    /// <summary>Apple's page where the user manages or cancels App Store subscriptions.</summary>
+    public static Uri ManageSubscriptionsUrl { get; } = new("https://apps.apple.com/account/subscriptions");
 
     /// <summary>Apple's standard licence agreement (EULA), linked next to the subscription as the App Store requires.</summary>
     public static Uri TermsOfUseUrl { get; } = new("https://www.apple.com/legal/internet-services/itunes/dev/stdeula/");
@@ -169,6 +174,9 @@ public sealed partial class AppStoreLicensing : ViewModelBase
     private void OpenTerms() => _platform.OpenUri(TermsOfUseUrl);
 
     [RelayCommand]
+    private void ManageSubscription() => _platform.OpenUri(ManageSubscriptionsUrl);
+
+    [RelayCommand]
     private void OpenPrivacyPolicy()
     {
         if (PrivacyPolicyUrl is { } url)
@@ -214,5 +222,10 @@ public sealed partial class AppStoreLicensing : ViewModelBase
         var status = await _license.RefreshAsync();
         StatusText = status.Message;
         IsLicensed = status.State is LicenseState.Active or LicenseState.OfflineGrace;
+        if (_root.Shell is { } shell)
+        {
+            // The read-only notice and the status lines follow at once.
+            await shell.RefreshStatusAsync();
+        }
     }
 }

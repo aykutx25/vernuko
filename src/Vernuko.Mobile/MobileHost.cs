@@ -5,6 +5,7 @@ using Vernuko.Application.Common;
 using Vernuko.Application.Services;
 using Vernuko.BusinessProfiles;
 using Vernuko.Infrastructure;
+using Vernuko.Licensing;
 using Vernuko.Mobile.Services;
 using Vernuko.Persistence;
 using Vernuko.Presentation;
@@ -22,6 +23,12 @@ public sealed record MobileStartOptions(BusinessMode? Demo = null, TimeProvider?
 
     /// <summary>The privacy policy linked next to the subscription (required by the App Store); from the build.</summary>
     public Uri? PrivacyPolicyUrl { get; init; }
+
+    /// <summary>
+    /// Days of the app's own trial. Null (real use): none — on iPhone/iPad the free trial is the App Store's
+    /// introductory offer of the subscription. Demos (launch arguments only) and the self-check run without limits.
+    /// </summary>
+    public int? AppTrialDays { get; init; }
 
     /// <summary>Tests: replace services after the app's own (a fake license server, for example).</summary>
     public Action<IServiceCollection>? ConfigureServices { get; init; }
@@ -57,8 +64,8 @@ public sealed record MobileStartOptions(BusinessMode? Demo = null, TimeProvider?
 /// </summary>
 public sealed class MobileHost : IAsyncDisposable
 {
-    /// <summary>Days of the free trial on iPhone/iPad (starts at setup; then read-only until the subscription).</summary>
-    public const int TrialDays = 7;
+    /// <summary>The free trial of the App Store subscription (an introductory offer set in App Store Connect).</summary>
+    public const int AppStoreFreeTrialDays = 7;
 
     private MobileHost(ServiceProvider services, AppEnvironment environment, IMobilePlatform platform, MobileStartOptions options)
     {
@@ -101,14 +108,14 @@ public sealed class MobileHost : IAsyncDisposable
             services.AddSingleton(options.Clock);
         }
 
-        // Demos never contact the license server. The phone and tablet trial is 7 days (Windows: 30).
+        // Demos never contact the license server. No trial of the app's own: the App Store's free trial instead.
         var licensing = options.Licensing;
         services.AddSingleton(new LicensingOptions
         {
             PublicKeys = licensing?.PublicKeys ?? new Dictionary<string, byte[]>(),
             ServerUrl = options.IsDemo ? null : licensing?.ServerUrl,
             Product = licensing?.Product,
-            TrialDays = TrialDays,
+            TrialDays = options.AppTrialDays ?? (options.IsDemo ? LicenseEvaluator.TrialDays : 0),
         });
         services.AddSingleton(options);
         services.AddVernuko(env);
