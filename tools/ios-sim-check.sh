@@ -26,15 +26,30 @@ run_device() {
   xcrun simctl bootstatus "$udid" -b
   xcrun simctl install "$udid" "$APP"
 
-  # 1. Self-check, then the Randevu demo login screen.
-  xcrun simctl launch "$udid" "$BUNDLE" --self-check --demo
+  # 1. Self-check, then the Randevu demo login screen. The app's console goes to a file (diagnostics on failure).
+  local marker="$OUT/.$name-start"
+  touch "$marker"
+  xcrun simctl launch --console-pty "$udid" "$BUNDLE" --self-check --demo > "$OUT/$name-console.txt" 2>&1 &
+  local console_pid=$!
   local data report=""
+  sleep 3
   data=$(xcrun simctl get_app_container "$udid" "$BUNDLE" data)
   for _ in $(seq 1 90); do
     if [ -f "$data/Documents/vernuko-self-check.json" ]; then report="$data/Documents/vernuko-self-check.json"; break; fi
     sleep 2
   done
-  if [ -z "$report" ]; then echo "::error::$name: self-check report not written"; return 1; fi
+  if [ -z "$report" ]; then
+    echo "::error::$name: self-check report not written"
+    xcrun simctl io "$udid" screenshot "$OUT/$name-no-report.png" || true
+    kill "$console_pid" 2>/dev/null || true
+    echo "--- app console"; tail -n 80 "$OUT/$name-console.txt" || true
+    xcrun simctl spawn "$udid" log show --style compact --last 5m --predicate 'process == "Vernuko"' > "$OUT/$name-syslog.txt" 2>&1 || true
+    echo "--- system log (Vernuko)"; tail -n 60 "$OUT/$name-syslog.txt" || true
+    find "$HOME/Library/Logs/DiagnosticReports" -newer "$marker" -iname "*Vernuko*" -exec cp {} "$OUT/" \; 2>/dev/null || true
+    ls "$OUT"
+    return 1
+  fi
+  kill "$console_pid" 2>/dev/null || true
   cp "$report" "$OUT/$name-self-check.json"
   cat "$report"
   sleep 4
