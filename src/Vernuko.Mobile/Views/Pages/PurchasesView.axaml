@@ -1,0 +1,389 @@
+<pages:StokPage xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="using:Vernuko.Mobile.Views.Pages"
+                xmlns:c="using:Vernuko.Mobile.Controls"
+                xmlns:m="using:Vernuko.Mobile"
+                xmlns:pg="using:Vernuko.Presentation.Pages"
+                xmlns:app="using:Vernuko.Application"
+                xmlns:sys="using:System"
+                x:Class="Vernuko.Mobile.Views.Pages.PurchasesView"
+                x:Name="Root"
+                x:DataType="pg:PurchasesViewModel">
+    <UserControl.Styles>
+        <StyleInclude Source="avares://Vernuko.Mobile/Views/Pages/StokStyles.axaml" />
+    </UserControl.Styles>
+
+    <ScrollViewer x:Name="Scroller">
+        <StackPanel Margin="16,16,16,24" Spacing="14">
+            <TextBlock Text="{Binding Title}" Classes="title" />
+            <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+            <Border Classes="banner info" Margin="0" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
+            <Border Classes="banner warn" Margin="0" IsVisible="{Binding !CanManage}">
+                <TextBlock Text="Alış kayıtlarını görüntüleyebilirsiniz; mal kabul ve tedarikçi ödemesi için yetki gerekir." />
+            </Border>
+
+            <Border Classes="segments" MaxWidth="560">
+                <Grid ColumnDefinitions="*,*,*">
+                    <Button Classes="segment" Classes.selected="{Binding #Root.Tab, Converter={x:Static pages:StokConverters.TabIs}, ConverterParameter=0}"
+                            Content="Mal kabul" Tag="0" Click="OnTab" />
+                    <Button Grid.Column="1" Classes="segment" Classes.selected="{Binding #Root.Tab, Converter={x:Static pages:StokConverters.TabIs}, ConverterParameter=1}"
+                            Content="Tedarikçiler" Tag="1" Click="OnTab" />
+                    <Button Grid.Column="2" Classes="segment" Classes.selected="{Binding #Root.Tab, Converter={x:Static pages:StokConverters.TabIs}, ConverterParameter=2}"
+                            Content="Son alışlar" Tag="2" Click="OnTab" />
+                </Grid>
+            </Border>
+
+            <!-- ===================== Mal kabul (goods receipt) ===================== -->
+            <c:TwoColumnPanel SideWidth="360" IsVisible="{Binding #Root.Tab, Converter={x:Static pages:StokConverters.TabIs}, ConverterParameter=0}">
+                <StackPanel Spacing="14">
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="Tedarikçi ve belge" Classes="section" />
+                            <TextBlock Text="Tedarikçi" Classes="label" />
+                            <ComboBox ItemsSource="{Binding Suppliers}" SelectedItem="{Binding SelectedSupplier}" PlaceholderText="Tedarikçi seçin">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="app:SupplierDto">
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Grid ColumnDefinitions="*,10,*">
+                                <StackPanel>
+                                    <TextBlock Text="Fatura / irsaliye no" Classes="label" TextTrimming="CharacterEllipsis" />
+                                    <TextBox Text="{Binding DocumentNo}" TextInputOptions.AutoCapitalization="False" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Belge tarihi" Classes="label" />
+                                    <CalendarDatePicker SelectedDate="{Binding DocumentDate}" HorizontalAlignment="Stretch" MinHeight="48" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Classes="muted" Margin="0,10,0,0" Text="Fiyatları faturadaki gibi KDV hariç girin." />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="10">
+                            <Grid>
+                                <TextBox Classes="search" Text="{Binding Code}" PlaceholderText="Ürün: barkod, kod veya ad"
+                                         TextInputOptions.ReturnKeyType="Done" TextInputOptions.ShowSuggestions="False" TextInputOptions.AutoCapitalization="False">
+                                    <TextBox.KeyBindings>
+                                        <KeyBinding Gesture="Enter" Command="{Binding AddCodeCommand}" />
+                                    </TextBox.KeyBindings>
+                                </TextBox>
+                                <c:LineIcon Classes="searchicon" Data="{StaticResource IconSearch}" />
+                            </Grid>
+                            <Border Classes="results" IsVisible="{Binding ProductResults.Count, Converter={x:Static m:Converters.Positive}}">
+                                <ItemsControl Classes="rows" ItemsSource="{Binding ProductResults}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="app:ProductDto">
+                                            <Button Classes="row" Command="{Binding #Root.Model.AddProductCommand}" CommandParameter="{Binding}">
+                                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                                                    <TextBlock Text="{Binding Name}" Classes="strong" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1" Classes="muted" Margin="12,0,0,0"><Run Text="Stok " /><Run Text="{Binding StockText, Mode=OneWay}" /></TextBlock>
+                                                    <TextBlock Grid.Row="1" Text="{Binding Barcode}" Classes="meta" />
+                                                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="meta" HorizontalAlignment="Right" Margin="12,0,0,0">
+                                                        <Run Text="Maliyet " /><Run Text="{Binding CostMinor, Mode=OneWay, Converter={x:Static m:Converters.Money}}" />
+                                                    </TextBlock>
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
+                            <TextBlock Classes="muted" FontSize="12.5" Text="Bluetooth barkod okuyucu bu alana yazar, Enter ürünü ekler; kamerayla okutma henüz yok." />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card" Padding="0" ClipToBounds="True">
+                        <StackPanel>
+                            <TextBlock Classes="section" Margin="16,14,16,8">
+                                <Run Text="Alış kalemleri " /><Run Text="{Binding Lines.Count, Mode=OneWay, Converter={x:Static m:Converters.CountOrEmpty}}" Foreground="{StaticResource TextMutedBrush}" FontWeight="Normal" />
+                            </TextBlock>
+                            <StackPanel Classes="empty" IsVisible="{Binding !Lines.Count}">
+                                <c:LineIcon Data="{StaticResource IconTruck}" />
+                                <TextBlock Classes="muted" Text="Faturadaki ürünleri okutun ya da adını yazıp listeden seçin." />
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding Lines}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="pg:ReceiptLine">
+                                        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,12,16,14">
+                                            <StackPanel Spacing="10">
+                                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                                    <StackPanel Spacing="2">
+                                                        <TextBlock Text="{Binding Product.Name}" Classes="strong" TextWrapping="Wrap" />
+                                                        <TextBlock Classes="muted" FontSize="12.5"><Run Text="Stok " /><Run Text="{Binding Product.StockText, Mode=OneWay}" /></TextBlock>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Margin="10,1,0,0">
+                                                        <TextBlock Text="{Binding NetText}" Classes="amount" FontSize="16" HorizontalAlignment="Right" />
+                                                        <TextBlock Text="KDV hariç" Classes="muted" FontSize="12" HorizontalAlignment="Right" />
+                                                    </StackPanel>
+                                                    <Button Grid.Column="2" Classes="icon" Margin="0,-11,-12,0" VerticalAlignment="Top" ToolTip.Tip="Kaldır"
+                                                            Command="{Binding #Root.Model.RemoveLineCommand}" CommandParameter="{Binding}">
+                                                        <c:LineIcon Data="{StaticResource IconClose}" Width="16" Height="16" Foreground="{StaticResource TextMutedBrush}" />
+                                                    </Button>
+                                                </Grid>
+                                                <Grid ColumnDefinitions="Auto,10,*">
+                                                    <StackPanel>
+                                                        <TextBlock Text="Adet" Classes="field" />
+                                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                                            <Button Classes="step" Click="OnLess" ToolTip.Tip="Bir azalt"><c:LineIcon Data="{x:Static pages:StokIcons.Minus}" /></Button>
+                                                            <TextBox Classes="qty" Text="{Binding Quantity}" TextInputOptions.ContentType="Digits" />
+                                                            <Button Classes="step" Click="OnMore" ToolTip.Tip="Bir artır"><c:LineIcon Data="{StaticResource IconPlus}" /></Button>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Birim maliyet (KDV hariç)" Classes="field" />
+                                                        <TextBox Classes="compact" Text="{Binding UnitCost}" TextInputOptions.ContentType="Number" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Grid ColumnDefinitions="*,10,*">
+                                                    <StackPanel>
+                                                        <TextBlock Text="KDV" Classes="field" />
+                                                        <ComboBox Classes="compact" ItemsSource="{Binding #Root.Model.VatRates}" SelectedItem="{Binding VatRate}">
+                                                            <ComboBox.ItemTemplate>
+                                                                <DataTemplate x:DataType="sys:Int32">
+                                                                    <TextBlock Text="{Binding Converter={x:Static pages:StokConverters.Percent}}" />
+                                                                </DataTemplate>
+                                                            </ComboBox.ItemTemplate>
+                                                        </ComboBox>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="İndirim (₺)" Classes="field" />
+                                                        <TextBox Classes="compact" Text="{Binding Discount}" TextInputOptions.ContentType="Number" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Totals, payment, save -->
+                <StackPanel Spacing="14">
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="Kayıt" Classes="section" />
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4" Margin="0,10,0,0">
+                                <TextBlock Text="KDV hariç" Classes="subtle" />
+                                <TextBlock Grid.Column="1" Text="{Binding NetMinor, Converter={x:Static m:Converters.Money}}" Classes="amount" FontWeight="Normal" />
+                                <TextBlock Grid.Row="1" Text="KDV" Classes="subtle" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding VatMinor, Converter={x:Static m:Converters.Money}}" Classes="amount" FontWeight="Normal" />
+                                <Border Grid.Row="2" Grid.ColumnSpan="2" Classes="divider" Margin="0,4" />
+                                <TextBlock Grid.Row="3" Text="Toplam" Classes="strong" VerticalAlignment="Center" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Classes="amount" FontSize="20">
+                                    <TextBlock.Text>
+                                        <MultiBinding Converter="{x:Static pages:StokConverters.MoneySum}">
+                                            <Binding Path="NetMinor" />
+                                            <Binding Path="VatMinor" />
+                                        </MultiBinding>
+                                    </TextBlock.Text>
+                                </TextBlock>
+                            </Grid>
+                            <CheckBox IsChecked="{Binding UpdateCosts}" Margin="0,12,0,0">
+                                <TextBlock Text="Ürün maliyetlerini bu faturaya göre güncelle" TextWrapping="Wrap" />
+                            </CheckBox>
+                            <Grid ColumnDefinitions="*,10,*">
+                                <StackPanel>
+                                    <TextBlock Text="Şimdi ödenen (₺)" Classes="label" TextTrimming="CharacterEllipsis" />
+                                    <TextBox Text="{Binding PayNow}" TextInputOptions.ContentType="Number" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Yöntem" Classes="label" />
+                                    <ComboBox ItemsSource="{Binding PayMethods}" SelectedItem="{Binding PayMethod}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                                </StackPanel>
+                            </Grid>
+                            <Button Classes="primary" Content="Mal kabulü kaydet" Command="{Binding SaveReceiptCommand}" IsEnabled="{Binding CanManage}" HorizontalAlignment="Stretch" Margin="0,16,0,0" />
+                            <TextBlock Classes="muted" Margin="0,10,0,0" Text="Kayıtla birlikte stok artar, tedarikçinin hesabına borç yazılır; ödenen kısım düşülür." />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </c:TwoColumnPanel>
+
+            <!-- ===================== Tedarikçiler ===================== -->
+            <c:TwoColumnPanel SideWidth="420" IsVisible="{Binding #Root.Tab, Converter={x:Static pages:StokConverters.TabIs}, ConverterParameter=1}">
+                <Border Classes="card" Padding="0" ClipToBounds="True">
+                    <Border.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                            <Binding Path="#Root.IsWide" />
+                            <Binding Path="!#Root.IsDetailOpen" />
+                        </MultiBinding>
+                    </Border.IsVisible>
+                    <StackPanel>
+                        <Grid ColumnDefinitions="*,Auto" Margin="16,10,8,4" MinHeight="44">
+                            <TextBlock Text="Tedarikçiler" Classes="section" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="ghost small" Click="OnNewSupplier" IsEnabled="{Binding CanManage}">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <c:LineIcon Data="{StaticResource IconPlus}" Width="18" Height="18" />
+                                    <TextBlock Text="Yeni" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                        <StackPanel Classes="empty" IsVisible="{Binding !Suppliers.Count}">
+                            <c:LineIcon Data="{StaticResource IconTruck}" />
+                            <TextBlock Classes="muted" Text="Henüz tedarikçi yok. &quot;Yeni&quot; ile ilk tedarikçiyi ekleyin." />
+                        </StackPanel>
+                        <ItemsControl Classes="rows" ItemsSource="{Binding Suppliers}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="app:SupplierDto">
+                                    <Button Classes="row" Padding="0" Click="OnSupplierTapped">
+                                        <Panel>
+                                            <Border Classes="pick">
+                                                <Border.IsVisible>
+                                                    <MultiBinding Converter="{x:Static pages:StokConverters.Same}">
+                                                        <Binding />
+                                                        <Binding Path="#Root.Model.SelectedSupplier" />
+                                                    </MultiBinding>
+                                                </Border.IsVisible>
+                                            </Border>
+                                            <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" Margin="16,10,12,10">
+                                                <TextBlock Text="{Binding Name}" Classes="strong" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="1" Text="{Binding BalanceMinor, Converter={x:Static m:Converters.Money}}" Classes="amount" Classes.low="{Binding OwesSupplier}"
+                                                           Margin="10,0,0,0" HorizontalAlignment="Right" />
+                                                <TextBlock Grid.Row="1" Text="{Binding Phone}" Classes="meta" />
+                                                <TextBlock Grid.Row="1" Grid.Column="1" Text="borcunuz" Classes="meta" HorizontalAlignment="Right" IsVisible="{Binding OwesSupplier}" />
+                                                <c:LineIcon Grid.Column="2" Grid.RowSpan="2" Data="{StaticResource IconChevronRight}" Width="15" Height="15" Margin="8,0,0,0"
+                                                            Foreground="{StaticResource TextMutedBrush}" IsVisible="{Binding !#Root.IsWide}" />
+                                            </Grid>
+                                        </Panel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- One supplier: details, payment, account -->
+                <StackPanel Spacing="14">
+                    <StackPanel.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                            <Binding Path="#Root.IsWide" />
+                            <Binding Path="#Root.IsDetailOpen" />
+                        </MultiBinding>
+                    </StackPanel.IsVisible>
+                    <Button Classes="back" Click="OnBack" IsVisible="{Binding !#Root.IsWide}">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <c:LineIcon Data="{StaticResource IconChevronLeft}" Width="20" Height="20" />
+                            <TextBlock Text="Tedarikçiler" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="Tedarikçi" Classes="section" IsVisible="{Binding SelectedSupplier, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            <TextBlock Text="Yeni tedarikçi" Classes="section" IsVisible="{Binding SelectedSupplier, Converter={x:Static ObjectConverters.IsNull}}" />
+                            <TextBlock Text="Unvan" Classes="label" />
+                            <TextBox Text="{Binding SupplierName}" />
+                            <Grid ColumnDefinitions="*,10,*">
+                                <StackPanel>
+                                    <TextBlock Text="Vergi dairesi" Classes="label" />
+                                    <TextBox Text="{Binding TaxOffice}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="VKN / TCKN" Classes="label" />
+                                    <TextBox Text="{Binding TaxNumber}" TextInputOptions.ContentType="Digits" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Text="Telefon" Classes="label" />
+                            <TextBox Text="{Binding Phone}" TextInputOptions.ContentType="Number" />
+                            <TextBlock Text="IBAN" Classes="label" />
+                            <TextBox Text="{Binding Iban}" PlaceholderText="TR.." TextInputOptions.AutoCapitalization="False" TextInputOptions.ShowSuggestions="False" />
+                            <TextBlock Text="Not" Classes="label" />
+                            <TextBox Classes="multiline" Text="{Binding SupplierNote}" />
+                            <Button Classes="primary" Content="Kaydet" Command="{Binding SaveSupplierCommand}" IsEnabled="{Binding CanManage}" HorizontalAlignment="Stretch" Margin="0,14,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card" IsVisible="{Binding SelectedSupplier, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <StackPanel>
+                            <TextBlock Text="Tedarikçiye ödeme" Classes="section" />
+                            <ContentControl Content="{Binding SelectedSupplier}" Margin="0,4,0,0">
+                                <ContentControl.ContentTemplate>
+                                    <DataTemplate x:DataType="app:SupplierDto">
+                                        <TextBlock Classes="subtle">
+                                            <Run Text="Bakiye (borcunuz): " /><Run Text="{Binding BalanceMinor, Mode=OneWay, Converter={x:Static m:Converters.Money}}" FontWeight="SemiBold" />
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </ContentControl.ContentTemplate>
+                            </ContentControl>
+                            <Grid ColumnDefinitions="*,10,*">
+                                <StackPanel>
+                                    <TextBlock Text="Tutar (₺)" Classes="label" />
+                                    <TextBox Text="{Binding PayAmount}" TextInputOptions.ContentType="Number" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Yöntem" Classes="label" />
+                                    <ComboBox ItemsSource="{Binding PayMethods}" SelectedItem="{Binding PayMethod}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                                </StackPanel>
+                            </Grid>
+                            <Button Content="Ödemeyi kaydet" Command="{Binding PaySupplierCommand}" IsEnabled="{Binding CanManage}" HorizontalAlignment="Stretch" Margin="0,14,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <ContentControl Content="{Binding Statement}">
+                        <ContentControl.ContentTemplate>
+                            <DataTemplate x:DataType="app:SupplierStatementDto">
+                                <Border Classes="card" Padding="0" ClipToBounds="True">
+                                    <StackPanel>
+                                        <TextBlock Text="Hesap hareketleri" Classes="section" Margin="16,14,16,6" />
+                                        <TextBlock Text="Bu tedarikçiyle henüz hareket yok." Classes="muted" Margin="16,0,16,16" IsVisible="{Binding !Entries.Count}" />
+                                        <ItemsControl Classes="rows" ItemsSource="{Binding Entries}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="app:SupplierEntryDto">
+                                                    <Border Classes="line">
+                                                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                                                            <TextBlock Text="{Binding Description}" Classes="strong" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding BalanceEffectMinor, Converter={x:Static m:Converters.Money}}" Classes="amount"
+                                                                       Classes.plus="{Binding BalanceEffectMinor, Converter={x:Static pages:StokConverters.LongNegative}}" Margin="10,0,0,0" HorizontalAlignment="Right" />
+                                                            <TextBlock Grid.Row="1" Classes="meta">
+                                                                <Run Text="{Binding AtUtc, Mode=OneWay, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-date}" /><Run Text=" · " /><Run Text="{Binding DocumentNumber, Mode=OneWay}" />
+                                                            </TextBlock>
+                                                            <TextBlock Grid.Row="1" Grid.Column="1" Classes="meta" HorizontalAlignment="Right" Margin="10,0,0,0">
+                                                                <Run Text="Bakiye " /><Run Text="{Binding RunningBalanceMinor, Mode=OneWay, Converter={x:Static m:Converters.Money}}" />
+                                                            </TextBlock>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                    </ContentControl>
+                </StackPanel>
+            </c:TwoColumnPanel>
+
+            <!-- ===================== Son alışlar ===================== -->
+            <Border Classes="card" Padding="0" ClipToBounds="True" IsVisible="{Binding #Root.Tab, Converter={x:Static pages:StokConverters.TabIs}, ConverterParameter=2}">
+                <StackPanel>
+                    <TextBlock Classes="section" Margin="16,14,16,6" Text="Son 60 gün" />
+                    <StackPanel Classes="empty" IsVisible="{Binding !RecentReceipts.Count}">
+                        <c:LineIcon Data="{StaticResource IconTruck}" />
+                        <TextBlock Classes="muted" Text="Son 60 günde alış kaydı yok. Mal kabul sekmesinden ilk alışı kaydedin." />
+                    </StackPanel>
+                    <ItemsControl Classes="rows" ItemsSource="{Binding RecentReceipts}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="app:PurchaseSummaryDto">
+                                <Border Classes="line">
+                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                                        <TextBlock Text="{Binding SupplierName}" Classes="strong" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="1" Text="{Binding TotalMinor, Converter={x:Static m:Converters.Money}}" Classes="amount" Margin="10,0,0,0" HorizontalAlignment="Right" />
+                                        <TextBlock Grid.Row="1" Classes="meta">
+                                            <Run Text="{Binding DocumentDate, Mode=OneWay, Converter={x:Static m:Converters.Date}, ConverterParameter=date}" /><Run Text=" · " /><Run Text="{Binding Number, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding DocumentNo, Mode=OneWay}" />
+                                        </TextBlock>
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Classes="meta" HorizontalAlignment="Right" Margin="10,0,0,0">
+                                            <Run Text="{Binding ItemCount, Mode=OneWay}" /><Run Text=" kalem · KDV hariç " /><Run Text="{Binding NetMinor, Mode=OneWay, Converter={x:Static m:Converters.Money}}" />
+                                        </TextBlock>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+            <Border Height="{DynamicResource SafeBottomHeight}" IsVisible="{Binding #Root.ShellIsWide}" />
+        </StackPanel>
+    </ScrollViewer>
+</pages:StokPage>

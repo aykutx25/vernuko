@@ -1,0 +1,367 @@
+<pages:StokPage xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="using:Vernuko.Mobile.Views.Pages"
+                xmlns:c="using:Vernuko.Mobile.Controls"
+                xmlns:m="using:Vernuko.Mobile"
+                xmlns:pg="using:Vernuko.Presentation.Pages"
+                xmlns:app="using:Vernuko.Application"
+                xmlns:sys="using:System"
+                x:Class="Vernuko.Mobile.Views.Pages.InventoryView"
+                x:Name="Root"
+                x:DataType="pg:InventoryViewModel">
+    <UserControl.Styles>
+        <StyleInclude Source="avares://Vernuko.Mobile/Views/Pages/StokStyles.axaml" />
+    </UserControl.Styles>
+
+    <ScrollViewer x:Name="Scroller">
+        <StackPanel Margin="16,16,16,24" Spacing="14">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding #Root.PageTitle}" Classes="title" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="ghost small" Click="OnNew" IsEnabled="{Binding CanManage}"
+                        IsVisible="{Binding #Root.Tab, Converter={x:Static pages:StokConverters.TabIs}, ConverterParameter=0}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <c:LineIcon Data="{StaticResource IconPlus}" Width="18" Height="18" />
+                        <TextBlock Text="Yeni ürün" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+            <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+            <Border Classes="banner info" Margin="0" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
+            <Border Classes="banner warn" Margin="0" IsVisible="{Binding !CanManage}">
+                <TextBlock Text="Stok kayıtlarını görüntüleyebilirsiniz; ürün ve stok değişikliği için yetki gerekir." />
+            </Border>
+
+            <!-- Service materials only where there are services (Randevu, Teknik Servis) -->
+            <Border Classes="segments" MaxWidth="520" IsVisible="{Binding Services.Count, Converter={x:Static m:Converters.Positive}}">
+                <Grid ColumnDefinitions="*,*">
+                    <Button Classes="segment" Classes.selected="{Binding #Root.Tab, Converter={x:Static pages:StokConverters.TabIs}, ConverterParameter=0}"
+                            Content="Ürünler" Tag="0" Click="OnTab" />
+                    <Button Grid.Column="1" Classes="segment" Classes.selected="{Binding #Root.Tab, Converter={x:Static pages:StokConverters.TabIs}, ConverterParameter=1}"
+                            Content="Hizmet malzemeleri" Tag="1" Click="OnTab" />
+                </Grid>
+            </Border>
+
+            <!-- ===================== Products ===================== -->
+            <c:TwoColumnPanel SideWidth="420" IsVisible="{Binding #Root.Tab, Converter={x:Static pages:StokConverters.TabIs}, ConverterParameter=0}">
+                <!-- The list -->
+                <StackPanel Spacing="12">
+                    <StackPanel.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                            <Binding Path="#Root.IsWide" />
+                            <Binding Path="!#Root.IsDetailOpen" />
+                        </MultiBinding>
+                    </StackPanel.IsVisible>
+                    <Grid>
+                        <TextBox Classes="search" Text="{Binding #Root.SearchText}" PlaceholderText="Ürün adı, kod, barkod veya raf" KeyDown="OnSearchKeyDown"
+                                 TextInputOptions.ReturnKeyType="Search" TextInputOptions.ShowSuggestions="False" TextInputOptions.AutoCapitalization="False" />
+                        <c:LineIcon Classes="searchicon" Data="{StaticResource IconSearch}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Border Classes="chip warn" HorizontalAlignment="Left" IsVisible="{Binding LowCount, Converter={x:Static m:Converters.Positive}}">
+                            <TextBlock><Run Text="{Binding LowCount, Mode=OneWay}" /><Run Text=" ürün kritik seviyede" /></TextBlock>
+                        </Border>
+                        <CheckBox Grid.Column="1" Content="Yalnızca kritik stok" IsChecked="{Binding LowOnly}" />
+                    </Grid>
+                    <Border Classes="card" Padding="0" ClipToBounds="True">
+                        <StackPanel>
+                            <StackPanel Classes="empty" Margin="20,22,20,22" IsVisible="{Binding !#Root.VisibleProducts.Count}">
+                                <c:LineIcon Data="{StaticResource IconTag}" />
+                                <TextBlock Classes="muted" Text="{Binding #Root.EmptyText}" />
+                            </StackPanel>
+                            <ItemsControl Classes="rows" ItemsSource="{Binding #Root.VisibleProducts}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="app:ProductDto">
+                                        <Button Classes="row" Padding="0" Click="OnProductTapped">
+                                            <Panel>
+                                                <Border Classes="pick">
+                                                    <Border.IsVisible>
+                                                        <MultiBinding Converter="{x:Static pages:StokConverters.Same}">
+                                                            <Binding />
+                                                            <Binding Path="#Root.Model.Selected" />
+                                                        </MultiBinding>
+                                                    </Border.IsVisible>
+                                                </Border>
+                                                <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" Margin="16,10,12,10">
+                                                    <TextBlock Text="{Binding Name}" Classes="strong" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding StockText}" Classes="amount" Classes.low="{Binding IsLow}" Margin="10,0,0,0" HorizontalAlignment="Right" />
+                                                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="0,3,0,0">
+                                                        <TextBlock Text="{Binding Sku}" Classes="meta" VerticalAlignment="Center" />
+                                                        <TextBlock Classes="meta" VerticalAlignment="Center" IsVisible="{Binding ShelfLocation, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                            <Run Text="· Raf " /><Run Text="{Binding ShelfLocation, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                        <Border Classes="chip warn" IsVisible="{Binding IsLow}"><TextBlock Text="Azaldı" /></Border>
+                                                        <Border Classes="chip off" IsVisible="{Binding !IsActive}"><TextBlock Text="Pasif" /></Border>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SalePriceMinor, Converter={x:Static m:Converters.Money}}" Classes="meta" HorizontalAlignment="Right" Margin="10,3,0,0" />
+                                                    <c:LineIcon Grid.Column="2" Grid.RowSpan="2" Data="{StaticResource IconChevronRight}" Width="15" Height="15" Margin="8,0,0,0"
+                                                                Foreground="{StaticResource TextMutedBrush}" IsVisible="{Binding !#Root.IsWide}" />
+                                                </Grid>
+                                            </Panel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Classes="muted" FontSize="12.5" Text="Bluetooth barkod okuyucu arama alanına yazar; tek ürün bulunursa Enter onu açar. Kamerayla okutma henüz yok." />
+                </StackPanel>
+
+                <!-- One product: stock, details, movements, selling to a customer -->
+                <StackPanel Spacing="14">
+                    <StackPanel.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                            <Binding Path="#Root.IsWide" />
+                            <Binding Path="#Root.IsDetailOpen" />
+                        </MultiBinding>
+                    </StackPanel.IsVisible>
+                    <Button Classes="back" Click="OnBack" IsVisible="{Binding !#Root.IsWide}">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <c:LineIcon Data="{StaticResource IconChevronLeft}" Width="20" Height="20" />
+                            <TextBlock Text="Ürünler" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <ContentControl Content="{Binding Selected}">
+                        <ContentControl.ContentTemplate>
+                            <DataTemplate x:DataType="app:ProductDto">
+                                <Border Classes="card">
+                                    <StackPanel Spacing="12">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{Binding Name}" Classes="section" />
+                                            <TextBlock Classes="meta">
+                                                <Run Text="{Binding Sku, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding Barcode, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel>
+                                                <TextBlock Text="Stokta" Classes="statlabel" />
+                                                <TextBlock Text="{Binding StockText}" Classes="stat" Classes.low="{Binding IsLow}" FontSize="24" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Spacing="4">
+                                                <Border Classes="chip warn" HorizontalAlignment="Right" IsVisible="{Binding IsLow}"><TextBlock Text="Kritik seviyede" /></Border>
+                                                <TextBlock Classes="muted" HorizontalAlignment="Right">
+                                                    <Run Text="Kritik seviye: " /><Run Text="{Binding MinimumStock, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,8,*">
+                                            <Button Command="{Binding #Root.Model.ReceiveCommand}" IsEnabled="{Binding #Root.Model.CanManage}" HorizontalAlignment="Stretch" Padding="8,10">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <c:LineIcon Data="{StaticResource IconDownload}" Width="18" Height="18" />
+                                                    <TextBlock Text="Stok girişi…" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Grid.Column="2" Command="{Binding #Root.Model.AdjustCommand}" IsEnabled="{Binding #Root.Model.CanManage}" HorizontalAlignment="Stretch" Padding="8,10">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <c:LineIcon Data="{StaticResource IconEdit}" Width="18" Height="18" />
+                                                    <TextBlock Text="Sayım düzeltmesi…" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                    </ContentControl>
+
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="Ürün bilgileri" Classes="section" IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            <TextBlock Text="Yeni ürün" Classes="section" IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNull}}" />
+                            <TextBlock Text="Ad" Classes="label" />
+                            <TextBox Text="{Binding Name}" />
+                            <Grid ColumnDefinitions="*,10,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Ürün kodu" Classes="label" />
+                                    <TextBox Text="{Binding Sku}" TextInputOptions.AutoCapitalization="False" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Birim" Classes="label" />
+                                    <TextBox Text="{Binding Unit}" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="1">
+                                    <TextBlock Text="Satış fiyatı (₺)" Classes="label" />
+                                    <TextBox Text="{Binding SalePrice}" TextInputOptions.ContentType="Number" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.Column="2">
+                                    <TextBlock Text="Alış maliyeti (₺)" Classes="label" />
+                                    <TextBox Text="{Binding Cost}" TextInputOptions.ContentType="Number" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="2">
+                                    <TextBlock Text="Kritik stok" Classes="label" />
+                                    <TextBox Text="{Binding MinimumStock}" TextInputOptions.ContentType="Digits" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="2" Grid.Column="2">
+                                    <TextBlock Text="KDV" Classes="label" />
+                                    <ComboBox ItemsSource="{Binding VatRates}" SelectedItem="{Binding VatRate}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="sys:Int32">
+                                                <TextBlock Text="{Binding Converter={x:Static pages:StokConverters.Percent}}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Grid.Row="3">
+                                    <TextBlock Text="Barkod" Classes="label" />
+                                    <TextBox Text="{Binding Barcode}" PlaceholderText="Okutun veya yazın" TextInputOptions.ShowSuggestions="False" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="3" Grid.Column="2">
+                                    <TextBlock Text="Raf" Classes="label" />
+                                    <TextBox Text="{Binding ShelfLocation}" PlaceholderText="Ör. A-03" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="4">
+                                    <TextBlock Text="Kategori" Classes="label" />
+                                    <TextBox Text="{Binding Category}" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="4" Grid.Column="2">
+                                    <TextBlock Text="Tedarikçi" Classes="label" />
+                                    <ComboBox ItemsSource="{Binding Suppliers}" SelectedItem="{Binding Supplier}" PlaceholderText="Seçin">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="app:SupplierDto">
+                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                            </Grid>
+                            <CheckBox Content="Aktif" IsChecked="{Binding IsActive}" Margin="0,10,0,0" />
+                            <Button Classes="primary" Content="Kaydet" Command="{Binding SaveCommand}" IsEnabled="{Binding CanManage}" HorizontalAlignment="Stretch" Margin="0,10,0,0" />
+                            <TextBlock Classes="muted" Margin="0,10,0,0" Text="Stok hareketleri silinemez ve değiştirilemez; düzeltmeler gerekçesiyle yeni hareket olarak kaydedilir." />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card" Padding="0" ClipToBounds="True" IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <StackPanel>
+                            <TextBlock Text="Stok hareketleri" Classes="section" Margin="16,14,16,6" />
+                            <TextBlock Text="Bu ürün için henüz hareket yok." Classes="muted" Margin="16,0,16,16" IsVisible="{Binding !Movements.Count}" />
+                            <ItemsControl Classes="rows" ItemsSource="{Binding Movements}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="app:StockMovementDto">
+                                        <Border Classes="line">
+                                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto">
+                                                <TextBlock Text="{Binding KindName}" Classes="strong" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="1" Text="{Binding QuantityDelta, Converter={x:Static pages:StokConverters.WithSign}}" Classes="amount plus"
+                                                           Classes.minus="{Binding QuantityDelta, Converter={x:Static pages:StokConverters.IntNegative}}" Margin="10,0,0,0" />
+                                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="meta">
+                                                    <Run Text="{Binding AtUtc, Mode=OneWay, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-datetime}" /><Run Text=" · " /><Run Text="{Binding UserName, Mode=OneWay}" />
+                                                </TextBlock>
+                                                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="muted" Margin="0,2,0,0"
+                                                           IsVisible="{Binding CustomerName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                    <Run Text="Müşteri: " /><Run Text="{Binding CustomerName, Mode=OneWay}" />
+                                                </TextBlock>
+                                                <TextBlock Grid.Row="3" Grid.ColumnSpan="2" Text="{Binding Note}" Classes="muted" Margin="0,2,0,0"
+                                                           IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <Border.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="CanSell" />
+                                <Binding Path="Selected" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                            </MultiBinding>
+                        </Border.IsVisible>
+                        <StackPanel>
+                            <TextBlock Text="Müşteriye ürün sat" Classes="section" />
+                            <TextBlock Text="Müşteri" Classes="label" />
+                            <Grid>
+                                <TextBox Classes="search" Text="{Binding CustomerSearch}" PlaceholderText="Ad veya telefon yazın, listeden seçin" TextInputOptions.ShowSuggestions="False" />
+                                <c:LineIcon Classes="searchicon" Data="{StaticResource IconSearch}" />
+                            </Grid>
+                            <Border Classes="results" Margin="0,6,0,0" IsVisible="{Binding CustomerResults.Count, Converter={x:Static m:Converters.Positive}}">
+                                <ItemsControl Classes="rows" ItemsSource="{Binding CustomerResults}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="app:CustomerListItem">
+                                            <Button Classes="row" Click="OnCustomerPicked">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Text="{Binding FullName}" Classes="strong" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Phone}" Classes="muted" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
+                            <Grid ColumnDefinitions="*,10,*">
+                                <StackPanel>
+                                    <TextBlock Text="Miktar" Classes="label" />
+                                    <TextBox Text="{Binding SaleQuantity}" TextInputOptions.ContentType="Digits" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Birim fiyat (₺)" Classes="label" />
+                                    <TextBox Text="{Binding SalePriceText}" TextInputOptions.ContentType="Number" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Text="Satışı yapan (prim için)" Classes="label" />
+                            <ComboBox ItemsSource="{Binding Staff}" SelectedItem="{Binding SaleStaff}" PlaceholderText="Belirtilmedi">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="app:StaffDto">
+                                        <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Text="Ödeme" Classes="label" />
+                            <ComboBox ItemsSource="{Binding PaymentOptions}" SelectedItem="{Binding SalePayment}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                            <Button Classes="primary" Content="Satışı kaydet" Command="{Binding SellCommand}" IsEnabled="{Binding CanSell}" HorizontalAlignment="Stretch" Margin="0,14,0,0" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </c:TwoColumnPanel>
+
+            <!-- ===================== Service materials ===================== -->
+            <Border Classes="card" MaxWidth="720" HorizontalAlignment="Stretch" IsVisible="{Binding #Root.Tab, Converter={x:Static pages:StokConverters.TabIs}, ConverterParameter=1}">
+                <StackPanel>
+                    <TextBlock Text="Hizmet tamamlandığında stoktan düşülecek malzemeler" Classes="section" />
+                    <TextBlock Classes="muted" Margin="0,6,0,0"
+                               Text="Örnek: Lazer epilasyon tamamlanınca 1 adet jel ve 1 adet tek kullanımlık örtü otomatik düşülür. Stok yetersizse randevu yine tamamlanır, stok eksiye düşer ve kritik listede görünür." />
+                    <TextBlock Text="Hizmet" Classes="label" />
+                    <ComboBox ItemsSource="{Binding Services}" SelectedItem="{Binding MaterialService}" PlaceholderText="Hizmet seçin">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="app:ServiceDto">
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Classes="muted" Margin="0,12,0,0" Text="Bu hizmete bağlı malzeme yok. + Malzeme ekle ile ekleyin.">
+                        <TextBlock.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="MaterialService" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                                <Binding Path="!Materials.Count" />
+                            </MultiBinding>
+                        </TextBlock.IsVisible>
+                    </TextBlock>
+                    <ItemsControl ItemsSource="{Binding Materials}" Margin="0,8,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="pg:MaterialRow">
+                                <Grid ColumnDefinitions="*,8,76,Auto" Margin="0,6,0,0">
+                                    <ComboBox ItemsSource="{Binding #Root.Model.MaterialProducts}" SelectedItem="{Binding Product}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="app:ProductDto">
+                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <TextBox Grid.Column="2" Classes="qty" Width="76" Text="{Binding Quantity}" TextInputOptions.ContentType="Digits" />
+                                    <Button Grid.Column="3" Classes="icon" Margin="2,0,-8,0" ToolTip.Tip="Kaldır"
+                                            Command="{Binding #Root.Model.RemoveMaterialCommand}" CommandParameter="{Binding}">
+                                        <c:LineIcon Data="{StaticResource IconClose}" Width="16" Height="16" Foreground="{StaticResource TextMutedBrush}" />
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid ColumnDefinitions="*,10,*" Margin="0,14,0,0">
+                        <Button Content="+ Malzeme ekle" Command="{Binding AddMaterialCommand}" IsEnabled="{Binding CanManage}" HorizontalAlignment="Stretch" />
+                        <Button Grid.Column="2" Classes="primary" Content="Kaydet" Command="{Binding SaveMaterialsCommand}" IsEnabled="{Binding CanManage}" HorizontalAlignment="Stretch" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <Border Height="{DynamicResource SafeBottomHeight}" IsVisible="{Binding #Root.ShellIsWide}" />
+        </StackPanel>
+    </ScrollViewer>
+</pages:StokPage>

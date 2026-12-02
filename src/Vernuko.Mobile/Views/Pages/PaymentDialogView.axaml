@@ -1,0 +1,85 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Vernuko.Mobile.Controls"
+             xmlns:dlg="using:Vernuko.Presentation.Dialogs"
+             x:Class="Vernuko.Mobile.Views.Pages.PaymentDialogView"
+             x:Name="Root"
+             x:DataType="dlg:PaymentDialogViewModel">
+    <UserControl.Styles>
+        <StyleInclude Source="avares://Vernuko.Mobile/Views/Pages/StokStyles.axaml" />
+    </UserControl.Styles>
+
+    <!-- "Ödeme Al" as a bottom sheet (the shell supplies the dimmed background and the rounded card). -->
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top">
+            <Border Width="38" Height="5" CornerRadius="3" Background="{StaticResource BorderStrongBrush}" HorizontalAlignment="Center" Margin="0,8,0,0" />
+            <Grid ColumnDefinitions="*,Auto" Margin="20,6,8,0">
+                <TextBlock Text="Ödeme Al" Classes="section" FontSize="19" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="icon" Command="{Binding CancelCommand}" ToolTip.Tip="Kapat">
+                    <c:LineIcon Data="{StaticResource IconClose}" Width="18" Height="18" Foreground="{StaticResource TextSecondaryBrush}" />
+                </Button>
+            </Grid>
+        </StackPanel>
+
+        <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="20,12">
+            <StackPanel>
+                <Grid ColumnDefinitions="*,10,2*">
+                    <Button Content="Vazgeç" Command="{Binding CancelCommand}" HorizontalAlignment="Stretch" MinHeight="50" />
+                    <Button Grid.Column="2" Classes="primary" Content="Ödemeyi kaydet" Command="{Binding SaveCommand}" HorizontalAlignment="Stretch" IsDefault="True" />
+                </Grid>
+                <Border Height="{DynamicResource SafeBottomHeight}" />
+            </StackPanel>
+        </Border>
+
+        <ScrollViewer>
+            <StackPanel Margin="20,6,20,18">
+                <Border Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="12,10">
+                    <Grid ColumnDefinitions="Auto,*">
+                        <Border Width="40" Height="40" CornerRadius="20" Background="{StaticResource SelectionBrush}">
+                            <c:LineIcon Data="{StaticResource IconUser}" Width="20" Height="20" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding CustomerName}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding BalanceText}" Classes="muted" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <Border Classes="banner error" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+
+                <TextBlock Text="Tutar (₺)" Classes="label" />
+                <TextBox Text="{Binding Amount}" PlaceholderText="0,00" FontSize="24" FontWeight="SemiBold" MinHeight="56"
+                         TextInputOptions.ContentType="Number" FontFeatures="+tnum" />
+
+                <TextBlock Text="Yöntem" Classes="label" />
+                <ListBox Classes="chips" ItemsSource="{x:Static dlg:PaymentDialogViewModel.Methods}" SelectedItem="{Binding Method}" Margin="0,0,-8,-8">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{ReflectionBinding Label}" VerticalAlignment="Center" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <StackPanel IsVisible="{Binding IsGiftCard}">
+                    <TextBlock Text="Hediye kartı kodu" Classes="label" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBox Text="{Binding GiftCardCode}" PlaceholderText="HK-XXXX-XXXX"
+                                 TextInputOptions.AutoCapitalization="True" TextInputOptions.ShowSuggestions="False" />
+                        <Button Grid.Column="1" Content="Bakiyeyi göster" Command="{Binding CheckGiftCardCommand}" Margin="8,0,0,0" MinHeight="48" />
+                    </Grid>
+                    <TextBlock Text="{Binding GiftCardInfo}" Classes="subtle" Margin="2,8,0,0" IsVisible="{Binding GiftCardInfo, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Classes="muted" Margin="2,6,0,0" Text="Tutar karttan düşülür; kasaya yeni para girmez (para, kart satılırken alınmıştı)." />
+                </StackPanel>
+
+                <CheckBox Content="Kapora (ön ödeme)" IsChecked="{Binding IsDeposit}" Margin="0,10,0,0" />
+                <TextBlock Text="Açıklama" Classes="label" Margin="2,6,0,6" />
+                <TextBox Text="{Binding Description}" PlaceholderText="İsteğe bağlı" />
+                <TextBlock Classes="muted" Margin="2,14,0,0" Text="Bu bir tahsilat kaydıdır; resmî fatura düzenlemez. Kart tahsilatı POS cihazınızdan ayrıca yapılır." />
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>
