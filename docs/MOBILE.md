@@ -107,9 +107,13 @@ Rapor `Documents/vernuko-self-check.json` dosyasına yazılır. CI'da `vernuko-i
 ## Ne denendi (2026-12-02)
 
 - **Linux, ekran testleri:** 71 test geçti. Sayfaların hepsi, randevu oluşturma ve taşıma, satış ve iade, alış, sayım, servis fişi işlemleri, müşteri kartı, ödeme ve paket satışı pencereleri, ayarların her bölümü ve yedek alıp paylaşma iPhone ve iPad boyutunda çalıştırıldı. Ekran görüntülerine tek tek bakıldı.
-- **Öz-denetim:** iOS simülatöründe (GitHub macOS, Xcode 26) iPhone'da ve iPad'de 8/8 adım geçti. Linux'ta da aynı adımlar geçiyor.
-- **Simülatörde demo sayfaları:** Giriş ekranı ve demo sayfaları gerçek iOS çiziminde açıldı.
-- **Cihaz derlemesi (AOT, imzasız):** CI'da denetleniyor.
+- **iOS simülatörü** (GitHub macOS, Xcode 26.6, iOS 26.5; iPhone 17 ve iPad Air 11 inç):
+  - Öz-denetim iki cihazda da 8/8 adım geçti.
+  - Üç demonun giriş ekranı ve sayfaları gerçek iOS çiziminde açıldı: randevular, müşteriler, satış, ürünler, servis fişleri, ayarlar.
+- **Cihaz derlemesi (ios-arm64, AOT, imzasız):** CI'da geçiyor.
+- **Bulunup düzeltilenler:**
+  - iOS 26.0 bağlamalarıyla NuGet, SkiaSharp'ın platformdan bağımsız sürümünü seçiyor. Bu sürüm `libSkiaSharp`'ı çıplak adıyla arıyordu ve uygulama açılışta duruyordu. `Main.cs` adı uygulama paketindeki framework'e yönlendiriyor.
+  - Aynı saniyede alınan iki yedekten yenisinin silinmesi düzeltildi.
 
 **Denenmedi:**
 - Gerçek bir iPhone ya da iPad (imza ve Apple hesabı gerekir).
