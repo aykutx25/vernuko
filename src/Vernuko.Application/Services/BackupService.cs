@@ -225,7 +225,7 @@ public sealed class BackupService(
                     .Where(x => x.Created is not null && x.Trigger is not null && BackupNaming.BelongsTo(x.Name, installationId))
                     .Select(x => new BackupRecord(x.Name, x.Created!.Value, x.Trigger!.Value))
                     .ToList();
-                foreach (var old in BackupRetention.SelectForDeletion(records, retention, zone))
+                foreach (var old in BackupRetention.SelectForDeletion(records, retention, zone).Where(r => r.Name != fileName))
                 {
                     await cloud.DeleteAsync(old.Name, ct);
                 }
@@ -708,7 +708,8 @@ public sealed class BackupService(
                     .Where(x => x.Created is not null && x.Trigger is not null && BackupNaming.BelongsTo(x.Name, installationId))
                     .Select(x => new BackupRecord(x.Name, x.Created!.Value, x.Trigger!.Value))
                     .ToList();
-                foreach (var old in BackupRetention.SelectForDeletion(records, retention, zone))
+                // The backup just written is never deleted, even when an older one carries the same second.
+                foreach (var old in BackupRetention.SelectForDeletion(records, retention, zone).Where(r => r.Name != fileName))
                 {
                     await target.DeleteAsync(old.Name, ct);
                     deleted++;

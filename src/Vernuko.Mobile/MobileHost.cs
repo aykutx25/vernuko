@@ -13,16 +13,33 @@ using Vernuko.Presentation.Common;
 namespace Vernuko.Mobile;
 
 /// <summary>How the app starts: real data, or one of the three demos (its own database, like the Windows app's --demo).</summary>
-public sealed record MobileStartOptions(BusinessMode? Demo = null, TimeProvider? Clock = null)
+public sealed record MobileStartOptions(BusinessMode? Demo = null, TimeProvider? Clock = null, string? DataFolder = null)
 {
     public bool IsDemo => Demo is not null;
 
-    /// <summary>Launch arguments of the iOS app (Xcode scheme or "simctl launch"): --demo, --demo-stok, --demo-servis.</summary>
-    public static MobileStartOptions FromArguments(IReadOnlyCollection<string> args) =>
-        new(args.Contains("--demo-stok", StringComparer.OrdinalIgnoreCase) ? BusinessMode.Stok
+    /// <summary>Demos only (CI screenshots on the simulator): sign in with the demo account and open <see cref="StartPage"/>.</summary>
+    public bool AutoLogin { get; init; }
+
+    /// <summary>Menu key of the page to open after <see cref="AutoLogin"/> ("sales", "servicetickets"…).</summary>
+    public string? StartPage { get; init; }
+
+    /// <summary>
+    /// Launch arguments of the iOS app (Xcode scheme or "simctl launch"): --demo, --demo-stok, --demo-servis;
+    /// with a demo also --auto-login and --page=KEY.
+    /// </summary>
+    public static MobileStartOptions FromArguments(IReadOnlyCollection<string> args)
+    {
+        BusinessMode? demo = args.Contains("--demo-stok", StringComparer.OrdinalIgnoreCase) ? BusinessMode.Stok
             : args.Contains("--demo-servis", StringComparer.OrdinalIgnoreCase) ? BusinessMode.TeknikServis
             : args.Contains("--demo", StringComparer.OrdinalIgnoreCase) ? BusinessMode.Randevu
-            : null);
+            : null;
+        var page = args.FirstOrDefault(a => a.StartsWith("--page=", StringComparison.OrdinalIgnoreCase))?["--page=".Length..];
+        return new MobileStartOptions(demo)
+        {
+            AutoLogin = demo is not null && args.Contains("--auto-login", StringComparer.OrdinalIgnoreCase),
+            StartPage = demo is null ? null : page,
+        };
+    }
 }
 
 /// <summary>
@@ -53,14 +70,14 @@ public sealed class MobileHost : IAsyncDisposable
 
     public static AppEnvironment CreateEnvironment(IMobilePlatform platform, MobileStartOptions options)
     {
-        var folder = options.Demo switch
+        var folder = options.DataFolder ?? options.Demo switch
         {
             BusinessMode.Stok => "DemoStok",
             BusinessMode.TeknikServis => "DemoServis",
             BusinessMode.Randevu => "Demo",
             _ => "Data",
         };
-        var backups = Path.Combine(platform.DocumentsRoot, options.IsDemo ? "Demo yedekleri" : "Yedekler");
+        var backups = Path.Combine(platform.DocumentsRoot, options.DataFolder is not null ? options.DataFolder + " yedekleri" : options.IsDemo ? "Demo yedekleri" : "Yedekler");
         return new AppEnvironment(Path.Combine(platform.DataRoot, AppIdentity.DataFolderName, folder), options.IsDemo, backups);
     }
 
@@ -97,7 +114,14 @@ public sealed class MobileHost : IAsyncDisposable
         ViewModelBase.UseLogger(services.GetRequiredService<ILogger<MobileHost>>());
 
         await services.GetRequiredService<DatabaseInitializer>().InitializeAsync(env.DatabasePath, env.SafetyDirectory, ct);
-        platform.ExcludeFromDeviceBackup(env.DataDirectory);
+        try
+        {
+            platform.ExcludeFromDeviceBackup(env.DataDirectory);
+        }
+        catch (IOException ex)
+        {
+            services.GetRequiredService<ILogger<MobileHost>>().LogWarning(ex, "Data folder could not be excluded from the device backup");
+        }
 
         if (options.Demo is { } demo)
         {
@@ -114,6 +138,18 @@ public sealed class MobileHost : IAsyncDisposable
 
         await services.GetRequiredService<ILicenseService>().RefreshAsync(ct);
         await host.Root.StartAsync();
+        if (options is { Demo: { } mode, AutoLogin: true } && host.Root.Screen is LoginViewModel login)
+        {
+            login.Username = DemoDataSeeder.DemoUsername;
+            login.Password = DemoDataSeeder.DemoPasswordFor(mode);
+            await login.LoginCommand.ExecuteAsync(null);
+            await host.Root.LastScreenChange;
+            if (options.StartPage is { } page && host.Root.Shell is { } shell)
+            {
+                await shell.NavigateAsync(page);
+            }
+        }
+
         return host;
     }
 
