@@ -10,6 +10,7 @@ Biçim: [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/). Sürümleme: [
   - **Gezinti:** iPhone'da alt sekmeler, iPad'de yan menü. Yatay iPad'de liste ve ayrıntı yan yana.
   - **Veriler:** yalnızca cihazda. Veritabanı iCloud cihaz yedeğine girmez. Şifreli yedekler Dosyalar › Vernuko › Yedekler'de durur; "Yedeği paylaş" ile iCloud Drive'a ya da Google Drive'a gönderilir. Geri yükleme kurulumda ya da Ayarlar'dan yapılır.
   - **iOS'a özgü parçalar:** anahtarlar Keychain'de; gizlilik bildirimi (veri toplanmaz, izleme yok); uygulama simgesi.
+- **Deneme süresi iPhone/iPad'de 7 gün.** Windows'ta 30 gün kalır. Süre lisans ayarı oldu (`LicensingOptions.TrialDays`); sunucu ve site değişmedi.
 - **Öz-denetim** (`--self-check`): gerçek iOS'ta şifreleme, Keychain, veritabanı, kurulum, şifreli yedek ve yeni kuruluma geri yüklemeyi sınar. iOS simülatöründe iPhone'da ve iPad'de 8/8 adım geçti.
 - **App Store içi satın alma:** Ayarlar › Lisans'ta programın yıllık aboneliği.
   - Uygulama işlem numarasını lisans sunucusuna gönderir. Sunucu Apple'a doğrulatır ve Windows'takiyle aynı imzalı lisansı verir (eklenti 1.5.0).
@@ -18,7 +19,7 @@ Biçim: [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/). Sürümleme: [
   - Başka yerden alınmış lisans anahtarı da girilebilir (kural 3.1.3(b)).
   - Gerçek bir satın almayla denenmedi: App Store Connect'te ürün ve anahtar gerekir.
 - **CI:**
-  - Linux işi iPhone/iPad ekranlarını çizer: 76 test; bağlama hatası, eksik ekran ya da taşma testi düşürür.
+  - Linux işi iPhone/iPad ekranlarını çizer: 77 test; bağlama hatası, eksik ekran ya da taşma testi düşürür.
   - Yeni macOS işi uygulamayı simülatör ve cihaz için derler, iPhone ve iPad simülatöründe çalıştırır ve ekran görüntüsü alır.
 
 ### Düzeltmeler

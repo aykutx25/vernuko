@@ -57,6 +57,9 @@ public sealed record MobileStartOptions(BusinessMode? Demo = null, TimeProvider?
 /// </summary>
 public sealed class MobileHost : IAsyncDisposable
 {
+    /// <summary>Days of the free trial on iPhone/iPad (starts at setup; then read-only until the subscription).</summary>
+    public const int TrialDays = 7;
+
     private MobileHost(ServiceProvider services, AppEnvironment environment, IMobilePlatform platform, MobileStartOptions options)
     {
         Services = services;
@@ -98,8 +101,15 @@ public sealed class MobileHost : IAsyncDisposable
             services.AddSingleton(options.Clock);
         }
 
-        // Demos never contact the license server.
-        services.AddSingleton(options.IsDemo || options.Licensing is null ? new LicensingOptions { PublicKeys = options.Licensing?.PublicKeys ?? new Dictionary<string, byte[]>() } : options.Licensing);
+        // Demos never contact the license server. The phone and tablet trial is 7 days (Windows: 30).
+        var licensing = options.Licensing;
+        services.AddSingleton(new LicensingOptions
+        {
+            PublicKeys = licensing?.PublicKeys ?? new Dictionary<string, byte[]>(),
+            ServerUrl = options.IsDemo ? null : licensing?.ServerUrl,
+            Product = licensing?.Product,
+            TrialDays = TrialDays,
+        });
         services.AddSingleton(options);
         services.AddVernuko(env);
         // The phone's own key storage and id replace the Windows ones registered above.

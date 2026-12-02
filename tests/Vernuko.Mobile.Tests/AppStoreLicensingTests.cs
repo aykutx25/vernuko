@@ -198,6 +198,28 @@ public class AppStoreLicensingTests
     }
 
     [AvaloniaFact]
+    public async Task The_phone_trial_is_seven_days_then_read_only()
+    {
+        var clock = new MutableClock(FixedClock.BusinessMorning().GetUtcNow());
+        var root = Path.Combine(Path.GetTempPath(), "vernuko-trial", Guid.NewGuid().ToString("N"));
+        await using (var host = await MobileHost.StartAsync(new PreviewPlatform(root), new MobileStartOptions(BusinessMode.Randevu, clock)))
+        {
+            var license = host.Services.GetRequiredService<ILicenseService>();
+            var now = await license.RefreshAsync();
+            Assert.Equal(LicenseState.Trial, now.State);
+            Assert.Equal(7, now.DaysLeft);
+            Assert.Equal("Deneme sürümü: 7 gün kaldı.", now.Message);
+
+            clock.Advance(TimeSpan.FromDays(8));
+            var later = await license.RefreshAsync();
+            Assert.Equal(LicenseState.TrialExpired, later.State);
+            Assert.Equal(AccessMode.ReadOnly, later.Mode);
+        }
+
+        Directory.Delete(root, recursive: true);
+    }
+
+    [AvaloniaFact]
     public async Task Without_a_store_or_a_license_server_the_section_says_why()
     {
         BindingErrors.Sink.Take();

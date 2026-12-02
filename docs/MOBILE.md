@@ -64,6 +64,11 @@ Apple, iPhone/iPad'de lisansın uygulama içinden satılmasını şart koşar (k
 6. **Satın alımları geri yükle:** Yeni cihazda ya da yeniden kurulumda kullanılır. Bu programın en son satın alması alınır.
 7. **Lisans anahtarı:** Windows için ya da sitemizden alınmış bir lisansın anahtarı da girilebilir. Apple, aynı lisans uygulama içinde de satıldığı sürece buna izin verir (kural 3.1.3(b)). Uygulamada dış satın alma bağlantısı yoktur.
 
+**Deneme: 7 gün** (Windows'ta 30 gün).
+- Kurulumda başlar; bitince uygulama salt-okunur moda geçer, veri silinmez.
+- Deneme uygulamanın kendisinde. App Store Connect'te aboneliğe ayrıca "ücretsiz deneme" teklifi tanımlamayın; iki deneme üst üste biner.
+- Apple incelemesi uygulamanın kendi denemesini kabul etmezse aynı 7 gün App Store'un ücretsiz deneme teklifiyle verilir. O durumda iOS'ta uygulamanın denemesi kapatılır; bu küçük bir kod değişikliği.
+
 **Ürünler** (App Store Connect'te tek bir abonelik grubunda, yıllık):
 
 | Program | Ürün kimliği |
@@ -138,10 +143,10 @@ Rapor `Documents/vernuko-self-check.json` dosyasına yazılır. CI'da `vernuko-i
 ## Ne denendi (2026-12-02)
 
 - **App Store satın alması:**
-  - Uygulama tarafı sahte bir mağazayla denendi (5 test): satın alma, sunucu hatasında satın almanın açık kalması, onay bekleyen, vazgeçilen, geri yükleme, girişten önce gelen yenileme, mağazası olmayan cihaz.
+  - Uygulama tarafı sahte bir mağazayla denendi (6 test, 7 günlük deneme dahil): satın alma, sunucu hatasında satın almanın açık kalması, onay bekleyen, vazgeçilen, geri yükleme, girişten önce gelen yenileme, mağazası olmayan cihaz.
   - Uçtan uca test: uygulamanın lisans istemcisi, eklentinin PHP sunucusu ve Apple gibi imzalayan sahte bir Apple sunucusuyla çalıştırıldı. Satın alma, aynı işlemin yeniden gönderilmesi, yıllık yenileme, başka programın satın alması, başka uygulamanın satın alması ve bilinmeyen işlem beklendiği gibi sonuçlandı.
   - Eklentinin PHP testleri: 82 kontrol.
-- **Linux, ekran testleri:** 76 test geçti. Sayfaların hepsi, randevu oluşturma ve taşıma, satış ve iade, alış, sayım, servis fişi işlemleri, müşteri kartı, ödeme ve paket satışı pencereleri, ayarların her bölümü ve yedek alıp paylaşma iPhone ve iPad boyutunda çalıştırıldı. Ekran görüntülerine tek tek bakıldı.
+- **Linux, ekran testleri:** 77 test geçti. Sayfaların hepsi, randevu oluşturma ve taşıma, satış ve iade, alış, sayım, servis fişi işlemleri, müşteri kartı, ödeme ve paket satışı pencereleri, ayarların her bölümü ve yedek alıp paylaşma iPhone ve iPad boyutunda çalıştırıldı. Ekran görüntülerine tek tek bakıldı.
 - **iOS simülatörü** (GitHub macOS, Xcode 26.6, iOS 26.5; iPhone 17 ve iPad Air 11 inç):
   - Öz-denetim iki cihazda da 8/8 adım geçti.
   - Üç demonun giriş ekranı ve sayfaları gerçek iOS çiziminde açıldı: randevular, müşteriler, satış, ürünler, servis fişleri, ayarlar.

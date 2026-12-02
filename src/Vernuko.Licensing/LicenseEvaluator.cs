@@ -42,12 +42,13 @@ public sealed record LicenseLocalState(DateTime TrialStartedUtc, DateTime HighWa
 /// </summary>
 public static class LicenseEvaluator
 {
+    /// <summary>The trial on Windows (the iPhone/iPad app gives 7 days: LicensingOptions.TrialDays).</summary>
     public const int TrialDays = 30;
 
     /// <summary>Clock differences below this are treated as normal drift / time-zone fixes.</summary>
     public static readonly TimeSpan RollbackTolerance = TimeSpan.FromHours(48);
 
-    public static LicenseStatus Evaluate(LicenseLocalState local, LicenseDocument? license, string deviceHash, DateTime systemNowUtc, bool licenseSignatureValid = true)
+    public static LicenseStatus Evaluate(LicenseLocalState local, LicenseDocument? license, string deviceHash, DateTime systemNowUtc, bool licenseSignatureValid = true, int trialDays = TrialDays)
     {
         var rollback = systemNowUtc < local.HighWaterMarkUtc - RollbackTolerance;
         var now = systemNowUtc > local.HighWaterMarkUtc ? systemNowUtc : local.HighWaterMarkUtc;
@@ -60,7 +61,7 @@ public static class LicenseEvaluator
 
         if (license is null)
         {
-            var trialEnd = local.TrialStartedUtc.AddDays(TrialDays);
+            var trialEnd = local.TrialStartedUtc.AddDays(trialDays);
             if (now < trialEnd)
             {
                 var days = (int)Math.Ceiling((trialEnd - now).TotalDays);

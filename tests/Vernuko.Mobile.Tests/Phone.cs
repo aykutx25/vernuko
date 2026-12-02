@@ -31,6 +31,18 @@ public sealed class FixedClock(DateTimeOffset utcNow) : TimeProvider
     public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
 }
 
+/// <summary>A clock the test moves forward.</summary>
+public sealed class MutableClock(DateTimeOffset start) : TimeProvider
+{
+    private DateTimeOffset _now = start;
+
+    public override DateTimeOffset GetUtcNow() => _now;
+
+    public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
+
+    public void Advance(TimeSpan by) => _now += by;
+}
+
 /// <summary>The app on a simulated phone or tablet (headless window), started like the iOS app starts it.</summary>
 public sealed class Phone : IAsyncDisposable
 {

@@ -26,6 +26,9 @@ public sealed class LicensingOptions
     /// </summary>
     public string? Product { get; init; }
 
+    /// <summary>Length of the trial that starts at setup: 30 days on Windows, 7 on iPhone/iPad.</summary>
+    public int TrialDays { get; init; } = LicenseEvaluator.TrialDays;
+
     /// <summary>
     /// From the build's metadata (release pipeline): the license server (HTTPS only) and the trusted public keys as
     /// "kid:base64-SPKI|kid2:…". Malformed keys are skipped; a missing or non-HTTPS server leaves online licensing off.
@@ -78,7 +81,7 @@ public sealed class LicenseService(IDbContextFactory<VernukoDbContext> factory, 
     private string? _product = options.Product;
 
     public LicenseStatus Current { get; private set; } =
-        new(LicenseState.Trial, AccessMode.Full, null, LicenseEvaluator.TrialDays, false, "Deneme sürümü.");
+        new(LicenseState.Trial, AccessMode.Full, null, options.TrialDays, false, "Deneme sürümü.");
 
     public bool CanWrite => Current.CanWrite;
 
@@ -93,7 +96,7 @@ public sealed class LicenseService(IDbContextFactory<VernukoDbContext> factory, 
         if (trialStart is null)
         {
             // Setup not completed yet: nothing to evaluate, the app is fully usable for setup.
-            Current = new LicenseStatus(LicenseState.Trial, AccessMode.Full, now.AddDays(LicenseEvaluator.TrialDays), LicenseEvaluator.TrialDays, false, "Deneme sürümü.");
+            Current = new LicenseStatus(LicenseState.Trial, AccessMode.Full, now.AddDays(options.TrialDays), options.TrialDays, false, "Deneme sürümü.");
             return Current;
         }
 
@@ -110,7 +113,7 @@ public sealed class LicenseService(IDbContextFactory<VernukoDbContext> factory, 
             doc = verified.IsSuccess ? verified.Value : null;
         }
 
-        Current = LicenseEvaluator.Evaluate(local, doc, device.DeviceHash, now, valid);
+        Current = LicenseEvaluator.Evaluate(local, doc, device.DeviceHash, now, valid, options.TrialDays);
         var advanced = LicenseEvaluator.AdvanceHighWaterMark(local, now);
         if (advanced.HighWaterMarkUtc != highWater)
         {

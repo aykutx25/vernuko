@@ -107,6 +107,11 @@ public class LicensingAndMessagingTests
         var local = new LicenseLocalState(Now, Now, null);
         Assert.Equal(30, LicenseEvaluator.Evaluate(local, null, "d", Now).DaysLeft);
         Assert.Equal(AccessMode.ReadOnly, LicenseEvaluator.Evaluate(local, null, "d", Now.AddDays(31)).Mode);
+
+        // iPhone/iPad: a 7-day trial.
+        Assert.Equal(7, LicenseEvaluator.Evaluate(local, null, "d", Now, trialDays: 7).DaysLeft);
+        Assert.Equal(AccessMode.Full, LicenseEvaluator.Evaluate(local, null, "d", Now.AddDays(6), trialDays: 7).Mode);
+        Assert.Equal(AccessMode.ReadOnly, LicenseEvaluator.Evaluate(local, null, "d", Now.AddDays(8), trialDays: 7).Mode);
     }
 
     [Fact]
