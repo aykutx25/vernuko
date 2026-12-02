@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:p="using:Vernuko.Presentation"
+             xmlns:s="using:Vernuko.Mobile.Services"
+             xmlns:c="using:Vernuko.Mobile.Controls"
+             x:Class="Vernuko.Mobile.Views.RootView"
+             x:DataType="p:RootViewModel"
+             Background="{StaticResource AppBackgroundBrush}"
+             Foreground="{StaticResource TextBrush}"
+             FontSize="15">
+    <Grid>
+        <!-- Setup wizard, login or the main screens -->
+        <ContentControl Content="{Binding Screen}" />
+
+        <!-- Lock screen over everything -->
+        <ContentControl Content="{Binding LockScreen}" IsVisible="{Binding LockScreen, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+        <!-- Background problems (a scheduled backup that failed) -->
+        <Button Classes="ghost" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Margin="12,0,12,96" Padding="0"
+                IsVisible="{Binding HasError}" Command="{Binding DismissErrorCommand}">
+            <Border Classes="banner error" Margin="0">
+                <TextBlock Text="{Binding ErrorMessage}" />
+            </Border>
+        </Button>
+
+        <!-- Dialogs: one card at a time over a dimmed screen -->
+        <Grid x:Name="DialogLayer" x:DataType="s:MobileDialogService" DataContext="{x:Null}" IsVisible="{Binding Current, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Border Background="{StaticResource OverlayBrush}" />
+            <Border Classes="card" DataContext="{Binding Current}" x:DataType="s:DialogRequest" MaxWidth="440" Margin="20" Padding="20"
+                    VerticalAlignment="Center" BoxShadow="0 8 32 0 #331B2640">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="{Binding Title}" Classes="section" />
+                    <TextBlock Text="{Binding Message}" Classes="subtle" />
+                    <TextBox x:Name="PromptBox" Text="{Binding Text}" IsVisible="{Binding IsPrompt}" Margin="0,4,0,0" />
+                    <Grid ColumnDefinitions="*,10,*" Margin="0,8,0,0">
+                        <Button Content="{Binding CancelText}" Command="{Binding CancelCommand}" IsVisible="{Binding HasCancel}" HorizontalAlignment="Stretch" />
+                        <Button Grid.Column="2" Classes="primary" Classes.danger="{Binding Destructive}" Content="{Binding ConfirmText}" Command="{Binding ConfirmCommand}"
+                                IsEnabled="{Binding CanConfirm}" HorizontalAlignment="Stretch" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- While the database opens; also shows a start error -->
+        <Grid x:Name="Splash" Background="{StaticResource AppBackgroundBrush}">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="16" Margin="24">
+                <c:BrandLockup HorizontalAlignment="Center" MarkHeight="34" />
+                <TextBlock x:Name="SplashText" Text="Vernuko açılıyor…" HorizontalAlignment="Center" TextAlignment="Center" Classes="subtle" MaxWidth="360" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

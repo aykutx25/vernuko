@@ -1,0 +1,24 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:m="using:Vernuko.Mobile"
+             x:Class="Vernuko.Mobile.App"
+             RequestedThemeVariant="Light">
+    <Application.DataTemplates>
+        <m:ViewLocator />
+    </Application.DataTemplates>
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://Vernuko.Mobile/Themes/Colors.axaml" />
+                <ResourceInclude Source="avares://Vernuko.Mobile/Themes/Icons.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <!-- Safe areas (notch, home indicator); the root view updates them from the device. -->
+            <x:Double x:Key="SafeTopHeight">0</x:Double>
+            <x:Double x:Key="SafeBottomHeight">0</x:Double>
+        </ResourceDictionary>
+    </Application.Resources>
+    <Application.Styles>
+        <FluentTheme />
+        <StyleInclude Source="avares://Vernuko.Mobile/Themes/Controls.axaml" />
+    </Application.Styles>
+</Application>

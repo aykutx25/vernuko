@@ -1,0 +1,172 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:p="using:Vernuko.Presentation"
+             xmlns:c="using:Vernuko.Mobile.Controls"
+             xmlns:m="using:Vernuko.Mobile"
+             xmlns:v="using:Vernuko.Mobile.Views"
+             x:Class="Vernuko.Mobile.Views.ShellView"
+             x:Name="Root"
+             x:DataType="p:ShellViewModel">
+    <!-- iPhone (narrow): top bar, page, tab bar at the bottom. iPad (wide): side menu and page. -->
+    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,*,Auto">
+
+        <!-- ===== Side menu (iPad) ===== -->
+        <Border Grid.RowSpan="3" Width="252" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0"
+                IsVisible="{Binding #Root.IsWide}">
+            <DockPanel>
+                <Border DockPanel.Dock="Top" Height="{DynamicResource SafeTopHeight}" />
+                <StackPanel DockPanel.Dock="Top" Margin="18,14,14,10" Spacing="6">
+                    <c:BrandLockup ProgramName="{Binding ProgramName}" MarkHeight="22" />
+                    <TextBlock Text="{Binding BusinessName}" Classes="muted" TextTrimming="CharacterEllipsis" Margin="2,4,0,0" />
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Bottom" Margin="12,8,12,12">
+                    <Border Classes="divider" Margin="0,0,0,10" />
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <Border Width="40" Height="40" CornerRadius="20" Background="{StaticResource SelectionBrush}">
+                            <TextBlock Text="{Binding UserInitials}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding UserDisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding UserRoleName}" Classes="muted" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Classes="icon" Command="{Binding LockCommand}" ToolTip.Tip="Ekranı kilitle">
+                            <c:LineIcon Data="{StaticResource IconLock}" />
+                        </Button>
+                    </Grid>
+                    <Button Classes="ghost" Content="Oturumu kapat" Command="{Binding LogoutCommand}" HorizontalAlignment="Stretch" Margin="0,6,0,0" />
+                    <Border Height="{DynamicResource SafeBottomHeight}" />
+                </StackPanel>
+                <ScrollViewer>
+                    <ItemsControl ItemsSource="{Binding #Root.MenuItems}" Margin="10,4">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="p:NavItem">
+                                <Button Classes="nav" Classes.selected="{Binding IsSelected}" Click="OnNavigate">
+                                    <StackPanel Orientation="Horizontal" Spacing="12">
+                                        <c:LineIcon Data="{Binding Icon, Converter={x:Static m:Converters.Icon}}" Width="20" Height="20" />
+                                        <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- ===== Top bar (iPhone) / safe area (iPad) ===== -->
+        <Border Grid.Column="1" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1"
+                IsVisible="{Binding !#Root.IsWide}">
+            <StackPanel>
+                <Border Height="{DynamicResource SafeTopHeight}" />
+                <Grid ColumnDefinitions="*,Auto" Margin="16,6,8,6" MinHeight="44">
+                    <c:BrandLockup ProgramName="{Binding ProgramName}" MarkHeight="21" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="icon" Click="OnOpenMore" ToolTip.Tip="Hesap ve diğer ekranlar">
+                        <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource SelectionBrush}">
+                            <TextBlock Text="{Binding UserInitials}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource AccentBrush}" />
+                        </Border>
+                    </Button>
+                </Grid>
+            </StackPanel>
+        </Border>
+        <Border Grid.Column="1" Height="{DynamicResource SafeTopHeight}" IsVisible="{Binding #Root.IsWide}" />
+
+        <!-- ===== Page ===== -->
+        <ContentControl Grid.Column="1" Grid.Row="1" Content="{Binding CurrentPage}" />
+
+        <!-- ===== Tab bar (iPhone) ===== -->
+        <Border Grid.Column="1" Grid.Row="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0"
+                IsVisible="{Binding !#Root.IsWide}">
+            <StackPanel>
+                <ItemsControl ItemsSource="{Binding #Root.TabItems}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="p:NavItem">
+                            <Button Classes="tab" Classes.selected="{Binding IsSelected}" Click="OnNavigate">
+                                <StackPanel Spacing="3">
+                                    <c:LineIcon Data="{Binding Icon, Converter={x:Static m:Converters.Icon}}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{Binding Title}" FontSize="11" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Height="{DynamicResource SafeBottomHeight}" />
+            </StackPanel>
+        </Border>
+
+        <!-- ===== "Diğer": account, other screens, status (iPhone) ===== -->
+        <Grid Grid.ColumnSpan="2" Grid.RowSpan="3" IsVisible="{Binding #Root.IsMoreOpen}" Background="{StaticResource AppBackgroundBrush}">
+            <DockPanel>
+                <Border DockPanel.Dock="Top" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+                    <StackPanel>
+                        <Border Height="{DynamicResource SafeTopHeight}" />
+                        <Grid ColumnDefinitions="*,Auto" Margin="16,6,8,6" MinHeight="44">
+                            <TextBlock Text="Diğer" Classes="section" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="ghost" Content="Kapat" Click="OnCloseMore" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <ScrollViewer>
+                    <StackPanel Margin="16" Spacing="14">
+                        <Border Classes="card">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="Auto,*">
+                                    <Border Width="48" Height="48" CornerRadius="24" Background="{StaticResource SelectionBrush}">
+                                        <TextBlock Text="{Binding UserInitials}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="17" Foreground="{StaticResource AccentBrush}" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding UserDisplayName}" FontWeight="SemiBold" FontSize="16" />
+                                        <TextBlock Text="{Binding UserRoleName}" Classes="muted" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="{Binding BusinessName}" Classes="subtle" />
+                                <Grid ColumnDefinitions="*,10,*">
+                                    <Button Content="Ekranı kilitle" Command="{Binding LockCommand}" HorizontalAlignment="Stretch" />
+                                    <Button Grid.Column="2" Classes="danger" Content="Oturumu kapat" Command="{Binding LogoutCommand}" HorizontalAlignment="Stretch" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="card" Padding="0" ClipToBounds="True" IsVisible="{Binding #Root.HasMoreItems}">
+                            <ItemsControl ItemsSource="{Binding #Root.MoreItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="p:NavItem">
+                                        <Button Classes="row" Classes.selected="{Binding IsSelected}" Click="OnNavigate">
+                                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                                <c:LineIcon Data="{Binding Icon, Converter={x:Static m:Converters.Icon}}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Title}" Margin="14,0,0,0" VerticalAlignment="Center" FontSize="16" />
+                                                <c:LineIcon Grid.Column="2" Data="{StaticResource IconChevronRight}" Width="16" Height="16" Foreground="{StaticResource TextMutedBrush}" />
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+
+                        <Border Classes="card">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="{Binding ConnectionText}" Classes="subtle" />
+                                <TextBlock Text="{Binding BackupStatusText}" Classes="subtle" Foreground="{StaticResource WarningBrush}" IsVisible="{Binding BackupNeedsAttention}" />
+                                <TextBlock Text="{Binding BackupStatusText}" Classes="subtle" IsVisible="{Binding !BackupNeedsAttention}" />
+                                <TextBlock Text="{Binding LicenseText}" Classes="subtle" />
+                                <TextBlock Text="{Binding VersionText}" Classes="muted" />
+                            </StackPanel>
+                        </Border>
+                        <Border Height="{DynamicResource SafeBottomHeight}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Grid>
+
+        <!-- ===== Dialogs of the pages (take payment, sell package): a sheet from the bottom ===== -->
+        <Grid Grid.ColumnSpan="2" Grid.RowSpan="3" IsVisible="{Binding Overlay, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Border Background="{StaticResource OverlayBrush}" />
+            <Border Classes="card" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" MaxWidth="560" CornerRadius="18,18,0,0" Padding="0"
+                    MaxHeight="{Binding #Root.SheetMaxHeight}">
+                <ContentControl Content="{Binding Overlay}" />
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

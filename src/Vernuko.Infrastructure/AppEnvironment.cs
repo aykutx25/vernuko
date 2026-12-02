@@ -5,14 +5,18 @@ namespace Vernuko.Infrastructure;
 
 /// <summary>
 /// Data lives under %LOCALAPPDATA%\Vernuko (per Windows user, not roaming). Demo mode uses a separate folder so
-/// demo data can never mix with real records.
+/// demo data can never mix with real records. On iPhone/iPad the app passes its own folders (Library for data,
+/// Documents for backups so they show in the Files app).
 /// </summary>
 public sealed class AppEnvironment : IAppEnvironment
 {
-    public AppEnvironment(string dataDirectory, bool isDemo)
+    private readonly string? _backupDirectory;
+
+    public AppEnvironment(string dataDirectory, bool isDemo, string? backupDirectory = null)
     {
         DataDirectory = Path.GetFullPath(dataDirectory);
         IsDemo = isDemo;
+        _backupDirectory = backupDirectory is null ? null : Path.GetFullPath(backupDirectory);
         Directory.CreateDirectory(DataDirectory);
         Directory.CreateDirectory(SafetyDirectory);
         Directory.CreateDirectory(TempDirectory);
@@ -34,7 +38,7 @@ public sealed class AppEnvironment : IAppEnvironment
 
     public string LogDirectory => Path.Combine(DataDirectory, "logs");
 
-    public string DefaultBackupDirectory => Path.Combine(
+    public string DefaultBackupDirectory => _backupDirectory ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments, Environment.SpecialFolderOption.DoNotVerify) is { Length: > 0 } docs ? docs : DataDirectory,
         IsDemo ? "Vernuko Demo Yedekler" : "Vernuko Yedekler");
 

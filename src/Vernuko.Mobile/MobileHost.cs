@@ -1,0 +1,132 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Vernuko.Application;
+using Vernuko.Application.Common;
+using Vernuko.Application.Services;
+using Vernuko.BusinessProfiles;
+using Vernuko.Infrastructure;
+using Vernuko.Mobile.Services;
+using Vernuko.Persistence;
+using Vernuko.Presentation;
+using Vernuko.Presentation.Common;
+
+namespace Vernuko.Mobile;
+
+/// <summary>How the app starts: real data, or one of the three demos (its own database, like the Windows app's --demo).</summary>
+public sealed record MobileStartOptions(BusinessMode? Demo = null, TimeProvider? Clock = null)
+{
+    public bool IsDemo => Demo is not null;
+
+    /// <summary>Launch arguments of the iOS app (Xcode scheme or "simctl launch"): --demo, --demo-stok, --demo-servis.</summary>
+    public static MobileStartOptions FromArguments(IReadOnlyCollection<string> args) =>
+        new(args.Contains("--demo-stok", StringComparer.OrdinalIgnoreCase) ? BusinessMode.Stok
+            : args.Contains("--demo-servis", StringComparer.OrdinalIgnoreCase) ? BusinessMode.TeknikServis
+            : args.Contains("--demo", StringComparer.OrdinalIgnoreCase) ? BusinessMode.Randevu
+            : null);
+}
+
+/// <summary>
+/// The iPhone/iPad app's services: the same application and view models as the Windows app, on this device's own
+/// database (offline, nothing on a Vernuko server), with the phone's dialogs, files and Keychain.
+/// </summary>
+public sealed class MobileHost : IAsyncDisposable
+{
+    private MobileHost(ServiceProvider services, AppEnvironment environment, IMobilePlatform platform, MobileStartOptions options)
+    {
+        Services = services;
+        Environment = environment;
+        Platform = platform;
+        Options = options;
+    }
+
+    public ServiceProvider Services { get; }
+
+    public AppEnvironment Environment { get; }
+
+    public IMobilePlatform Platform { get; }
+
+    public MobileStartOptions Options { get; }
+
+    public RootViewModel Root => Services.GetRequiredService<RootViewModel>();
+
+    public MobileDialogService Dialogs => Services.GetRequiredService<MobileDialogService>();
+
+    public static AppEnvironment CreateEnvironment(IMobilePlatform platform, MobileStartOptions options)
+    {
+        var folder = options.Demo switch
+        {
+            BusinessMode.Stok => "DemoStok",
+            BusinessMode.TeknikServis => "DemoServis",
+            BusinessMode.Randevu => "Demo",
+            _ => "Data",
+        };
+        var backups = Path.Combine(platform.DocumentsRoot, options.IsDemo ? "Demo yedekleri" : "Yedekler");
+        return new AppEnvironment(Path.Combine(platform.DataRoot, AppIdentity.DataFolderName, folder), options.IsDemo, backups);
+    }
+
+    public static ServiceProvider BuildServices(IMobilePlatform platform, AppEnvironment env, MobileStartOptions options)
+    {
+        var services = new ServiceCollection();
+        if (options.Clock is not null)
+        {
+            services.AddSingleton(options.Clock);
+        }
+
+        // No license server on the phone yet (App Store purchases come with the store version): trial rules apply.
+        services.AddSingleton(new LicensingOptions());
+        services.AddVernuko(env);
+        // The phone's own key storage and id replace the Windows ones registered above.
+        services.AddSingleton(platform.CreateSecretProtector(env.DataDirectory));
+        services.AddSingleton(platform.CreateDeviceIdentity());
+        services.AddSingleton(platform);
+        services.AddSingleton<MobileDialogService>();
+        services.AddSingleton<IDialogService>(sp => sp.GetRequiredService<MobileDialogService>());
+        services.AddSingleton<IPlatformServices, MobilePlatformServices>();
+        services.AddSingleton<IUpdateService>(new AppStoreUpdateService(env.AppVersion));
+        services.AddVernukoPresentation();
+        return services.BuildServiceProvider();
+    }
+
+    /// <summary>Opens (or creates) the database, fills a demo and leaves the app at the setup wizard or the login.</summary>
+    public static async Task<MobileHost> StartAsync(IMobilePlatform platform, MobileStartOptions options, CancellationToken ct = default)
+    {
+        var env = CreateEnvironment(platform, options);
+        env.CleanTemp();
+        var services = BuildServices(platform, env, options);
+        var host = new MobileHost(services, env, platform, options);
+        ViewModelBase.UseLogger(services.GetRequiredService<ILogger<MobileHost>>());
+
+        await services.GetRequiredService<DatabaseInitializer>().InitializeAsync(env.DatabasePath, env.SafetyDirectory, ct);
+        platform.ExcludeFromDeviceBackup(env.DataDirectory);
+
+        if (options.Demo is { } demo)
+        {
+            var seeded = demo == BusinessMode.Randevu
+                ? await services.GetRequiredService<DemoDataSeeder>().SeedAsync(ct)
+                : await services.GetRequiredService<ModeDemoSeeder>().SeedAsync(demo, ct);
+            if (seeded.IsFailure)
+            {
+                services.GetRequiredService<ILogger<MobileHost>>().LogError("Demo seeding failed: {Code}", seeded.Error.Code);
+            }
+
+            services.GetRequiredService<IAuthService>().Logout();
+        }
+
+        await services.GetRequiredService<ILicenseService>().RefreshAsync(ct);
+        await host.Root.StartAsync();
+        return host;
+    }
+
+    /// <summary>While the app is open: due reminders and the scheduled backup (iOS does not run apps in the background).</summary>
+    public async Task RunPeriodicWorkAsync()
+    {
+        await Root.RunMessagingAsync();
+        await Root.RunScheduledBackupIfDueAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await Services.DisposeAsync();
+        SqliteSetup.ReleaseFileHandles();
+    }
+}

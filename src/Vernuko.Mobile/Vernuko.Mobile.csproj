@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- iPhone/iPad screens (Avalonia). The screens bind to the same view models as the Windows app
+       (Vernuko.Presentation); the iOS app (Vernuko.Mobile.iOS) only adds the Apple-specific services. -->
+  <PropertyGroup>
+    <RootNamespace>Vernuko.Mobile</RootNamespace>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- Views are created by the view locator, their lifetime is the visual tree's. -->
+    <NoWarn>$(NoWarn);CA1001;CA2000</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Vernuko.Presentation\Vernuko.Presentation.csproj" />
+    <ProjectReference Include="..\Vernuko.Infrastructure\Vernuko.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

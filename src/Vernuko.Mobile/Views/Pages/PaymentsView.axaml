@@ -1,0 +1,133 @@
+<v:MobilePage xmlns="https://github.com/avaloniaui"
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:v="using:Vernuko.Mobile.Views"
+              xmlns:c="using:Vernuko.Mobile.Controls"
+              xmlns:m="using:Vernuko.Mobile"
+              xmlns:pg="using:Vernuko.Presentation.Pages"
+              xmlns:app="using:Vernuko.Application"
+              xmlns:cs="using:Vernuko.Application.Services"
+              x:Class="Vernuko.Mobile.Views.Pages.PaymentsView"
+              x:Name="Root"
+              x:DataType="pg:PaymentsViewModel">
+    <ScrollViewer>
+        <StackPanel Margin="16,16,16,24" Spacing="14">
+            <!-- Title -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Title}" Classes="title" />
+                <TextBlock Text="{Binding Disclaimer}" Classes="muted" />
+            </StackPanel>
+            <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+            <Border Classes="banner info" Margin="0" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
+
+            <!-- Day -->
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <Button Classes="icon" Click="OnPreviousDay" ToolTip.Tip="Önceki gün"><c:LineIcon Data="{StaticResource IconChevronLeft}" /></Button>
+                <CalendarDatePicker Grid.Column="1" SelectedDate="{Binding Date}" HorizontalAlignment="Stretch" Margin="6,0" MinHeight="44" />
+                <Button Grid.Column="2" Classes="icon" Click="OnNextDay" ToolTip.Tip="Sonraki gün"><c:LineIcon Data="{StaticResource IconChevronRight}" /></Button>
+            </Grid>
+
+            <c:TwoColumnPanel SideWidth="380">
+                <!-- Main column: take a payment, the day's records -->
+                <StackPanel Spacing="14">
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="Ödeme al" Classes="section" />
+                            <TextBox Text="{Binding CustomerSearch}" Watermark="Müşteri adı veya telefonu" Margin="0,10,0,0" />
+                            <ListBox ItemsSource="{Binding CustomerResults}" SelectedItem="{Binding PaymentCustomer}" Background="Transparent" Margin="0,6,0,0"
+                                     IsVisible="{Binding CustomerResults.Count, Converter={x:Static m:Converters.Positive}}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="app:CustomerListItem">
+                                        <Grid ColumnDefinitions="*,Auto" MinHeight="40">
+                                            <TextBlock Text="{Binding FullName}" Classes="strong" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Phone}" Classes="muted" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card" Padding="0" ClipToBounds="True">
+                        <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto" Margin="16,14,12,10">
+                                <TextBlock Text="Günün hareketleri" Classes="section" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Classes="ghost" Content="Yenile" Command="{Binding LoadCommand}" />
+                            </Grid>
+                            <TextBlock Text="Bu gün için kayıt yok." Classes="muted" Margin="16,0,16,16"
+                                       IsVisible="{Binding !Transactions.Count}" />
+                            <ListBox ItemsSource="{Binding Transactions}" SelectedItem="{Binding Selected}" Background="Transparent">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="app:TransactionDto">
+                                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="4,6">
+                                            <TextBlock Text="{Binding CustomerName}" Classes="strong" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="1" Text="{Binding AmountMinor, Converter={x:Static m:Converters.Money}}" Classes="amount" />
+                                            <TextBlock Grid.Row="1" Classes="muted" TextTrimming="CharacterEllipsis">
+                                                <Run Text="{Binding OccurredAtUtc, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-time}" />
+                                                <Run Text=" · " />
+                                                <Run Text="{Binding KindName}" />
+                                                <Run Text=" · " />
+                                                <Run Text="{Binding MethodName}" />
+                                            </TextBlock>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <Button Classes="danger" Content="Seçili kaydı düzelt (ters kayıt)" Command="{Binding ReverseCommand}" Margin="16,8,16,16" HorizontalAlignment="Stretch">
+                                <Button.IsVisible>
+                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                        <Binding Path="CanReverse" />
+                                        <Binding Path="Selected" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                                    </MultiBinding>
+                                </Button.IsVisible>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Side column: cash desk, gift cards, open balances -->
+                <StackPanel Spacing="14">
+                    <Border Classes="card">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Günlük kasa (net)" Classes="section" Margin="0,0,0,4" />
+                            <ItemsControl ItemsSource="{Binding Totals}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="pg:MethodTotal">
+                                        <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+                                            <TextBlock Text="{Binding Method}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Amount}" Classes="amount" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Border Classes="divider" Margin="0,4" />
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="Toplam" Classes="strong" />
+                                <TextBlock Grid.Column="1" Text="{Binding TotalText}" Classes="amount" FontSize="17" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card" IsVisible="{Binding ShowGiftCards}">
+                        <ContentControl Content="{Binding GiftCards}" />
+                    </Border>
+                    <Border Classes="card" IsVisible="{Binding CanSeeDebtors}">
+                        <StackPanel>
+                            <TextBlock Text="Açık bakiyesi olan müşteriler" Classes="section" Margin="0,0,0,6" />
+                            <TextBlock Text="Açık bakiye yok." Classes="muted" IsVisible="{Binding !Debtors.Count}" />
+                            <ItemsControl ItemsSource="{Binding Debtors}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="app:DebtorDto">
+                                        <Grid ColumnDefinitions="*,Auto" Margin="0,5">
+                                            <TextBlock Text="{Binding CustomerName}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="1" Text="{Binding BalanceMinor, Converter={x:Static m:Converters.Money}}" Classes="amount" Foreground="{StaticResource WarningBrush}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </c:TwoColumnPanel>
+            <Border Height="{DynamicResource SafeBottomHeight}" IsVisible="{Binding #Root.IsWide}" />
+        </StackPanel>
+    </ScrollViewer>
+</v:MobilePage>
