@@ -1,0 +1,133 @@
+# Vernuko iPhone ve iPad
+
+Tek uygulama iPhone'da ve iPad'de çalışır. Windows'taki gibi üç programdır; hangisinin açılacağını kurulumda seçilen işletme türü belirler: Vernuko Randevu, Vernuko Stok, Vernuko Teknik Servis.
+
+> **Durum (0.17.0):** iOS simülatöründe (iPhone ve iPad) çalışıyor. Gerçek bir cihazda ve App Store'da henüz yok. Ayrıntı: "App Store'a çıkmadan önce".
+
+## Veriler nerede?
+
+- **Kayıtlar yalnızca cihazda.** Veritabanı uygulamanın kendi klasöründe durur. İnternet gerekmez; Vernuko'nun sunucusuna hiçbir kayıt gitmez.
+- **iCloud cihaz yedeğine şifresiz veri girmez.** Veritabanı ve şifreli müşteri dosyaları iPhone/iPad'in iCloud yedeğinin dışında tutulur (`ExcludeFromDeviceBackup`).
+- **Vernuko'nun kendi yedekleri şifrelidir** (AES-256-GCM, kurtarma anahtarı). Dosyalar uygulamasında görünürler: *iPhone'umda › Vernuko › Yedekler*. Bu klasör cihazın iCloud yedeğine de girer; şifreli oldukları için Apple içini okuyamaz.
+- **iCloud Drive veya Google Drive'a kopya:** Ayarlar › Yedekleme › **Yedeği paylaş**. iOS paylaşım sayfası açılır; "Dosyalar'a kaydet" ile iCloud Drive, Google Drive (uygulaması yüklüyse) ya da başka bir yer seçilir. Her yedeğin satırında da "Paylaş" vardır.
+- **Geri yükleme:**
+  - Yeni cihazda kurulum sihirbazının ilk adımında **Yedekten geri yükle** seçilir.
+  - Var olan kurulumda Ayarlar › Yedekleme'den yapılır.
+  - Dosya, iOS belge seçicisiyle iCloud Drive'dan, Google Drive'dan ya da cihazdan seçilir. Kurtarma anahtarı gerekir.
+- **Anahtarlar Keychain'de.** Yedek anahtarını koruyan anahtar ve SMS/WhatsApp sağlayıcı anahtarları iOS Keychain'de tutulur ("yalnızca bu cihaz, ilk kilit açıldıktan sonra"). Windows'ta aynı işi DPAPI yapar.
+- **KVKK:** Yedeğin iCloud Drive'a ya da Google Drive'a kopyalanması, şifreli de olsa verinin yurt dışındaki bir sunucuya gitmesi demektir. Bu karar işletmenindir ve aydınlatma metninde yer almalıdır; hukuki değerlendirme için avukata danışın. Uygulama bunu kendiliğinden yapmaz; kullanıcı paylaş düğmesine basar.
+
+## Ekranlar
+
+Windows'taki ekran mantığı (view model'ler) aynen kullanılır; yalnızca görünüm telefona ve tablete göre yeniden çizildi.
+
+- **iPhone:**
+  - Üstte logo ve program adı, altta dört sekme ve **Diğer**.
+  - Diğer'de: hesap, kilit, oturumu kapatma, öteki ekranlar ve durum (yedek, lisans, sürüm).
+  - Listeden bir kayda dokununca ayrıntı listenin yerine açılır; "Geri" ile dönülür.
+- **iPad:**
+  - Solda tam menü.
+  - Yatayda liste ile ayrıntı yan yana durur.
+  - Dikeyde iPhone gibi önce liste, sonra ayrıntı.
+
+| Program | Ekranlar |
+|---|---|
+| Hepsi | Kurulum sihirbazı, giriş, ekran kilidi, Müşteriler (kart, hesap, onam ve fotoğraflar, gizli notlar, KVKK dışa aktarma/anonimleştirme), Ödemeler/Kasa ve ödeme alma, Ayarlar |
+| Randevu | Ana sayfa, Randevular (gün/hafta/ay, randevu formu, durum değişiklikleri, taşıma, ödeme), Hizmetler, Personel, Paket ve Seanslar (paket satışı), Bekleme listesi, Raporlar, Stok, Hediye kartları |
+| Stok | Satış (sepet, indirim, müşteri, ödeme, iade, gün sonu), Ürünler ve Stok, Alış ve Tedarikçiler, Sayım ve Sipariş |
+| Teknik Servis | Servis fişleri (kabul formu, durum, arıza tespiti, fiyat onayı, parça ve işçilik, kapora, teslim, geçmiş), Satış, Parça ve Stok, Alış, İşçilik, Teknisyenler |
+
+**Ayarlar:**
+- **Bölümler:** işletme bilgileri, çalışma saatleri, prim kuralları, mesajlaşma, onam formları, kullanıcılar ve roller, hesabım, yedekleme, veriler ve KVKK, denetim kaydı, lisans durumu, hakkında.
+- **Telefonda gizli:** yedek klasörü seçimi, bulut eşitleme klasörü, kapanışta yedek, lisans anahtarı girişi, çoklu bilgisayar.
+
+## Telefonda olmayanlar (bu sürüm)
+
+- **Yazdırma yok.** Servis belgeleri Windows'tan yazdırılır. AirPrint sonra eklenebilir.
+- **Kamerayla barkod okuma yok.** Bluetooth barkod okuyucu klavye gibi çalışır ve kullanılabilir.
+- **Fotoğraf yalnızca dosya olarak eklenir.** Belge seçiciyle eklenir; kamera ve Fotoğraflar arşivinden doğrudan ekleme yok.
+- **Otomatik hatırlatma yalnızca uygulama açıkken gönderilir.** iOS uygulamaları arka planda sürekli çalıştırmaz. Hatırlatmalar ve günlük yedek uygulama açıkken 5 dakikada bir denetlenir.
+- **Cihazlar arası eşitleme yok.** Her cihazın verisi kendinedir. Bir cihazdan ötekine geçmek için yedek alınır ve geri yüklenir. iPad'in dükkândaki Windows ana bilgisayarına Wi-Fi ile bağlanması sonraki adımdır.
+- **Uygulama içinden satın alma yok.** App Store kuralları (3.1.1) uygulama içinde lisans anahtarı ya da dış ödeme bağlantısını yasaklar. Bu sürümde lisans ekranı yalnızca durumu gösterir; deneme süresi kuralları geçerlidir (süre bitince salt-okunur, veri silinmez). App Store sürümü için StoreKit ile satın alma eklenmeli.
+
+## Proje yapısı
+
+| Proje | Ne |
+|---|---|
+| `src/Vernuko.Mobile` | Ekranlar (Avalonia 12, .NET 10), tema, telefon servisleri: uygulama içi diyaloglar, belge seçici, paylaşım. `MobileHost` uygulamayı kurar, `MobileSelfCheck` cihazda öz-denetim yapar. Windows ve Linux'ta da derlenir. |
+| `src/Vernuko.Mobile.iOS` | iOS uygulaması: `AppDelegate`, Keychain, Dosyalar klasörleri, paylaşım sayfası, `Info.plist`, gizlilik bildirimi (`PrivacyInfo.xcprivacy`: veri toplanmaz, izleme yok), uygulama simgesi. Yalnızca Mac'te Xcode ile derlenir; `Vernuko.sln`'de yok. |
+| `tests/Vernuko.Mobile.Tests` | Ekran testleri (Avalonia headless, gerçek çizim). Üç demonun her sayfası iPhone (393×852) ve iPad (1180×820, 820×1180) boyutunda açılır. Bağlama hatası, eksik ekran ya da ekrandan taşan öğe testi düşürür. Her durumun ekran görüntüsü alınır. |
+
+## Derleme ve deneme
+
+**Linux / Windows (ekran testleri):**
+
+```bash
+dotnet test tests/Vernuko.Mobile.Tests -c Release
+```
+
+Ekran görüntüleri `tests/Vernuko.Mobile.Tests/bin/Release/net10.0/mobile-screens/` klasörüne yazılır. CI'da `vernuko-mobile-screens` eseri olarak indirilir.
+
+**Mac (Xcode 26 ve .NET 10):**
+
+```bash
+dotnet workload install ios
+```
+
+```bash
+dotnet build src/Vernuko.Mobile.iOS -c Release -r iossimulator-arm64 -p:CodesignKey=-
+```
+
+```bash
+tools/ios-sim-check.sh src/Vernuko.Mobile.iOS/bin/Release/net10.0-ios26.0/iossimulator-arm64/Vernuko.app ios-screens
+```
+
+Betik iPhone ve iPad simülatöründe şunları yapar:
+1. Öz-denetimi çalıştırır.
+2. Üç demonun sayfalarının ekran görüntüsünü alır.
+
+**Başlatma parametreleri** (Xcode şeması ya da `xcrun simctl launch … com.vernuko.app <parametreler>`):
+- `--demo`, `--demo-stok`, `--demo-servis`: ayrı veritabanında demo açar.
+- `--auto-login --page=sales`: yalnızca demoda; demo hesabıyla girip sayfayı açar.
+- `--self-check`: öz-denetimi çalıştırır.
+
+**Öz-denetim** gerçek iOS üzerinde şunları sınar:
+- AES-GCM
+- Keychain
+- SQLite ve EF Core (veritabanı ve şema)
+- kurulum sihirbazı
+- kayıt yazma
+- Dosyalar klasörüne şifreli yedek
+- yedeği boş bir kuruluma kurtarma anahtarıyla geri yükleme ve girişi
+
+Rapor `Documents/vernuko-self-check.json` dosyasına yazılır. CI'da `vernuko-ios-simulator` eseridir.
+
+**iOS SDK:** Uygulama `net10.0-ios26.0` bağlamalarıyla derlenir. Avalonia.iOS da bunu hedefler, GitHub'ın macOS makinelerinde de Xcode 26 var. Varsayılan en yeni bağlamalar (27.x) Xcode 27 ister.
+
+## Ne denendi (2026-12-02)
+
+- **Linux, ekran testleri:** 71 test geçti. Sayfaların hepsi, randevu oluşturma ve taşıma, satış ve iade, alış, sayım, servis fişi işlemleri, müşteri kartı, ödeme ve paket satışı pencereleri, ayarların her bölümü ve yedek alıp paylaşma iPhone ve iPad boyutunda çalıştırıldı. Ekran görüntülerine tek tek bakıldı.
+- **Öz-denetim:** iOS simülatöründe (GitHub macOS, Xcode 26) iPhone'da ve iPad'de 8/8 adım geçti. Linux'ta da aynı adımlar geçiyor.
+- **Simülatörde demo sayfaları:** Giriş ekranı ve demo sayfaları gerçek iOS çiziminde açıldı.
+- **Cihaz derlemesi (AOT, imzasız):** CI'da denetleniyor.
+
+**Denenmedi:**
+- Gerçek bir iPhone ya da iPad (imza ve Apple hesabı gerekir).
+- TestFlight.
+- iCloud Drive / Google Drive'a gerçek paylaşım: simülatörde paylaşım sayfası açılır ama hesap yok. Testte paylaşılan dosya denetlenir.
+- Bluetooth barkod okuyucu.
+- VoiceOver.
+
+## App Store'a çıkmadan önce
+
+1. **Apple Developer hesabı** (yıllık ücretli) ve App Store Connect'te uygulama kaydı.
+2. **Paket kimliği:** `com.vernuko.app` yer tutucudur. Hesapta kaydedilen kimlik `Vernuko.Mobile.iOS.csproj` (`ApplicationId`) ve `Entitlements.plist` dosyalarına yazılır.
+3. **İmza:** dağıtım sertifikası ve provisioning profili. CI'da GitHub Secrets olarak saklanır; depoya konmaz.
+4. **Satın alma:** StoreKit ile abonelik ya da tek seferlik satın alma. Lisans sunucusu App Store makbuzunu tanımalı. Satış sitesinden alınan lisansın uygulamada geçerli olması için kural 3.1.3(b) gereği aynı ürün uygulama içinde de satılmalı.
+5. **App Store Connect bilgileri:**
+   - gizlilik etiketi: "veri toplanmaz"
+   - şifreleme (ihracat) sorusu: veriyi korumak için standart şifreleme
+   - ekran görüntüleri
+   - destek ve gizlilik politikası adresleri
+   - KVKK metni
+6. **Gerçek cihazda deneme:** TestFlight ile, en az bir iPhone ve bir iPad üzerinde. Yedek paylaşma ve geri yükleme iCloud Drive ve Google Drive ile denenmeli.

@@ -2,7 +2,26 @@
 
 Biçim: [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/). Sürümleme: [SemVer](https://semver.org/lang/tr/).
 
-## [Yayınlanmadı] — Satış sitesi
+## [0.17.0] — 2026-12-02 — iPhone ve iPad uygulaması
+
+### Eklenenler
+- **iPhone ve iPad için Vernuko** (Avalonia 12, .NET 10). Aynı üç program, Windows'la aynı view model'ler; ekranlar telefona ve tablete göre yeniden çizildi. Ayrıntı: [docs/MOBILE.md](docs/MOBILE.md).
+  - **Ekranlar:** kurulum sihirbazı, giriş, ekran kilidi; Randevu, Stok ve Teknik Servis'in sayfaları; müşteri kartı; ödeme ve paket satışı pencereleri; Ayarlar.
+  - **Gezinti:** iPhone'da alt sekmeler, iPad'de yan menü. Yatay iPad'de liste ve ayrıntı yan yana.
+  - **Veriler:** yalnızca cihazda. Veritabanı iCloud cihaz yedeğine girmez. Şifreli yedekler Dosyalar › Vernuko › Yedekler'de durur; "Yedeği paylaş" ile iCloud Drive'a ya da Google Drive'a gönderilir. Geri yükleme kurulumda ya da Ayarlar'dan yapılır.
+  - **iOS'a özgü parçalar:** anahtarlar Keychain'de; gizlilik bildirimi (veri toplanmaz, izleme yok); uygulama simgesi.
+- **Öz-denetim** (`--self-check`): gerçek iOS'ta şifreleme, Keychain, veritabanı, kurulum, şifreli yedek ve yeni kuruluma geri yüklemeyi sınar. iOS simülatöründe iPhone'da ve iPad'de 8/8 adım geçti.
+- **CI:**
+  - Linux işi iPhone/iPad ekranlarını çizer: 71 test; bağlama hatası, eksik ekran ya da taşma testi düşürür.
+  - Yeni macOS işi uygulamayı simülatör ve cihaz için derler, iPhone ve iPad simülatöründe çalıştırır ve ekran görüntüsü alır.
+
+### Düzeltmeler
+- **Yedek:** aynı saniyede iki yedek alınınca (ör. kurulumdan hemen sonra günlük yedek, ardından "Şimdi yedekle") saklama kuralı az önce yazılan yedeği silebiliyordu. Artık yeni yazılan yedek hiç silinmez; bulut klasörü kopyası için de aynı kural geçerli. Windows'u da etkiliyordu; regresyon testi var.
+
+### Telefonda henüz olmayanlar
+Yazdırma, kamerayla barkod, kameradan fotoğraf, arka planda hatırlatma, cihazlar arası eşitleme, uygulama içi satın alma (App Store için StoreKit gerekir). Gerçek cihazda ve TestFlight'ta denenmedi.
+
+## Satış sitesi (tema 1.3.1)
 
 ### Tema 1.3.1
 - WooCommerce ödeme sayfası artık temanın logosunu ve "Sepete dön" bağlantısını gösteriyor. Önceden WooCommerce'in kendi üst bölümü düz "Vernuko" yazısı çıkarıyordu.

@@ -1,13 +1,13 @@
 # Vernuko
 
-Windows için **çevrimdışı çalışan** işletme yazılımı. Türkiye öncelikli. Tek kurulum dosyası üç programdır; hangisinin çalışacağını kurulumda seçilen işletme türü belirler ([docs/MODES.md](docs/MODES.md)):
+Windows, iPhone ve iPad için **çevrimdışı çalışan** işletme yazılımı. Türkiye öncelikli. Tek kurulum üç programdır; hangisinin çalışacağını kurulumda seçilen işletme türü belirler ([docs/MODES.md](docs/MODES.md)):
 
 - **Vernuko Randevu:** güzellik ve lazer merkezlerinden kliniklere, kuaförlerden eğitim kurumlarına; tüm meslekler tek bir randevu motorunu kullanır.
 - **Vernuko Stok:** hırdavat, kırtasiye, oto yedek parça, toptan ve perakende; barkodlu satış, mal kabul, tedarikçi ve müşteri hesabı, sayım. *Mali fiş kesmez (ÖKC bağlantısı yok).*
 - **Vernuko Teknik Servis:** telefon, bilgisayar, beyaz eşya ve elektronik servisleri; servis fişi, fiyat onayı, parça, teslim, onarım garantisi.
 
-> **Durum: geliştirme sürümü 0.16.0, ticari kullanıma hazır değil.**
-> İş kuralları, veritabanı, yedekleme, lisans ve ekranların view model'leri gerçek SQLite dosyaları üzerinde otomatik testlerle doğrulanıyor (286 test). Windows CI her ekranı çizip bağlama hatalarını denetliyor. Stok ve Teknik Servis ekranları yeni; gerçek bir dükkânda denenmedi (bkz. "Bilinen sınırlar").
+> **Durum: geliştirme sürümü 0.17.0, ticari kullanıma hazır değil.**
+> İş kuralları, veritabanı, yedekleme, lisans ve ekranların view model'leri gerçek SQLite dosyaları üzerinde otomatik testlerle doğrulanıyor (302 test). Windows CI her ekranı çizip bağlama hatalarını denetliyor. iPhone/iPad ekranları Linux'ta 71 testle çiziliyor; uygulama iOS simülatöründe çalışıyor, gerçek cihazda ve App Store'da henüz yok. Stok ve Teknik Servis gerçek bir dükkânda denenmedi (bkz. "Bilinen sınırlar").
 
 ## Ne çalışıyor (Faz 1)
 - **Kurulum sihirbazı** (10 adım, atlanabilir adımlar), 14 meslek profili; "Güzellik ve Lazer Merkezi" tek profil.
@@ -32,6 +32,9 @@ Windows için **çevrimdışı çalışan** işletme yazılımı. Türkiye önce
 
 ## Stok ve Teknik Servis (0.16.0)
 Ekran ekran ne yaptıkları, mevzuat sınırları ve henüz yapılmayanlar: [docs/MODES.md](docs/MODES.md).
+
+## iPhone ve iPad (0.17.0)
+Aynı üç program, aynı ekran mantığıyla iPhone ve iPad'de: iPhone'da alt sekmeler, iPad'de yan menü ve yan yana liste/ayrıntı. Kayıtlar yalnızca cihazda durur; Vernuko'nun sunucusuna gitmez. Şifreli yedekler Dosyalar uygulamasında tutulur ve iCloud Drive'a ya da Google Drive'a paylaşılır. Neler var, neler yok, App Store için kalanlar: [docs/MOBILE.md](docs/MOBILE.md).
 
 ## Henüz olmayanlar
 Yükleyici imzası; e-Arşiv/e-Fatura; ÖKC (yazar kasa) bağlantısı; Stok'ta çoklu barkod, koli/adet, fiyat listeleri, etiket ve Excel aktarımı; Teknik Servis'te cihaz fotoğrafı ve etiket. Plan: [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -117,6 +120,7 @@ docs/                       mimari, kararlar ve araştırma
 | [docs/COMPETITOR_ANALYSIS.md](docs/COMPETITOR_ANALYSIS.md) | A. Rakip araştırması ve özellik matrisi ([kaynaklı raporlar](docs/research/)) |
 | [docs/BUSINESS_PROFILES.md](docs/BUSINESS_PROFILES.md) | B. Meslek modül matrisi |
 | [docs/MODES.md](docs/MODES.md) | Programlar: Randevu, Stok, Teknik Servis (ekranlar, mevzuat, sınırlar) |
+| [docs/MOBILE.md](docs/MOBILE.md) | iPhone ve iPad uygulaması: veriler, yedek, ekranlar, derleme, App Store için kalanlar |
 | [docs/DATABASE.md](docs/DATABASE.md) | C. Veritabanı mimarisi |
 | [docs/LICENSING.md](docs/LICENSING.md) | D. Lisans altyapısı kararı (ve ödeme/imzalama) |
 | [docs/BACKUP_RECOVERY.md](docs/BACKUP_RECOVERY.md) | E. Yedekleme ve kurtarma |
