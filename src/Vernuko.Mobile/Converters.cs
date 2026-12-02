@@ -107,4 +107,22 @@ public static class Converters
             return targetType == typeof(DateOnly) || targetType == typeof(DateOnly?) ? DateOnly.FromDateTime(o.Date) : o.Date;
         }
     }
+
+    /// <summary>
+    /// A menu item's name on the iPhone tab bar, where there are five 78 pt tabs: the short form of the longer names
+    /// ("Ürünler ve Stok" → "Ürünler"). The side menu on iPad keeps the full names.
+    /// </summary>
+    public static readonly IValueConverter TabTitle = new FuncValueConverter<Presentation.NavItem?, string>(item => item switch
+    {
+        null => string.Empty,
+        { Key: "inventory" } when item.Title.StartsWith("Parça", StringComparison.Ordinal) => "Parça",
+        { Key: "inventory" } => item.Title.StartsWith("Ürün", StringComparison.Ordinal) ? "Ürünler" : item.Title,
+        { Key: "purchases" } => "Alış",
+        { Key: "stocktools" } => "Sayım",
+        { Key: "servicetickets" } => "Servis",
+        { Key: "payments" } when item.Title.StartsWith("Kasa", StringComparison.Ordinal) => "Kasa",
+        { Key: "packages" } => "Paketler",
+        { Key: "waitlist" } => "Bekleme",
+        _ => item.Title,
+    });
 }

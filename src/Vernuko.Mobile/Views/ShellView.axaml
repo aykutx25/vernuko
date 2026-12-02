@@ -16,7 +16,8 @@
             <DockPanel>
                 <Border DockPanel.Dock="Top" Height="{DynamicResource SafeTopHeight}" />
                 <StackPanel DockPanel.Dock="Top" Margin="18,14,14,10" Spacing="6">
-                    <c:BrandLockup ProgramName="{Binding ProgramName}" MarkHeight="22" />
+                    <!-- 19 pt: "Vernuko Teknik Servis" fits the 252 pt menu. -->
+                    <c:BrandLockup ProgramName="{Binding ProgramName}" MarkHeight="19" />
                     <TextBlock Text="{Binding BusinessName}" Classes="muted" TextTrimming="CharacterEllipsis" Margin="2,4,0,0" />
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="12,8,12,12">
@@ -79,14 +80,14 @@
             <StackPanel>
                 <ItemsControl ItemsSource="{Binding #Root.TabItems}">
                     <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+                        <ItemsPanelTemplate><c:EqualColumns /></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="p:NavItem">
-                            <Button Classes="tab" Classes.selected="{Binding IsSelected}" Click="OnNavigate">
+                            <Button Classes="tab" Classes.selected="{Binding IsSelected}" Click="OnNavigate" MinWidth="0">
                                 <StackPanel Spacing="3">
                                     <c:LineIcon Data="{Binding Icon, Converter={x:Static m:Converters.Icon}}" HorizontalAlignment="Center" />
-                                    <TextBlock Text="{Binding Title}" FontSize="11" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding ., Converter={x:Static m:Converters.TabTitle}}" FontSize="11" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Button>
                         </DataTemplate>
