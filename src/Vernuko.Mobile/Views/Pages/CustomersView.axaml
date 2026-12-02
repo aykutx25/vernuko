@@ -145,9 +145,9 @@
                                     <TextBox Text="{Binding Email}" TextInputOptions.ContentType="Email" TextInputOptions.AutoCapitalization="False" />
                                     <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto">
                                         <TextBlock Text="Doğum tarihi" Classes="label" VerticalAlignment="Bottom" />
-                                        <TextBlock Grid.Column="2" Text="T.C. kimlik no (isteğe bağlı)" Classes="label" VerticalAlignment="Bottom" IsVisible="{Binding CanSeeSensitive}" />
+                                        <TextBlock Grid.Column="2" Text="T.C. kimlik no" Classes="label" VerticalAlignment="Bottom" IsVisible="{Binding CanSeeSensitive}" />
                                         <CalendarDatePicker Grid.Row="1" SelectedDate="{Binding BirthDate}" PlaceholderText="gg.aa.yyyy" HorizontalAlignment="Stretch" MinHeight="48" />
-                                        <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding NationalId}" IsVisible="{Binding CanSeeSensitive}"
+                                        <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding NationalId}" IsVisible="{Binding CanSeeSensitive}" PlaceholderText="İsteğe bağlı"
                                                  TextInputOptions.ContentType="Digits" TextInputOptions.IsSensitive="True" />
                                     </Grid>
                                 </StackPanel>
@@ -204,7 +204,9 @@
                                         </Border>
                                         <StackPanel Grid.Column="1" Margin="14,2,8,0" Spacing="3">
                                             <TextBlock Text="{Binding FullName}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding ContactLine}" Classes="subtle" />
+                                            <TextBlock Classes="muted"><Run Text="Müşteri #" /><Run Text="{Binding Number}" /></TextBlock>
+                                            <TextBlock Text="{Binding Phone}" Classes="subtle" IsVisible="{Binding Phone, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                            <TextBlock Text="{Binding Email}" Classes="subtle" TextWrapping="Wrap" IsVisible="{Binding Email, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                             <WrapPanel Margin="0,2,0,0">
                                                 <Border Classes="chip pending" Margin="0,0,6,0" IsVisible="{Binding State, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=Archived}">
                                                     <TextBlock Text="Arşivde" />
@@ -297,10 +299,7 @@
 
                         <!-- ===================== Sections ===================== -->
                         <StackPanel Spacing="14" IsVisible="{Binding #Root.InSection}">
-                            <StackPanel Spacing="2">
-                                <TextBlock Classes="title" Text="{Binding #Root.SectionTitle}" />
-                                <TextBlock Classes="muted" Text="{Binding #Root.CustomerName}" />
-                            </StackPanel>
+                            <TextBlock Classes="title" Text="{Binding #Root.SectionTitle}" />
 
                             <!-- Appointment history -->
                             <Border Classes="card" Padding="0" ClipToBounds="True" IsVisible="{Binding #Root.Section, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=history}">
@@ -376,7 +375,10 @@
                                                     <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,11">
                                                         <Grid ColumnDefinitions="*,Auto">
                                                             <StackPanel Spacing="1">
-                                                                <TextBlock FontWeight="SemiBold"><Run Text="{Binding KindName}" /><Run Text="{Binding MethodName, StringFormat=' · {0}'}" /></TextBlock>
+                                                                <WrapPanel>
+                                                                    <TextBlock FontWeight="SemiBold" Text="{Binding KindName}" />
+                                                                    <TextBlock FontWeight="SemiBold" Text="{Binding MethodName, StringFormat=' · {0}'}" IsVisible="{Binding Method, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                                                </WrapPanel>
                                                                 <TextBlock Text="{Binding Description}" Classes="subtle" IsVisible="{Binding Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                                                 <TextBlock Text="{Binding OccurredAtUtc, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-datetime}" Classes="muted" />
                                                             </StackPanel>
@@ -409,7 +411,7 @@
                                             <TextBlock Text="Verileri dışa aktar (JSON)" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
-                                    <TextBlock Classes="muted" Text="Dosya Dosyalar uygulamasında Vernuko klasörüne kaydedilir; ardından paylaşabilirsiniz." />
+                                    <TextBlock Classes="muted" Text="Dışa aktarılan dosya Dosyalar uygulamasındaki Vernuko klasörüne kaydedilir; ardından paylaşabilirsiniz." />
                                     <Button x:Name="ArchiveButton" Classes="wide" Content="Arşivle" Command="{Binding ArchiveCommand}" IsVisible="{Binding !#Root.IsArchived}" />
                                     <Button x:Name="RestoreButton" Classes="wide" Content="Arşivden çıkar" Command="{Binding RestoreCommand}" IsVisible="{Binding #Root.IsArchived}" />
                                     <Button x:Name="AnonymizeButton" Classes="danger wide" Content="Kişisel verileri sil (anonimleştir)" Command="{Binding AnonymizeCommand}" />

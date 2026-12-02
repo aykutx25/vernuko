@@ -55,7 +55,7 @@ public class ServisScreenTests
         Screen.Check(phone, "02-fis");
         await Screen.ScrollToAsync(phone, Screen.Named<Control>(phone, "RevealCodeButton"));
         await Screen.TapAsync(phone, Screen.Named<Control>(phone, "RevealCodeButton"));
-        Assert.NotNull(phone.Host.Dialogs.Current);
+        await Screen.WaitAsync(phone, () => phone.Host.Dialogs.Current is not null);
         Screen.Check(phone, "03-sifre-sor");
         phone.Host.Dialogs.Current!.ConfirmCommand.Execute(null);
         await phone.SettleAsync();
@@ -271,7 +271,7 @@ public class ServisScreenTests
         Screen.Check(phone, "07-disa-aktarildi");
         var archive = Screen.TapAsync(phone, Screen.Named<Control>(phone, "ArchiveButton"));
         await phone.SettleAsync();
-        Assert.NotNull(phone.Host.Dialogs.Current);
+        await Screen.WaitAsync(phone, () => phone.Host.Dialogs.Current is not null);
         Screen.Check(phone, "08-arsivle-sor");
         phone.Host.Dialogs.Current!.CancelCommand.Execute(null);
         await archive;
@@ -345,7 +345,7 @@ public class ServisScreenTests
         await Screen.ScrollToAsync(phone, Screen.Named<Control>(phone, "RecordConsentButton"), 300);
         var record = Screen.TapAsync(phone, Screen.Named<Control>(phone, "RecordConsentButton"));
         await phone.SettleAsync();
-        Assert.NotNull(phone.Host.Dialogs.Current);
+        await Screen.WaitAsync(phone, () => phone.Host.Dialogs.Current is not null);
         phone.Host.Dialogs.Current!.ConfirmCommand.Execute(null);
         await record;
         await phone.SettleAsync();

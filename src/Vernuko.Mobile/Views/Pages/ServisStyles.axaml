@@ -214,11 +214,20 @@
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
+    <!-- Date fields look like the text boxes next to them (rounded, same border). -->
+    <Style Selector="CalendarDatePicker">
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
+        <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+        <Setter Property="FontSize" Value="16" />
+    </Style>
+
+    <!-- A little darker than the selected row, so it stays visible on it. -->
     <Style Selector="Border.avatar">
         <Setter Property="Width" Value="40" />
         <Setter Property="Height" Value="40" />
         <Setter Property="CornerRadius" Value="20" />
-        <Setter Property="Background" Value="{StaticResource SelectionBrush}" />
+        <Setter Property="Background" Value="#DCE4F2" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Border.avatar > TextBlock">
