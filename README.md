@@ -7,7 +7,7 @@ Windows, iPhone ve iPad için **çevrimdışı çalışan** işletme yazılımı
 - **Vernuko Teknik Servis:** telefon, bilgisayar, beyaz eşya ve elektronik servisleri; servis fişi, fiyat onayı, parça, teslim, onarım garantisi.
 
 > **Durum: geliştirme sürümü 0.17.0, ticari kullanıma hazır değil.**
-> İş kuralları, veritabanı, yedekleme, lisans ve ekranların view model'leri gerçek SQLite dosyaları üzerinde otomatik testlerle doğrulanıyor (302 test). Windows CI her ekranı çizip bağlama hatalarını denetliyor. iPhone/iPad ekranları Linux'ta 71 testle çiziliyor; uygulama iOS simülatöründe çalışıyor, gerçek cihazda ve App Store'da henüz yok. Stok ve Teknik Servis gerçek bir dükkânda denenmedi (bkz. "Bilinen sınırlar").
+> İş kuralları, veritabanı, yedekleme, lisans ve ekranların view model'leri gerçek SQLite dosyaları üzerinde otomatik testlerle doğrulanıyor (303 test). Windows CI her ekranı çizip bağlama hatalarını denetliyor. iPhone/iPad ekranları Linux'ta 76 testle çiziliyor; uygulama iOS simülatöründe çalışıyor, gerçek cihazda ve App Store'da henüz yok. Stok ve Teknik Servis gerçek bir dükkânda denenmedi (bkz. "Bilinen sınırlar").
 
 ## Ne çalışıyor (Faz 1)
 - **Kurulum sihirbazı** (10 adım, atlanabilir adımlar), 14 meslek profili; "Güzellik ve Lazer Merkezi" tek profil.

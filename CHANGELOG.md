@@ -11,15 +11,21 @@ Biçim: [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/). Sürümleme: [
   - **Veriler:** yalnızca cihazda. Veritabanı iCloud cihaz yedeğine girmez. Şifreli yedekler Dosyalar › Vernuko › Yedekler'de durur; "Yedeği paylaş" ile iCloud Drive'a ya da Google Drive'a gönderilir. Geri yükleme kurulumda ya da Ayarlar'dan yapılır.
   - **iOS'a özgü parçalar:** anahtarlar Keychain'de; gizlilik bildirimi (veri toplanmaz, izleme yok); uygulama simgesi.
 - **Öz-denetim** (`--self-check`): gerçek iOS'ta şifreleme, Keychain, veritabanı, kurulum, şifreli yedek ve yeni kuruluma geri yüklemeyi sınar. iOS simülatöründe iPhone'da ve iPad'de 8/8 adım geçti.
+- **App Store içi satın alma:** Ayarlar › Lisans'ta programın yıllık aboneliği.
+  - Uygulama işlem numarasını lisans sunucusuna gönderir. Sunucu Apple'a doğrulatır ve Windows'takiyle aynı imzalı lisansı verir (eklenti 1.5.0).
+  - Satın alma, lisans gelene kadar App Store'da açık kalır; kaybolmaz.
+  - Yenilemeler açılışta işlenir; satın alımlar geri yüklenebilir.
+  - Başka yerden alınmış lisans anahtarı da girilebilir (kural 3.1.3(b)).
+  - Gerçek bir satın almayla denenmedi: App Store Connect'te ürün ve anahtar gerekir.
 - **CI:**
-  - Linux işi iPhone/iPad ekranlarını çizer: 71 test; bağlama hatası, eksik ekran ya da taşma testi düşürür.
+  - Linux işi iPhone/iPad ekranlarını çizer: 76 test; bağlama hatası, eksik ekran ya da taşma testi düşürür.
   - Yeni macOS işi uygulamayı simülatör ve cihaz için derler, iPhone ve iPad simülatöründe çalıştırır ve ekran görüntüsü alır.
 
 ### Düzeltmeler
 - **Yedek:** aynı saniyede iki yedek alınınca (ör. kurulumdan hemen sonra günlük yedek, ardından "Şimdi yedekle") saklama kuralı az önce yazılan yedeği silebiliyordu. Artık yeni yazılan yedek hiç silinmez; bulut klasörü kopyası için de aynı kural geçerli. Windows'u da etkiliyordu; regresyon testi var.
 
 ### Telefonda henüz olmayanlar
-Yazdırma, kamerayla barkod, kameradan fotoğraf, arka planda hatırlatma, cihazlar arası eşitleme, uygulama içi satın alma (App Store için StoreKit gerekir). Gerçek cihazda ve TestFlight'ta denenmedi.
+Yazdırma, kamerayla barkod, kameradan fotoğraf, arka planda hatırlatma, cihazlar arası eşitleme, App Store Server Notifications (iade ve kapalıyken yenileme hemen bildirilmez). Gerçek cihazda ve TestFlight'ta denenmedi.
 
 ## Lisans eklentisi 1.5.0 — 2026-12-02 — App Store satın almaları
 

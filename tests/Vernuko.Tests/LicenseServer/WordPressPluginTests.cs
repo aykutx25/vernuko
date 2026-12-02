@@ -59,7 +59,7 @@ public sealed class PhpPluginServer : IAsyncDisposable
         }
     }
 
-    public static async Task<PhpPluginServer> StartAsync(DateTimeOffset now)
+    public static async Task<PhpPluginServer> StartAsync(DateTimeOffset now, IReadOnlyDictionary<string, string>? environment = null)
     {
         var plugin = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "wordpress", "vernuko-license"));
         var root = Directory.CreateTempSubdirectory("vernuko-php-").FullName;
@@ -82,6 +82,11 @@ public sealed class PhpPluginServer : IAsyncDisposable
         psi.Environment["VK_SECRET"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
         psi.Environment["VK_CLOCK"] = clock;
         psi.Environment["VK_RELEASES"] = Path.Combine(root, "releases");
+        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+        {
+            psi.Environment[name] = value;
+        }
+
         var process = Process.Start(psi)!;
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
@@ -135,7 +140,7 @@ public sealed class PhpPluginServer : IAsyncDisposable
         return ValueTask.CompletedTask;
     }
 
-    private static int FreePort()
+    public static int FreePort()
     {
         using var l = new TcpListener(IPAddress.Loopback, 0);
         l.Start();

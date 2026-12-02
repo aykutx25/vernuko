@@ -2,7 +2,7 @@
 
 Tek uygulama iPhone'da ve iPad'de çalışır. Windows'taki gibi üç programdır; hangisinin açılacağını kurulumda seçilen işletme türü belirler: Vernuko Randevu, Vernuko Stok, Vernuko Teknik Servis.
 
-> **Durum (0.17.0):** iOS simülatöründe (iPhone ve iPad) çalışıyor. Gerçek bir cihazda ve App Store'da henüz yok. Ayrıntı: "App Store'a çıkmadan önce".
+> **Durum (0.17.0):** iOS simülatöründe (iPhone ve iPad) çalışıyor. App Store içi satın alma yazıldı; sahte bir mağaza ve Apple'ın yerine geçen bir test sunucusuyla denendi. Gerçek bir cihazda, gerçek bir satın almayla ve App Store'da henüz yok. Ayrıntı: "App Store'a çıkmadan önce".
 
 ## Veriler nerede?
 
@@ -48,7 +48,38 @@ Windows'taki ekran mantığı (view model'ler) aynen kullanılır; yalnızca gö
 - **Fotoğraf yalnızca dosya olarak eklenir.** Belge seçiciyle eklenir; kamera ve Fotoğraflar arşivinden doğrudan ekleme yok.
 - **Otomatik hatırlatma yalnızca uygulama açıkken gönderilir.** iOS uygulamaları arka planda sürekli çalıştırmaz. Hatırlatmalar ve günlük yedek uygulama açıkken 5 dakikada bir denetlenir.
 - **Cihazlar arası eşitleme yok.** Her cihazın verisi kendinedir. Bir cihazdan ötekine geçmek için yedek alınır ve geri yüklenir. iPad'in dükkândaki Windows ana bilgisayarına Wi-Fi ile bağlanması sonraki adımdır.
-- **Uygulama içinden satın alma yok.** App Store kuralları (3.1.1) uygulama içinde lisans anahtarı ya da dış ödeme bağlantısını yasaklar. Bu sürümde lisans ekranı yalnızca durumu gösterir; deneme süresi kuralları geçerlidir (süre bitince salt-okunur, veri silinmez). App Store sürümü için StoreKit ile satın alma eklenmeli.
+- **Aboneliğin iadesi ve uygulama kapalıyken yenilenmesi sunucuya hemen bildirilmez.** App Store Server Notifications henüz yok. Yenileme, uygulama bir sonraki açılışta yeni işlemi gönderince işlenir. İade de ancak o işlem yeniden gönderilince görülür.
+
+## Satın alma (App Store)
+
+Apple, iPhone/iPad'de lisansın uygulama içinden satılmasını şart koşar (kural 3.1.1). Vernuko'da bu yıllık, kendiliğinden yenilenen bir abonelik olarak yapılır; lisansın kendisi Windows'takiyle aynıdır.
+
+1. **Satın alma:** Ayarlar › Lisans › **Abone ol** düğmesine basılır. Fiyat ve para birimi Apple'dan gelir. Kartın altında yenileme koşulları, kullanım koşulları (Apple'ın standart EULA'sı) ve gizlilik politikası bağlantıları durur; App Store bunları ister.
+2. **Doğrulama:** Uygulama lisans sunucusuna yalnızca işlem numarasını, özetlenmiş cihaz kimliğini ve programı gönderir (`POST /wp-json/vernuko/v1/appstore`).
+3. **Lisans:** Sunucu işlemi Apple'ın App Store Server API'sine sorar, imzayı Apple'ın köküne kadar doğrular ve imzalı Vernuko lisansını verir.
+   - Lisans Apple'daki dönem sonunda biter; her lisanstaki 7 günlük çevrimdışı payı da vardır.
+   - Bir abonelik iki cihazda kullanılabilir: bir iPhone ve bir iPad.
+4. **Satın almanın kapanması:** Uygulama satın almayı App Store'da ancak lisans gelince kapatır. Ağ yoksa ya da sunucuya ulaşılamazsa Apple satın almayı bir sonraki açılışta yeniden verir; ödenmiş bir satın alma kaybolmaz.
+5. **Yenileme:** Apple yıllık yenilemeyi uygulama açılırken teslim eder. Henüz kimse giriş yapmamışsa yenileme bekletilir. Lisansı yönetme yetkisi olan kullanıcı (işletme sahibi) girince işlenir ve aynı lisans uzar.
+6. **Satın alımları geri yükle:** Yeni cihazda ya da yeniden kurulumda kullanılır. Bu programın en son satın alması alınır.
+7. **Lisans anahtarı:** Windows için ya da sitemizden alınmış bir lisansın anahtarı da girilebilir. Apple, aynı lisans uygulama içinde de satıldığı sürece buna izin verir (kural 3.1.3(b)). Uygulamada dış satın alma bağlantısı yoktur.
+
+**Ürünler** (App Store Connect'te tek bir abonelik grubunda, yıllık):
+
+| Program | Ürün kimliği |
+|---|---|
+| Vernuko Randevu | `vernuko.randevu.yillik` |
+| Vernuko Stok | `vernuko.stok.yillik` |
+| Vernuko Teknik Servis | `vernuko.servis.yillik` |
+
+**Yayın derlemesinin ayarları:** Windows'taki gibi depo değişkenlerinden gelir. Hiçbiri gizli değildir.
+- `-p:VernukoLicenseServerUrl=https://…/wp-json/vernuko/`
+- `-p:VernukoLicenseKeys=kid:…`
+- `-p:VernukoPrivacyPolicyUrl=https://…`
+
+Sunucu adresi olmayan derlemede satın alma kapalıdır ve ekranda nedeni yazar. Demolar lisans sunucusuna hiç bağlanmaz.
+
+Sunucu tarafı (App Store Connect'teki In-App Purchase anahtarı, `wp-config.php` sabitleri): [eklenti README'si](../wordpress/vernuko-license/README.md).
 
 ## Proje yapısı
 
@@ -106,7 +137,11 @@ Rapor `Documents/vernuko-self-check.json` dosyasına yazılır. CI'da `vernuko-i
 
 ## Ne denendi (2026-12-02)
 
-- **Linux, ekran testleri:** 71 test geçti. Sayfaların hepsi, randevu oluşturma ve taşıma, satış ve iade, alış, sayım, servis fişi işlemleri, müşteri kartı, ödeme ve paket satışı pencereleri, ayarların her bölümü ve yedek alıp paylaşma iPhone ve iPad boyutunda çalıştırıldı. Ekran görüntülerine tek tek bakıldı.
+- **App Store satın alması:**
+  - Uygulama tarafı sahte bir mağazayla denendi (5 test): satın alma, sunucu hatasında satın almanın açık kalması, onay bekleyen, vazgeçilen, geri yükleme, girişten önce gelen yenileme, mağazası olmayan cihaz.
+  - Uçtan uca test: uygulamanın lisans istemcisi, eklentinin PHP sunucusu ve Apple gibi imzalayan sahte bir Apple sunucusuyla çalıştırıldı. Satın alma, aynı işlemin yeniden gönderilmesi, yıllık yenileme, başka programın satın alması, başka uygulamanın satın alması ve bilinmeyen işlem beklendiği gibi sonuçlandı.
+  - Eklentinin PHP testleri: 82 kontrol.
+- **Linux, ekran testleri:** 76 test geçti. Sayfaların hepsi, randevu oluşturma ve taşıma, satış ve iade, alış, sayım, servis fişi işlemleri, müşteri kartı, ödeme ve paket satışı pencereleri, ayarların her bölümü ve yedek alıp paylaşma iPhone ve iPad boyutunda çalıştırıldı. Ekran görüntülerine tek tek bakıldı.
 - **iOS simülatörü** (GitHub macOS, Xcode 26.6, iOS 26.5; iPhone 17 ve iPad Air 11 inç):
   - Öz-denetim iki cihazda da 8/8 adım geçti.
   - Üç demonun giriş ekranı ve sayfaları gerçek iOS çiziminde açıldı: randevular, müşteriler, satış, ürünler, servis fişleri, ayarlar.
@@ -116,6 +151,7 @@ Rapor `Documents/vernuko-self-check.json` dosyasına yazılır. CI'da `vernuko-i
   - Aynı saniyede alınan iki yedekten yenisinin silinmesi düzeltildi.
 
 **Denenmedi:**
+- Gerçek bir satın alma ya da sandbox satın alması (App Store Connect'te ürün ve anahtar gerekir).
 - Gerçek bir iPhone ya da iPad (imza ve Apple hesabı gerekir).
 - TestFlight.
 - iCloud Drive / Google Drive'a gerçek paylaşım: simülatörde paylaşım sayfası açılır ama hesap yok. Testte paylaşılan dosya denetlenir.
@@ -127,7 +163,12 @@ Rapor `Documents/vernuko-self-check.json` dosyasına yazılır. CI'da `vernuko-i
 1. **Apple Developer hesabı** (yıllık ücretli) ve App Store Connect'te uygulama kaydı.
 2. **Paket kimliği:** `com.vernuko.app` yer tutucudur. Hesapta kaydedilen kimlik `Vernuko.Mobile.iOS.csproj` (`ApplicationId`) ve `Entitlements.plist` dosyalarına yazılır.
 3. **İmza:** dağıtım sertifikası ve provisioning profili. CI'da GitHub Secrets olarak saklanır; depoya konmaz.
-4. **Satın alma:** StoreKit ile abonelik ya da tek seferlik satın alma. Lisans sunucusu App Store makbuzunu tanımalı. Satış sitesinden alınan lisansın uygulamada geçerli olması için kural 3.1.3(b) gereği aynı ürün uygulama içinde de satılmalı.
+4. **Satın alma:** Uygulama ve lisans sunucusu hazır ("Satın alma (App Store)"). App Store Connect'te şunlar yapılmalı:
+   - üç yıllık abonelik ürünü, yukarıdaki kimliklerle,
+   - Paid Apps sözleşmesi, banka ve vergi bilgileri,
+   - In-App Purchase anahtarı: sunucunun `wp-config.php` dosyasına girer.
+
+   Yayın derlemesine lisans sunucusu ve gizlilik politikası adresi verilmeli.
 5. **App Store Connect bilgileri:**
    - gizlilik etiketi: "veri toplanmaz"
    - şifreleme (ihracat) sorusu: veriyi korumak için standart şifreleme
