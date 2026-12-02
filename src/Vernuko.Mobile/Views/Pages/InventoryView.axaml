@@ -121,7 +121,7 @@
                         </StackPanel>
                     </Button>
 
-                    <ContentControl Content="{Binding Selected}">
+                    <ContentControl Content="{Binding Selected}" IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}">
                         <ContentControl.ContentTemplate>
                             <DataTemplate x:DataType="app:ProductDto">
                                 <Border Classes="card">
@@ -145,18 +145,8 @@
                                             </StackPanel>
                                         </Grid>
                                         <Grid ColumnDefinitions="*,8,*">
-                                            <Button Command="{Binding #Root.Model.ReceiveCommand}" IsEnabled="{Binding #Root.Model.CanManage}" HorizontalAlignment="Stretch" Padding="8,10">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <c:LineIcon Data="{StaticResource IconDownload}" Width="18" Height="18" />
-                                                    <TextBlock Text="Stok girişi…" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </Button>
-                                            <Button Grid.Column="2" Command="{Binding #Root.Model.AdjustCommand}" IsEnabled="{Binding #Root.Model.CanManage}" HorizontalAlignment="Stretch" Padding="8,10">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <c:LineIcon Data="{StaticResource IconEdit}" Width="18" Height="18" />
-                                                    <TextBlock Text="Sayım düzeltmesi…" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                            </Button>
+                                            <Button Content="Stok girişi…" Command="{Binding #Root.Model.ReceiveCommand}" IsEnabled="{Binding #Root.Model.CanManage}" HorizontalAlignment="Stretch" Padding="6,10" />
+                                            <Button Grid.Column="2" Content="Sayım düzeltmesi…" Command="{Binding #Root.Model.AdjustCommand}" IsEnabled="{Binding #Root.Model.CanManage}" HorizontalAlignment="Stretch" Padding="6,10" />
                                         </Grid>
                                     </StackPanel>
                                 </Border>
@@ -240,7 +230,8 @@
                                         <Border Classes="line">
                                             <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto">
                                                 <TextBlock Text="{Binding KindName}" Classes="strong" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Grid.Column="1" Text="{Binding QuantityDelta, Converter={x:Static pages:StokConverters.WithSign}}" Classes="amount plus"
+                                                <TextBlock Grid.Column="1" Text="{Binding QuantityDelta, Converter={x:Static pages:StokConverters.WithSign}}" Classes="amount"
+                                                           Classes.plus="{Binding QuantityDelta, Converter={x:Static pages:StokConverters.IntPositive}}"
                                                            Classes.minus="{Binding QuantityDelta, Converter={x:Static pages:StokConverters.IntNegative}}" Margin="10,0,0,0" />
                                                 <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="meta">
                                                     <Run Text="{Binding AtUtc, Mode=OneWay, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-datetime}" /><Run Text=" · " /><Run Text="{Binding UserName, Mode=OneWay}" />

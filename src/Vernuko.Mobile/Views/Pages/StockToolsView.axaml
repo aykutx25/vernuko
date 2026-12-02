@@ -54,12 +54,12 @@
                 </Border>
 
                 <!-- Stock value -->
-                <ContentControl Content="{Binding Value}">
+                <ContentControl Content="{Binding Value}" IsVisible="{Binding Value, Converter={x:Static ObjectConverters.IsNotNull}}">
                     <ContentControl.ContentTemplate>
                         <DataTemplate x:DataType="app:StockValueDto">
-                            <Border Classes="card" Padding="16,12">
+                            <Border Classes="card" Padding="16,10">
                                 <StackPanel>
-                                    <UniformGrid Classes="stats">
+                                    <UniformGrid Classes="stats compact">
                                         <StackPanel>
                                             <TextBlock Text="Ürün çeşidi" Classes="statlabel" />
                                             <TextBlock Text="{Binding ProductCount}" Classes="stat" />
@@ -105,7 +105,7 @@
 
                 <c:TwoColumnPanel SideWidth="400">
                     <!-- ===================== Sayım ===================== -->
-                    <Border Classes="card" Padding="0" ClipToBounds="True">
+                    <Border Classes="card" Padding="0" ClipToBounds="True" VerticalAlignment="Top">
                         <Border.IsVisible>
                             <MultiBinding Converter="{x:Static BoolConverters.Or}">
                                 <Binding Path="#Root.IsWide" />
@@ -113,15 +113,14 @@
                             </MultiBinding>
                         </Border.IsVisible>
                         <StackPanel>
-                            <StackPanel Margin="16,14,16,10" Spacing="8">
-                                <TextBlock Text="Sayım" Classes="section" />
+                            <StackPanel Margin="16,14,16,12" Spacing="8">
+                                <TextBlock Text="Sayım" Classes="section" IsVisible="{Binding #Root.IsWide}" />
                                 <TextBlock Classes="muted" Text="Rafta saydığınız miktarı yazın. Boş bıraktığınız ürünler değişmez. Kaydettiğinizde yalnızca farklar, sayım düzeltmesi olarak stok hareketine yazılır." />
-                                <Grid Margin="0,4,0,0">
+                                <Grid Margin="0,2,0,0">
                                     <TextBox Classes="search" Text="{Binding Filter}" PlaceholderText="Ürün adı, barkod veya raf ile süzün" KeyDown="OnFilterKeyDown"
                                              TextInputOptions.ReturnKeyType="Next" TextInputOptions.ShowSuggestions="False" TextInputOptions.AutoCapitalization="False" />
                                     <c:LineIcon Classes="searchicon" Data="{StaticResource IconSearch}" />
                                 </Grid>
-                                <TextBlock Classes="muted" FontSize="12.5" Text="Bluetooth barkod okuyucuyla ürünü okutun; tek ürün kalınca Enter sayılan miktar alanına geçer. Kamerayla okutma henüz yok." />
                             </StackPanel>
                             <StackPanel Classes="empty" IsVisible="{Binding !VisibleRows.Count}">
                                 <c:LineIcon Data="{StaticResource IconClipboard}" />
@@ -148,11 +147,13 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <TextBlock Classes="muted" FontSize="12.5" Margin="16,10,16,14"
+                                       Text="Bluetooth barkod okuyucuyla ürünü okutun; tek ürün kalınca Enter sayılan miktar alanına geçer. Kamerayla okutma henüz yok." />
                         </StackPanel>
                     </Border>
 
                     <!-- ===================== Sipariş önerisi ===================== -->
-                    <Border Classes="card" Padding="0" ClipToBounds="True">
+                    <Border Classes="card" Padding="0" ClipToBounds="True" VerticalAlignment="Top">
                         <Border.IsVisible>
                             <MultiBinding Converter="{x:Static BoolConverters.Or}">
                                 <Binding Path="#Root.IsWide" />

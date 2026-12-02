@@ -204,7 +204,7 @@
 
             <!-- ===================== Tedarikçiler ===================== -->
             <c:TwoColumnPanel SideWidth="420" IsVisible="{Binding #Root.Tab, Converter={x:Static pages:StokConverters.TabIs}, ConverterParameter=1}">
-                <Border Classes="card" Padding="0" ClipToBounds="True">
+                <Border Classes="card" Padding="0" ClipToBounds="True" VerticalAlignment="Top">
                     <Border.IsVisible>
                         <MultiBinding Converter="{x:Static BoolConverters.Or}">
                             <Binding Path="#Root.IsWide" />
@@ -321,7 +321,7 @@
                         </StackPanel>
                     </Border>
 
-                    <ContentControl Content="{Binding Statement}">
+                    <ContentControl Content="{Binding Statement}" IsVisible="{Binding Statement, Converter={x:Static ObjectConverters.IsNotNull}}">
                         <ContentControl.ContentTemplate>
                             <DataTemplate x:DataType="app:SupplierStatementDto">
                                 <Border Classes="card" Padding="0" ClipToBounds="True">
@@ -333,7 +333,7 @@
                                                 <DataTemplate x:DataType="app:SupplierEntryDto">
                                                     <Border Classes="line">
                                                         <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
-                                                            <TextBlock Text="{Binding Description}" Classes="strong" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Description}" Classes="strong" TextWrapping="Wrap" />
                                                             <TextBlock Grid.Column="1" Text="{Binding BalanceEffectMinor, Converter={x:Static m:Converters.Money}}" Classes="amount"
                                                                        Classes.plus="{Binding BalanceEffectMinor, Converter={x:Static pages:StokConverters.LongNegative}}" Margin="10,0,0,0" HorizontalAlignment="Right" />
                                                             <TextBlock Grid.Row="1" Classes="meta">

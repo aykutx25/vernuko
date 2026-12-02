@@ -220,7 +220,7 @@
                                 <Binding Path="SelectedSale" Converter="{x:Static ObjectConverters.IsNull}" />
                             </MultiBinding>
                         </StackPanel.IsVisible>
-                        <ContentControl Content="{Binding Today}">
+                        <ContentControl Content="{Binding Today}" IsVisible="{Binding Today, Converter={x:Static ObjectConverters.IsNotNull}}">
                             <ContentControl.ContentTemplate>
                                 <DataTemplate x:DataType="app:DayEndDto">
                                     <Border Classes="card">

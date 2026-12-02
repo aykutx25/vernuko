@@ -127,6 +127,33 @@ public class StokScreenTests
         Check(phone, "urun-07-yeni");
     }
 
+    /// <summary>Teknik Servis has services: the products page also offers the materials a service uses up.</summary>
+    [AvaloniaTheory]
+    [InlineData("iphone")]
+    [InlineData("ipad")]
+    public async Task Stok_service_materials_where_there_are_services(string deviceName)
+    {
+        BindingErrors.Sink.Take();
+        await using var phone = await Phone.StartAsync(deviceName == "ipad" ? Device.IPad : Device.IPhone, BusinessMode.TeknikServis, "stok-ayrinti-servis");
+        await phone.LoginDemoAsync(BusinessMode.TeknikServis);
+        await phone.GoAsync("inventory");
+        var vm = Assert.IsType<InventoryViewModel>(phone.Shell.CurrentPage);
+        var view = Find<InventoryView>(phone);
+        Assert.Equal("Parça ve Stok", view.PageTitle);
+        Assert.NotEmpty(vm.Services);
+
+        view.Tab = 1;
+        vm.MaterialService = vm.Services[0];
+        await phone.SettleAsync();
+        Check(phone, "malzeme-01-bos");
+
+        vm.AddMaterialCommand.Execute(null);
+        vm.AddMaterialCommand.Execute(null);
+        vm.Materials[1].Quantity = "2";
+        await phone.SettleAsync();
+        Check(phone, "malzeme-02-satirlar");
+    }
+
     [AvaloniaTheory]
     [InlineData("iphone")]
     [InlineData("ipad")]
