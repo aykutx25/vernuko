@@ -21,3 +21,6 @@ smoke-output/
 smoke/
 releases/
 Releases/
+
+## Helper agents' temporary git worktrees (never committed)
+.claude/worktrees/
