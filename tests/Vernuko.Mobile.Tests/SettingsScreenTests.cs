@@ -31,6 +31,8 @@ public class SettingsScreenTests
             }
         }
 
+        // iPad portrait: side menu, but the page is too narrow for two columns, so list and section take turns.
+        data.Add("Randevu", "ipad-dikey");
         return data;
     }
 
@@ -39,7 +41,7 @@ public class SettingsScreenTests
     public async Task Every_settings_section_opens(string program, string deviceName)
     {
         var mode = Enum.Parse<BusinessMode>(program);
-        var device = deviceName == "ipad" ? Device.IPad : Device.IPhone;
+        var device = deviceName switch { "ipad" => Device.IPad, "ipad-dikey" => Device.IPadPortrait, _ => Device.IPhone };
         var label = "ayarlar-" + mode switch { BusinessMode.Stok => "stok", BusinessMode.TeknikServis => "servis", _ => "randevu" };
         BindingErrors.Sink.Take();
         await using var phone = await Phone.StartAsync(device, mode, label);
@@ -47,6 +49,7 @@ public class SettingsScreenTests
         await phone.GoAsync("settings");
         var view = SettingsOnScreen(phone);
         Assert.Equal(device == Device.IPad, view.IsWide);
+        Assert.Equal(device != Device.IPhone, phone.ShellView!.IsWide);
 
         if (view.IsWide)
         {
