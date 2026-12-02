@@ -1,0 +1,239 @@
+<r:RandevuPage xmlns="https://github.com/avaloniaui"
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:v="using:Vernuko.Mobile.Views"
+              xmlns:c="using:Vernuko.Mobile.Controls"
+              xmlns:m="using:Vernuko.Mobile"
+              xmlns:r="using:Vernuko.Mobile.Randevu"
+              xmlns:pg="using:Vernuko.Presentation.Pages"
+              xmlns:app="using:Vernuko.Application"
+              x:Class="Vernuko.Mobile.Views.Pages.StaffView"
+              x:Name="Root"
+              x:DataType="pg:StaffViewModel">
+    <UserControl.Styles>
+        <StyleInclude Source="avares://Vernuko.Mobile/Views/Pages/RandevuStyles.axaml" />
+    </UserControl.Styles>
+
+    <r:MasterDetail IsWide="{Binding #Root.IsWide}" ShowDetail="{Binding #Root.IsDetailOpen}" MasterWidth="350" Gap="0">
+        <!-- ===================== List ===================== -->
+        <ScrollViewer>
+            <StackPanel Margin="16,16,16,24" Spacing="12">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="{Binding Title}" Classes="title" />
+                        <TextBlock Classes="subtle" IsVisible="{Binding Staff.Count, Converter={x:Static m:Converters.Positive}}">
+                            <Run Text="{Binding Staff.Count}" />
+                            <Run Text="kişi" />
+                        </TextBlock>
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="add" Click="OnNew" Margin="10,0,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <c:LineIcon Data="{StaticResource IconPlus}" Width="20" Height="20" />
+                            <TextBlock Text="Yeni" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <StackPanel Spacing="8" IsVisible="{Binding !#Root.IsWide}">
+                    <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+                    <Border Classes="banner info" Margin="0" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
+                </StackPanel>
+
+                <Border Classes="card" Padding="0" ClipToBounds="True" IsVisible="{Binding Staff.Count, Converter={x:Static m:Converters.Positive}}">
+                    <ListBox Classes="rows" ItemsSource="{Binding Staff}" SelectedItem="{Binding Selected}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="app:StaffDto">
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                                    <Border Classes="avatar"><TextBlock Text="{Binding DisplayName, Converter={x:Static r:RandevuConverters.Initials}}" /></Border>
+                                    <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding DisplayName}" Classes="strong" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Title}" Classes="small" TextTrimming="CharacterEllipsis"
+                                                   IsVisible="{Binding Title, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                    </StackPanel>
+                                    <Border Grid.Column="2" Classes="status neutral" IsVisible="{Binding !IsActive}"><TextBlock Text="Pasif" /></Border>
+                                    <c:LineIcon Grid.Column="3" Data="{StaticResource IconChevronRight}" Width="16" Height="16" Margin="8,0,0,0"
+                                                Foreground="{StaticResource TextMutedBrush}" IsVisible="{Binding !#Root.IsWide}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Border>
+                <Border Classes="card" IsVisible="{Binding !Staff.Count}">
+                    <StackPanel Classes="empty" Margin="8,12">
+                        <c:LineIcon Data="{StaticResource IconStaff}" Width="32" Height="32" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" />
+                        <TextBlock Text="Henüz kimse eklenmedi." Classes="section" FontSize="16" />
+                        <TextBlock Text="Randevu verebilmek için en az bir kişi ekleyin: adı, çalışma saatleri ve verdiği hizmetler." Classes="muted" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Phone: leave and closures at a glance (added from a person's page) -->
+                <Border Classes="card" IsVisible="{Binding !#Root.IsWide}">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="İzinler ve kapalı günler" Classes="section" />
+                        <TextBlock Text="Önümüzdeki 120 gün için kayıt yok. İzin veya kapalı gün eklemek için listeden bir kişiyi açın." Classes="muted"
+                                   IsVisible="{Binding !Exceptions.Count}" />
+                        <ItemsControl ItemsSource="{Binding Exceptions}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="app:ScheduleExceptionDto">
+                                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,8">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding TargetName, TargetNullValue='Tüm işletme'}" Classes="strong" />
+                                            <TextBlock Classes="small">
+                                                <Run Text="{Binding StartLocal, Converter={x:Static m:Converters.Date}, ConverterParameter=datetime}" />
+                                                <Run Text="–" />
+                                                <Run Text="{Binding EndLocal, Converter={x:Static m:Converters.Date}, ConverterParameter=datetime}" />
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding Note}" Classes="muted" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+                <Border Height="{DynamicResource SafeBottomHeight}" IsVisible="{Binding $parent[v:ShellView].IsWide}" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ===================== A person (or a new one) ===================== -->
+        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="{Binding #Root.DetailBorder}">
+            <ScrollViewer x:Name="DetailScroll">
+                <StackPanel Margin="16,10,16,24" Spacing="12">
+                    <Button Classes="back" Click="OnBack" IsVisible="{Binding !#Root.IsWide}">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <c:LineIcon Data="{StaticResource IconChevronLeft}" Width="20" Height="20" />
+                            <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Grid ColumnDefinitions="Auto,*" Margin="0,6,0,0">
+                        <Border Classes="avatar" Width="52" Height="52" CornerRadius="26" Margin="0,0,14,0" IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}">
+                            <TextBlock Text="{Binding #Root.FormTitle, Converter={x:Static r:RandevuConverters.Initials}}" FontSize="18" />
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding #Root.FormTitle}" Classes="title" FontSize="22" />
+                            <TextBlock Text="{Binding StaffTitle}" Classes="subtle" IsVisible="{Binding StaffTitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        </StackPanel>
+                    </Grid>
+                    <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+                    <Border Classes="banner info" Margin="0" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
+
+                    <!-- Details -->
+                    <Border Classes="card" Padding="16,4,16,12">
+                        <StackPanel>
+                            <r:TileGrid MinTileWidth="200" MaxColumns="3" Gap="10">
+                                <StackPanel>
+                                    <TextBlock Text="AD SOYAD" Classes="label" />
+                                    <TextBox Text="{Binding DisplayName}" TextInputOptions.ContentType="Name" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="UNVAN" Classes="label" />
+                                    <TextBox Text="{Binding StaffTitle}" PlaceholderText="Ör. Lazer Uzmanı" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="TELEFON" Classes="label" />
+                                    <TextBox Text="{Binding Phone}" TextInputOptions.ContentType="Number" />
+                                </StackPanel>
+                            </r:TileGrid>
+                            <CheckBox Content="Aktif (listelerde seçilebilir)" IsChecked="{Binding IsActive}" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Working hours -->
+                    <Border Classes="card" Padding="16,12">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Çalışma saatleri" Classes="section" />
+                            <CheckBox Content="İşletmenin çalışma saatlerini kullan" IsChecked="{Binding UseBusinessHours}" />
+                            <ItemsControl ItemsSource="{Binding Hours}" IsVisible="{Binding !UseBusinessHours}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="pg:DayHoursRow">
+                                        <Grid ColumnDefinitions="*,8,84,6,Auto,6,84" Margin="0,4">
+                                            <CheckBox Content="{Binding Name}" IsChecked="{Binding IsWorking}" />
+                                            <TextBox Grid.Column="2" Text="{Binding Start}" IsEnabled="{Binding IsWorking}" HorizontalContentAlignment="Center" TextInputOptions.ContentType="Number" />
+                                            <TextBlock Grid.Column="4" Text="–" VerticalAlignment="Center" Classes="subtle" />
+                                            <TextBox Grid.Column="6" Text="{Binding End}" IsEnabled="{Binding IsWorking}" HorizontalContentAlignment="Center" TextInputOptions.ContentType="Number" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="Kendi saatleri olan kişinin randevuları yalnızca işaretli günlerde, bu saatler arasında verilir." Classes="muted"
+                                       IsVisible="{Binding !UseBusinessHours}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Services -->
+                    <Border Classes="card" Padding="16,12">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Verdiği hizmetler" Classes="section" />
+                            <TextBlock Text="Boş bırakılırsa tüm hizmetler." Classes="muted" />
+                            <ItemsControl ItemsSource="{Binding ServiceChoices}" Margin="0,4,0,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><r:TileGrid MinTileWidth="190" MaxColumns="3" Gap="4" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="pg:ServiceChoice">
+                                        <CheckBox IsChecked="{Binding IsSelected}">
+                                            <TextBlock Text="{Binding Service.Name}" TextWrapping="Wrap" />
+                                        </CheckBox>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Button Classes="primary" Command="{Binding SaveCommand}" HorizontalAlignment="Stretch">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <c:LineIcon Data="{StaticResource IconCheck}" Width="20" Height="20" />
+                            <TextBlock Text="Kaydet" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Leave and closures -->
+                    <Border Classes="card" Padding="16,12" Margin="0,8,0,0">
+                        <StackPanel>
+                            <TextBlock Text="İzinler ve kapalı günler" Classes="section" />
+                            <TextBlock Text="İzin seçili kişi içindir; tüm işletme kapalıysa aşağıdaki kutuyu işaretleyin." Classes="muted" Margin="0,4,0,0" />
+                            <Grid ColumnDefinitions="*,10,*">
+                                <StackPanel>
+                                    <TextBlock Text="BAŞLANGIÇ" Classes="label" />
+                                    <CalendarDatePicker SelectedDate="{Binding LeaveFrom}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="BİTİŞ" Classes="label" />
+                                    <CalendarDatePicker SelectedDate="{Binding LeaveTo}" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Text="AÇIKLAMA" Classes="label" />
+                            <TextBox Text="{Binding LeaveNote}" PlaceholderText="Ör. Yıllık izin" />
+                            <CheckBox IsChecked="{Binding LeaveIsBusinessClosure}" Margin="0,8,0,0">
+                                <TextBlock Text="Tüm işletme kapalı (resmî tatil / kapalı gün) — seçili kişi yerine" TextWrapping="Wrap" />
+                            </CheckBox>
+                            <Button Content="Ekle" Command="{Binding AddLeaveCommand}" HorizontalAlignment="Stretch" Margin="0,8,0,0" />
+
+                            <TextBlock Text="ÖNÜMÜZDEKİ KAYITLAR" Classes="label" Margin="2,18,0,2" IsVisible="{Binding Exceptions.Count, Converter={x:Static m:Converters.Positive}}" />
+                            <ItemsControl ItemsSource="{Binding Exceptions}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="app:ScheduleExceptionDto">
+                                        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,8">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding TargetName, TargetNullValue='Tüm işletme'}" Classes="strong" />
+                                                    <TextBlock Classes="small" TextWrapping="Wrap">
+                                                        <Run Text="{Binding StartLocal, Converter={x:Static m:Converters.Date}, ConverterParameter=datetime}" />
+                                                        <Run Text="–" />
+                                                        <Run Text="{Binding EndLocal, Converter={x:Static m:Converters.Date}, ConverterParameter=datetime}" />
+                                                    </TextBlock>
+                                                    <TextBlock Text="{Binding Note}" Classes="muted" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Classes="ghost compact" Content="Kaldır" Foreground="{StaticResource DangerBrush}"
+                                                        Command="{Binding #Root.Vm.RemoveExceptionCommand}" CommandParameter="{Binding}" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                    <Border Height="{DynamicResource SafeBottomHeight}" IsVisible="{Binding $parent[v:ShellView].IsWide}" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </r:MasterDetail>
+</r:RandevuPage>

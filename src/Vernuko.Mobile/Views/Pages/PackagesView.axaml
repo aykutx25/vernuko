@@ -1,0 +1,197 @@
+<r:RandevuPage xmlns="https://github.com/avaloniaui"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:v="using:Vernuko.Mobile.Views"
+               xmlns:c="using:Vernuko.Mobile.Controls"
+               xmlns:m="using:Vernuko.Mobile"
+               xmlns:r="using:Vernuko.Mobile.Randevu"
+               xmlns:pg="using:Vernuko.Presentation.Pages"
+               xmlns:app="using:Vernuko.Application"
+               x:Class="Vernuko.Mobile.Views.Pages.PackagesView"
+               x:Name="Root"
+               x:DataType="pg:PackagesViewModel">
+    <UserControl.Styles>
+        <StyleInclude Source="avares://Vernuko.Mobile/Views/Pages/RandevuStyles.axaml" />
+        <Style Selector="ProgressBar.sessions">
+            <Setter Property="MinHeight" Value="6" />
+            <Setter Property="Height" Value="6" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+            <Setter Property="Background" Value="{StaticResource NeutralSoftBrush}" />
+            <Setter Property="MinWidth" Value="0" />
+        </Style>
+    </UserControl.Styles>
+
+    <r:MasterDetail IsWide="{Binding #Root.IsWide}" ShowDetail="{Binding #Root.IsDetailOpen}" MasterWidth="400" Gap="0">
+        <!-- ===================== Packages ===================== -->
+        <ScrollViewer>
+            <StackPanel Margin="16,16,16,24" Spacing="12">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding Title}" Classes="title" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="add" Command="{Binding SellCommand}" Margin="10,0,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <c:LineIcon Data="{StaticResource IconPlus}" Width="20" Height="20" />
+                            <TextBlock Text="Paket satışı" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <Panel>
+                    <TextBox Classes="search" Text="{Binding SearchText}" PlaceholderText="Müşteri adı veya telefon" TextInputOptions.ContentType="Search" />
+                    <c:LineIcon Data="{StaticResource IconSearch}" Width="17" Height="17" HorizontalAlignment="Left" Margin="13,0,0,0" IsHitTestVisible="False"
+                                Foreground="{StaticResource TextMutedBrush}" />
+                </Panel>
+                <CheckBox Content="Yalnızca aktif paketler" IsChecked="{Binding ActiveOnly}" />
+                <StackPanel Spacing="8" IsVisible="{Binding !#Root.IsWide}">
+                    <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+                    <Border Classes="banner info" Margin="0" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
+                </StackPanel>
+
+                <Border Classes="card" Padding="0" ClipToBounds="True" IsVisible="{Binding Items.Count, Converter={x:Static m:Converters.Positive}}">
+                    <ListBox Classes="rows" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="app:CustomerPackageDto">
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+                                    <TextBlock Text="{Binding CustomerName}" Classes="strong" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Row="1" Text="{Binding Label}" Classes="small" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                    <StackPanel Grid.Column="1" Grid.RowSpan="2" Margin="12,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding RemainingSessions}" Classes="big" FontSize="20" HorizontalAlignment="Right" />
+                                        <TextBlock Text="kalan" Classes="caption" HorizontalAlignment="Right" />
+                                    </StackPanel>
+                                    <Grid Grid.Row="2" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                                        <ProgressBar Classes="sessions" Value="{Binding UsedSessions}" Maximum="{Binding TotalSessions}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding StatusName}" Classes="small" FontSize="12" Margin="10,0,0,0" />
+                                    </Grid>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Border>
+                <Border Classes="card" IsVisible="{Binding !Items.Count}">
+                    <StackPanel Classes="empty" Margin="8,12">
+                        <c:LineIcon Data="{StaticResource IconBox}" Width="32" Height="32" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" />
+                        <TextBlock Text="Paket bulunamadı." Classes="section" FontSize="16" />
+                        <TextBlock Text="Aramayı değiştirin, “Yalnızca aktif paketler” seçimini kaldırın ya da yeni bir paket satın." Classes="muted" />
+                    </StackPanel>
+                </Border>
+                <Border Height="{DynamicResource SafeBottomHeight}" IsVisible="{Binding $parent[v:ShellView].IsWide}" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ===================== A package ===================== -->
+        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="{Binding #Root.DetailBorder}">
+            <ScrollViewer x:Name="DetailScroll">
+                <StackPanel Margin="16,10,16,24" Spacing="12">
+                    <Button Classes="back" Click="OnBack" IsVisible="{Binding !#Root.IsWide}">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <c:LineIcon Data="{StaticResource IconChevronLeft}" Width="20" Height="20" />
+                            <TextBlock Text="Paketler" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+                    <Border Classes="banner info" Margin="0" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
+
+                    <!-- iPad, nothing picked -->
+                    <Border Classes="card" IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNull}}" Margin="0,6,0,0">
+                        <StackPanel Classes="empty" Margin="8,24">
+                            <c:LineIcon Data="{StaticResource IconBox}" Width="34" Height="34" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" />
+                            <TextBlock Text="Ayrıntı için listeden bir paket seçin." Classes="section" FontSize="16" />
+                            <TextBlock Text="Kalan seansları, seans geçmişini görür; düzeltme, dondurma, süre uzatma ve iptal yaparsınız." Classes="muted" />
+                        </StackPanel>
+                    </Border>
+
+                    <Panel DataContext="{Binding Selected}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <StackPanel Spacing="12" x:DataType="app:CustomerPackageDto">
+                            <Border Classes="card">
+                                <StackPanel Spacing="4">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{Binding CustomerName}" Classes="subtle" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <Border Grid.Column="1" Classes="status neutral"><TextBlock Text="{Binding StatusName}" /></Border>
+                                    </Grid>
+                                    <TextBlock Text="{Binding Label}" Classes="title" FontSize="21" />
+                                    <UniformGrid Columns="3" Margin="0,12,0,4">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding TotalSessions}" Classes="big" />
+                                            <TextBlock Text="Toplam" Classes="small" />
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding UsedSessions}" Classes="big" />
+                                            <TextBlock Text="Kullanılan" Classes="small" />
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding RemainingSessions}" Classes="big" Foreground="{StaticResource SuccessBrush}" />
+                                            <TextBlock Text="Kalan" Classes="small" />
+                                        </StackPanel>
+                                    </UniformGrid>
+                                    <ProgressBar Classes="sessions" Value="{Binding UsedSessions}" Maximum="{Binding TotalSessions}" Margin="0,4,0,6" />
+                                    <Border Classes="divider" Margin="0,6,0,2" />
+                                    <Grid Classes="line" ColumnDefinitions="120,*">
+                                        <TextBlock Text="Hizmet" Classes="subtle" />
+                                        <TextBlock Grid.Column="1" Text="{Binding ServiceName}" />
+                                    </Grid>
+                                    <Grid Classes="line" ColumnDefinitions="120,*">
+                                        <TextBlock Text="Planlı randevu" Classes="subtle" />
+                                        <TextBlock Grid.Column="1" Text="{Binding UpcomingBooked}" />
+                                    </Grid>
+                                    <Grid Classes="line" ColumnDefinitions="120,*">
+                                        <TextBlock Text="Satış" Classes="subtle" />
+                                        <TextBlock Grid.Column="1" Text="{Binding PurchasedAtUtc, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-date}" />
+                                    </Grid>
+                                    <Grid Classes="line" ColumnDefinitions="120,*">
+                                        <TextBlock Text="Geçerlilik" Classes="subtle" />
+                                        <TextBlock Grid.Column="1" Text="{Binding ExpiresAtUtc, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-date}"
+                                                   IsVisible="{Binding ExpiresAtUtc, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                        <TextBlock Grid.Column="1" Text="Süresiz" IsVisible="{Binding ExpiresAtUtc, Converter={x:Static ObjectConverters.IsNull}}" />
+                                    </Grid>
+                                    <Grid Classes="line" ColumnDefinitions="120,*">
+                                        <TextBlock Text="Fiyat" Classes="subtle" />
+                                        <TextBlock Grid.Column="1" Text="{Binding PriceMinor, Converter={x:Static m:Converters.Money}}" Classes="amount" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="card" IsVisible="{Binding #Root.Vm.CanAdjust, FallbackValue=False}">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="İşlemler" Classes="section" />
+                                    <r:TileGrid MinTileWidth="140" MaxColumns="2" Gap="8">
+                                        <Button Content="Seans düzelt" Command="{Binding #Root.Vm.AdjustCommand}" HorizontalAlignment="Stretch" />
+                                        <Button Content="Dondur / Aç" Command="{Binding #Root.Vm.ToggleFreezeCommand}" HorizontalAlignment="Stretch" />
+                                        <Button Content="Süre uzat" Command="{Binding #Root.Vm.ExtendCommand}" HorizontalAlignment="Stretch" />
+                                        <Button Classes="danger" Content="İptal" Command="{Binding #Root.Vm.CancelPackageCommand}" HorizontalAlignment="Stretch" />
+                                    </r:TileGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="card" Padding="0" ClipToBounds="True">
+                                <StackPanel>
+                                    <TextBlock Text="Seans geçmişi" Classes="section" Margin="16,14,16,8" />
+                                    <TextBlock Text="Henüz seans hareketi yok." Classes="muted" Margin="16,0,16,14" IsVisible="{Binding !#Root.Vm.Ledger.Count, FallbackValue=False}" />
+                                    <ItemsControl ItemsSource="{Binding #Root.Vm.Ledger}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="app:SessionLedgerDto">
+                                                <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,10">
+                                                    <Grid ColumnDefinitions="*,Auto">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding AtUtc, Converter={x:Static m:Converters.Date}, ConverterParameter=utc-datetime}" Classes="strong" />
+                                                            <TextBlock Classes="small" TextWrapping="Wrap">
+                                                                <Run Text="{Binding KindName}" />
+                                                                <Run Text="·" />
+                                                                <Run Text="{Binding UserName}" />
+                                                            </TextBlock>
+                                                            <TextBlock Text="{Binding Reason}" Classes="muted" IsVisible="{Binding Reason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Delta, Converter={x:Static r:RandevuConverters.SessionDelta}}" Classes="big" FontSize="18"
+                                                                   VerticalAlignment="Center" Margin="10,0,0,0" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Panel>
+                    <Border Height="{DynamicResource SafeBottomHeight}" IsVisible="{Binding $parent[v:ShellView].IsWide}" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </r:MasterDetail>
+</r:RandevuPage>

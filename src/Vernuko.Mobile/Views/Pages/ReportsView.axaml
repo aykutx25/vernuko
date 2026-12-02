@@ -1,0 +1,182 @@
+<r:RandevuPage xmlns="https://github.com/avaloniaui"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:v="using:Vernuko.Mobile.Views"
+               xmlns:c="using:Vernuko.Mobile.Controls"
+               xmlns:m="using:Vernuko.Mobile"
+               xmlns:r="using:Vernuko.Mobile.Randevu"
+               xmlns:pg="using:Vernuko.Presentation.Pages"
+               xmlns:app="using:Vernuko.Application"
+               x:Class="Vernuko.Mobile.Views.Pages.ReportsView"
+               x:Name="Root"
+               x:DataType="pg:ReportsViewModel">
+    <UserControl.Styles>
+        <StyleInclude Source="avares://Vernuko.Mobile/Views/Pages/RandevuStyles.axaml" />
+        <Style Selector="ProgressBar.share">
+            <Setter Property="MinHeight" Value="6" />
+            <Setter Property="Height" Value="6" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Background" Value="{StaticResource NeutralSoftBrush}" />
+            <Setter Property="MinWidth" Value="0" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer>
+        <StackPanel Margin="16,16,16,24" Spacing="14">
+            <TextBlock Text="{Binding Title}" Classes="title" />
+            <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+
+            <!-- Period -->
+            <Border Classes="segments">
+                <UniformGrid Rows="1">
+                    <Button Classes="seg" Content="Bugün" Click="OnRange" Tag="today" Classes.selected="{Binding #Root.Range, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=today}" />
+                    <Button Classes="seg" Content="Bu hafta" Click="OnRange" Tag="week" Classes.selected="{Binding #Root.Range, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=week}" />
+                    <Button Classes="seg" Content="Bu ay" Click="OnRange" Tag="month" Classes.selected="{Binding #Root.Range, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=month}" />
+                    <Button Classes="seg" Content="Geçen ay" Click="OnRange" Tag="lastMonth" Classes.selected="{Binding #Root.Range, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=lastMonth}" />
+                </UniformGrid>
+            </Border>
+            <Grid ColumnDefinitions="*,8,*,8,Auto">
+                <CalendarDatePicker SelectedDate="{Binding From}" ToolTip.Tip="Başlangıç" />
+                <CalendarDatePicker Grid.Column="2" SelectedDate="{Binding To}" ToolTip.Tip="Bitiş" />
+                <Button Grid.Column="4" Classes="primary compact" Content="Göster" Click="OnShow" MinHeight="48" Padding="16,8" />
+            </Grid>
+
+            <!-- Numbers -->
+            <r:TileGrid MinTileWidth="175" MaxColumns="4" Gap="10">
+                <Border Classes="card" Padding="14,12" DataContext="{Binding Report}">
+                    <StackPanel x:DataType="app:PeriodReport">
+                        <TextBlock Text="{Binding TotalAppointments, FallbackValue='–'}" Classes="big" />
+                        <TextBlock Text="Toplam randevu" Classes="small" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card" Padding="14,12" DataContext="{Binding Report}">
+                    <StackPanel x:DataType="app:PeriodReport">
+                        <TextBlock Text="{Binding Completed, FallbackValue='–'}" Classes="big" Foreground="{StaticResource SuccessBrush}" />
+                        <TextBlock Text="Tamamlanan" Classes="small" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card" Padding="14,12">
+                    <StackPanel>
+                        <TextBlock Text="{Binding CancellationText}" Classes="big" />
+                        <TextBlock Text="İptal oranı" Classes="small" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card" Padding="14,12">
+                    <StackPanel>
+                        <TextBlock Text="{Binding NoShowText}" Classes="big" />
+                        <TextBlock Text="Gelmeme oranı" Classes="small" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card" Padding="14,12" DataContext="{Binding Report}">
+                    <StackPanel x:DataType="app:PeriodReport">
+                        <TextBlock Text="{Binding PackagesSold, FallbackValue='–'}" Classes="big" />
+                        <TextBlock Text="Satılan paket" Classes="small" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card" Padding="14,12" DataContext="{Binding Report}">
+                    <StackPanel x:DataType="app:PeriodReport">
+                        <TextBlock Text="{Binding SessionsConsumed, FallbackValue='–'}" Classes="big" />
+                        <TextBlock Text="Kullanılan seans" Classes="small" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card" Padding="14,12">
+                    <StackPanel>
+                        <TextBlock Text="{Binding CollectedText}" Classes="big" FontSize="20" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="Tahsilat (net)" Classes="small" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card" Padding="14,12">
+                    <StackPanel>
+                        <TextBlock Text="{Binding OutstandingText}" Classes="big" FontSize="20" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="Toplam açık bakiye" Classes="small" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+            </r:TileGrid>
+
+            <!-- Who and what -->
+            <r:TileGrid MinTileWidth="300" MaxColumns="2" Gap="14">
+                <Border Classes="card">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Personel yoğunluğu (tamamlanan)" Classes="section" Margin="0,0,0,6" />
+                        <TextBlock Text="Bu dönemde tamamlanan randevu yok." Classes="muted" IsVisible="{Binding !ByStaff.Count}" />
+                        <ItemsControl ItemsSource="{Binding ByStaff}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="pg:ReportLine">
+                                    <StackPanel Margin="0,5" Spacing="5">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Count}" Classes="amount" Margin="10,0,0,0" />
+                                        </Grid>
+                                        <ProgressBar Classes="share" Value="{Binding Count}" Maximum="{Binding #Root.StaffMax}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+                <Border Classes="card">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Hizmet yoğunluğu (tamamlanan)" Classes="section" Margin="0,0,0,6" />
+                        <TextBlock Text="Bu dönemde tamamlanan randevu yok." Classes="muted" IsVisible="{Binding !ByService.Count}" />
+                        <ItemsControl ItemsSource="{Binding ByService}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="pg:ReportLine">
+                                    <StackPanel Margin="0,5" Spacing="5">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Count}" Classes="amount" Margin="10,0,0,0" />
+                                        </Grid>
+                                        <ProgressBar Classes="share" Value="{Binding Count}" Maximum="{Binding #Root.ServiceMax}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </r:TileGrid>
+
+            <!-- Commissions (financial permission) -->
+            <Border Classes="card" Padding="0" ClipToBounds="True" IsVisible="{Binding ShowCommission}">
+                <StackPanel>
+                    <Grid ColumnDefinitions="*,Auto" Margin="16,14,16,6">
+                        <TextBlock Text="Personel primleri" Classes="section" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Classes="amount" VerticalAlignment="Center" Margin="10,0,0,0">
+                            <Run Text="Toplam:" FontWeight="Normal" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <Run Text="{Binding CommissionTotalText}" />
+                        </TextBlock>
+                    </Grid>
+                    <Panel DataContext="{Binding Commission}">
+                        <StackPanel x:DataType="app:CommissionReport">
+                            <TextBlock Text="Bu dönemde prim yok." Classes="muted" Margin="16,0,16,8" IsVisible="{Binding !Totals.Count, FallbackValue=True}" />
+                            <ItemsControl ItemsSource="{Binding Totals}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="app:StaffCommissionTotal">
+                                        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,10">
+                                            <StackPanel Spacing="3">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Text="{Binding StaffName}" Classes="strong" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding TotalMinor, Converter={x:Static m:Converters.Money}}" Classes="amount" Margin="10,0,0,0" />
+                                                </Grid>
+                                                <TextBlock Classes="small" TextWrapping="Wrap">
+                                                    <Run Text="Hizmet" />
+                                                    <Run Text="{Binding ServiceMinor, Converter={x:Static m:Converters.Money}}" />
+                                                    <Run Text="· Paket satış" />
+                                                    <Run Text="{Binding PackageSaleMinor, Converter={x:Static m:Converters.Money}}" />
+                                                    <Run Text="· Ürün satış" />
+                                                    <Run Text="{Binding ProductSaleMinor, Converter={x:Static m:Converters.Money}}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Panel>
+                    <TextBlock Classes="muted" Margin="16,8,16,14" Text="Primler işlem anında geçerli kurala göre hesaplanır ve sonradan değiştirilemez. Kurallar: Ayarlar › Prim kuralları." />
+                </StackPanel>
+            </Border>
+            <TextBlock Classes="muted" Text="Finansal tutarlar yalnızca finansal rapor yetkisi olan kullanıcılara gösterilir." />
+            <Border Height="{DynamicResource SafeBottomHeight}" IsVisible="{Binding $parent[v:ShellView].IsWide}" />
+        </StackPanel>
+    </ScrollViewer>
+</r:RandevuPage>

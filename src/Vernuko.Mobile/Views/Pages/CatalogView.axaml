@@ -1,0 +1,293 @@
+<r:RandevuPage xmlns="https://github.com/avaloniaui"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:v="using:Vernuko.Mobile.Views"
+               xmlns:c="using:Vernuko.Mobile.Controls"
+               xmlns:m="using:Vernuko.Mobile"
+               xmlns:r="using:Vernuko.Mobile.Randevu"
+               xmlns:pg="using:Vernuko.Presentation.Pages"
+               xmlns:app="using:Vernuko.Application"
+               x:Class="Vernuko.Mobile.Views.Pages.CatalogView"
+               x:Name="Root"
+               x:DataType="pg:CatalogViewModel">
+    <UserControl.Styles>
+        <StyleInclude Source="avares://Vernuko.Mobile/Views/Pages/RandevuStyles.axaml" />
+    </UserControl.Styles>
+
+    <r:MasterDetail IsWide="{Binding #Root.IsWide}" ShowDetail="{Binding #Root.IsDetailOpen}" MasterWidth="380" Gap="0">
+        <!-- ===================== Lists ===================== -->
+        <ScrollViewer>
+            <StackPanel Margin="16,16,16,24" Spacing="12">
+                <TextBlock Text="{Binding Title}" Classes="title" />
+                <Border Classes="banner warn" Margin="0" IsVisible="{Binding !CanManage}">
+                    <TextBlock Text="Bu bölümü görüntüleyebilirsiniz; değişiklik için yönetici yetkisi gerekir." />
+                </Border>
+                <StackPanel Spacing="8" IsVisible="{Binding !#Root.IsWide}">
+                    <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+                    <Border Classes="banner info" Margin="0" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
+                </StackPanel>
+
+                <!-- Services / labour -->
+                <Grid ColumnDefinitions="*,Auto" Margin="2,6,0,0">
+                    <TextBlock Classes="subtle" VerticalAlignment="Center">
+                        <Run Text="{Binding Services.Count}" />
+                        <Run Text="kayıt" />
+                    </TextBlock>
+                    <Button Grid.Column="1" Classes="ghost compact" Click="OnNewService" IsVisible="{Binding CanManage}">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <c:LineIcon Data="{StaticResource IconPlus}" Width="17" Height="17" />
+                            <TextBlock Text="Yeni" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <Border Classes="card" Padding="0" ClipToBounds="True">
+                    <Panel>
+                        <TextBlock Text="Henüz kayıt yok. Sağ üstteki “Yeni” ile ekleyin." Classes="muted" Margin="16" IsVisible="{Binding !Services.Count}" />
+                        <ListBox Classes="rows" ItemsSource="{Binding Services}" SelectedItem="{Binding SelectedService}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="app:ServiceDto">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                            <TextBlock Text="{Binding Name}" Classes="strong" TextTrimming="CharacterEllipsis" />
+                                            <Grid ColumnDefinitions="Auto,*" Margin="0,2,0,0">
+                                                <TextBlock Classes="small" Margin="0,0,10,0" IsVisible="{Binding #Root.Vm.IsAppointmentMode, FallbackValue=True}">
+                                                    <Run Text="{Binding DurationMinutes}" />
+                                                    <Run Text="dk" />
+                                                </TextBlock>
+                                                <TextBlock Grid.Column="1" Text="{Binding Category}" Classes="small" TextTrimming="CharacterEllipsis" />
+                                            </Grid>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="3">
+                                            <TextBlock Text="{Binding DisplayPrice}" Classes="amount" HorizontalAlignment="Right" />
+                                            <Border Classes="status neutral" HorizontalAlignment="Right" IsVisible="{Binding !IsActive}"><TextBlock Text="Pasif" /></Border>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Panel>
+                </Border>
+
+                <!-- Rooms and devices (Randevu) -->
+                <StackPanel Spacing="12" IsVisible="{Binding IsAppointmentMode}">
+                    <Grid ColumnDefinitions="*,Auto" Margin="2,10,0,0">
+                        <TextBlock Classes="section" VerticalAlignment="Center">
+                            <Run Text="Odalar ve Cihazlar" />
+                            <Run Text="{Binding Resources.Count, Converter={x:Static m:Converters.CountOrEmpty}}" Foreground="{StaticResource TextMutedBrush}" FontWeight="Normal" />
+                        </TextBlock>
+                        <Button Grid.Column="1" Classes="ghost compact" Click="OnNewResource" IsVisible="{Binding CanManage}">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <c:LineIcon Data="{StaticResource IconPlus}" Width="17" Height="17" />
+                                <TextBlock Text="Yeni" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <Border Classes="card" Padding="0" ClipToBounds="True">
+                        <Panel>
+                            <TextBlock Text="Oda veya cihaz yok. Aynı anda tek randevuya ayrılabilen yerleri ekleyin." Classes="muted" Margin="16" IsVisible="{Binding !Resources.Count}" />
+                            <ListBox Classes="rows" ItemsSource="{Binding Resources}" SelectedItem="{Binding SelectedResource}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="app:ResourceDto">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Border Width="36" Height="36" CornerRadius="18" Background="{StaticResource NeutralSoftBrush}" VerticalAlignment="Center">
+                                                <c:LineIcon Data="{StaticResource IconRoom}" Width="18" Height="18" HorizontalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" Classes="strong" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding KindName}" Classes="small" />
+                                            </StackPanel>
+                                            <Border Grid.Column="2" Classes="status neutral" IsVisible="{Binding !IsActive}"><TextBlock Text="Pasif" /></Border>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Panel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Package definitions -->
+                <StackPanel Spacing="12" IsVisible="{Binding ShowPackages}">
+                    <Grid ColumnDefinitions="*,Auto" Margin="2,10,0,0">
+                        <TextBlock Classes="section" VerticalAlignment="Center">
+                            <Run Text="Paket tanımları" />
+                            <Run Text="{Binding Templates.Count, Converter={x:Static m:Converters.CountOrEmpty}}" Foreground="{StaticResource TextMutedBrush}" FontWeight="Normal" />
+                        </TextBlock>
+                        <Button Grid.Column="1" Classes="ghost compact" Click="OnNewTemplate" IsVisible="{Binding CanManage}">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <c:LineIcon Data="{StaticResource IconPlus}" Width="17" Height="17" />
+                                <TextBlock Text="Yeni" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <Border Classes="card" Padding="0" ClipToBounds="True">
+                        <Panel>
+                            <TextBlock Text="Paket tanımı yok. Sık satılan seans paketlerini (ör. 8 seans lazer) burada tanımlayın; satışta hazır gelir."
+                                       Classes="muted" Margin="16" IsVisible="{Binding !Templates.Count}" />
+                            <ListBox Classes="rows" ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="app:PackageTemplateDto">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <TextBlock Text="{Binding Name}" Classes="strong" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Classes="small" TextTrimming="CharacterEllipsis">
+                                                    <Run Text="{Binding ServiceName}" />
+                                                    <Run Text="·" />
+                                                    <Run Text="{Binding SessionCount}" />
+                                                    <Run Text="seans" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="3">
+                                                <TextBlock Text="{Binding PriceMinor, Converter={x:Static m:Converters.Money}}" Classes="amount" HorizontalAlignment="Right" />
+                                                <Border Classes="status neutral" HorizontalAlignment="Right" IsVisible="{Binding !IsActive}"><TextBlock Text="Pasif" /></Border>
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Panel>
+                    </Border>
+                </StackPanel>
+                <Border Height="{DynamicResource SafeBottomHeight}" IsVisible="{Binding $parent[v:ShellView].IsWide}" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ===================== The form of the picked (or new) item ===================== -->
+        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="{Binding #Root.DetailBorder}">
+            <ScrollViewer x:Name="DetailScroll">
+                <StackPanel Margin="16,10,16,24" Spacing="12">
+                    <Button Classes="back" Click="OnBack" IsVisible="{Binding !#Root.IsWide}">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <c:LineIcon Data="{StaticResource IconChevronLeft}" Width="20" Height="20" />
+                            <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <StackPanel Spacing="2" Margin="0,6,0,0">
+                        <TextBlock Text="{Binding #Root.FormKind}" Classes="caption" />
+                        <TextBlock Text="{Binding #Root.FormTitle}" Classes="title" FontSize="22" />
+                    </StackPanel>
+                    <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+                    <Border Classes="banner info" Margin="0" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
+
+                    <!-- Service / labour item -->
+                    <StackPanel Spacing="12" IsVisible="{Binding #Root.Form, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=service}">
+                        <Border Classes="card" Padding="16,4,16,14">
+                            <StackPanel>
+                                <TextBlock Text="AD" Classes="label" />
+                                <TextBox Text="{Binding ServiceName}" />
+                                <TextBlock Text="KATEGORİ" Classes="label" />
+                                <TextBox Text="{Binding ServiceCategory}" PlaceholderText="Ör. Cilt bakımı" />
+                                <r:TileGrid MinTileWidth="120" MaxColumns="2" Gap="10">
+                                    <StackPanel IsVisible="{Binding IsAppointmentMode}">
+                                        <TextBlock Text="SÜRE (dk)" Classes="label" />
+                                        <TextBox Text="{Binding ServiceDuration}" TextInputOptions.ContentType="Number" />
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock Text="FİYAT (₺)" Classes="label" />
+                                        <TextBox Text="{Binding ServicePrice}" TextInputOptions.ContentType="Number" />
+                                    </StackPanel>
+                                </r:TileGrid>
+                                <Grid ColumnDefinitions="*,10,*" IsVisible="{Binding IsAppointmentMode}">
+                                    <StackPanel>
+                                        <TextBlock Text="HAZIRLIK (dk)" Classes="label" />
+                                        <TextBox Text="{Binding ServicePrep}" TextInputOptions.ContentType="Number" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="TEMİZLİK (dk)" Classes="label" />
+                                        <TextBox Text="{Binding ServiceCleanup}" TextInputOptions.ContentType="Number" />
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel IsVisible="{Binding IsAppointmentMode}">
+                                    <TextBlock Text="GEREKEN KAYNAK" Classes="label" />
+                                    <ComboBox ItemsSource="{Binding RequirementOptions}" SelectedItem="{Binding ServiceRequires}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                                </StackPanel>
+                                <CheckBox Content="Aktif" IsChecked="{Binding ServiceActive}" Margin="0,10,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="card" Padding="16,12" IsVisible="{Binding ShowProcessing}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Bekleme süresi" Classes="section" />
+                                <TextBlock Text="Personel boşta, koltuk/oda dolu." Classes="muted" />
+                                <Grid ColumnDefinitions="72,10,*">
+                                    <TextBox Text="{Binding ServiceProcessingStart}" TextInputOptions.ContentType="Number" HorizontalContentAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text=". dakikadan sonra" VerticalAlignment="Center" />
+                                </Grid>
+                                <Grid ColumnDefinitions="72,10,*">
+                                    <TextBox Text="{Binding ServiceProcessingMinutes}" TextInputOptions.ContentType="Number" HorizontalContentAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="dakika bekleme" VerticalAlignment="Center" />
+                                </Grid>
+                                <TextBlock Classes="muted" Text="Ör. 90 dakikalık boya: 30. dakikadan sonra 40 dakika bekleme. Bu sürede uzman başka müşteriye randevu verebilir; koltuk dolu kalır. Bekleme yoksa 0 bırakın." />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="card" Padding="16,12" IsVisible="{Binding IsAppointmentMode}">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Yalnızca şu oda / cihazlarda" Classes="section" />
+                                <TextBlock Text="Oda veya cihaz tanımlı değil." Classes="muted" IsVisible="{Binding !ServiceResourceChoices.Count}" />
+                                <ItemsControl ItemsSource="{Binding ServiceResourceChoices}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><r:TileGrid MinTileWidth="200" MaxColumns="2" Gap="4" /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="pg:ResourceChoice">
+                                            <CheckBox IsChecked="{Binding IsSelected}">
+                                                <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                                            </CheckBox>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Classes="muted" Text="Hiçbiri işaretli değilse her oda/cihaz kullanılabilir. İşaretlenen türde (oda, cihaz) yalnızca işaretliler seçilebilir; ör. lazer → Lazer Odası 1-2 + Lazer Cihazı." />
+                            </StackPanel>
+                        </Border>
+
+                        <Button Classes="primary" Content="Kaydet" Command="{Binding SaveServiceCommand}" HorizontalAlignment="Stretch" IsEnabled="{Binding CanManage}" />
+                    </StackPanel>
+
+                    <!-- Room / device -->
+                    <StackPanel Spacing="12" IsVisible="{Binding #Root.Form, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=resource}">
+                        <Border Classes="card" Padding="16,4,16,14">
+                            <StackPanel>
+                                <TextBlock Text="AD" Classes="label" />
+                                <TextBox Text="{Binding ResourceName}" PlaceholderText="Ör. Lazer Odası 1" />
+                                <TextBlock Text="TÜR" Classes="label" />
+                                <ComboBox ItemsSource="{Binding KindOptions}" SelectedItem="{Binding ResourceKind}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                                <CheckBox Content="Aktif" IsChecked="{Binding ResourceActive}" Margin="0,10,0,0" />
+                                <TextBlock Classes="muted" Margin="0,6,0,0" Text="Aynı oda veya cihaz, çakışan saatlerde iki farklı randevuya atanamaz." />
+                            </StackPanel>
+                        </Border>
+                        <Button Classes="primary" Content="Kaydet" Command="{Binding SaveResourceCommand}" HorizontalAlignment="Stretch" IsEnabled="{Binding CanManage}" />
+                    </StackPanel>
+
+                    <!-- Package definition -->
+                    <StackPanel Spacing="12" IsVisible="{Binding #Root.Form, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=template}">
+                        <Border Classes="card" Padding="16,4,16,14">
+                            <StackPanel>
+                                <TextBlock Text="AD" Classes="label" />
+                                <TextBox Text="{Binding TemplateName}" PlaceholderText="Ör. Lazer Epilasyon 8 Seans" />
+                                <TextBlock Text="HİZMET" Classes="label" />
+                                <ComboBox ItemsSource="{Binding Services}" SelectedItem="{Binding TemplateService}" DisplayMemberBinding="{ReflectionBinding Name}" />
+                                <Grid ColumnDefinitions="*,10,*,10,*">
+                                    <StackPanel>
+                                        <TextBlock Text="SEANS" Classes="label" />
+                                        <TextBox Text="{Binding TemplateSessions}" TextInputOptions.ContentType="Number" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="FİYAT (₺)" Classes="label" />
+                                        <TextBox Text="{Binding TemplatePrice}" TextInputOptions.ContentType="Number" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="4">
+                                        <TextBlock Text="GÜN" Classes="label" />
+                                        <TextBox Text="{Binding TemplateValidity}" TextInputOptions.ContentType="Number" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="Gün: paketin geçerlilik süresi; boş bırakılırsa süresiz." Classes="muted" Margin="2,6,0,0" />
+                                <CheckBox Content="Aktif" IsChecked="{Binding TemplateActive}" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Button Classes="primary" Content="Kaydet" Command="{Binding SaveTemplateCommand}" HorizontalAlignment="Stretch" IsEnabled="{Binding CanManage}" />
+                    </StackPanel>
+                    <Border Height="{DynamicResource SafeBottomHeight}" IsVisible="{Binding $parent[v:ShellView].IsWide}" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </r:MasterDetail>
+</r:RandevuPage>

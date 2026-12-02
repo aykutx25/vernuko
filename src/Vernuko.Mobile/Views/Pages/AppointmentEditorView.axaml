@@ -1,0 +1,256 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:Vernuko.Mobile.Views"
+             xmlns:c="using:Vernuko.Mobile.Controls"
+             xmlns:m="using:Vernuko.Mobile"
+             xmlns:pg="using:Vernuko.Presentation.Pages"
+             xmlns:app="using:Vernuko.Application"
+             x:Class="Vernuko.Mobile.Views.Pages.AppointmentEditorView"
+             x:Name="Root"
+             x:DataType="pg:AppointmentEditorViewModel">
+    <UserControl.Styles>
+        <StyleInclude Source="avares://Vernuko.Mobile/Views/Pages/RandevuStyles.axaml" />
+        <Style Selector="Button.slot">
+            <Setter Property="MinWidth" Value="68" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="Margin" Value="0,0,8,8" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontFeatures" Value="+tnum" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+        </Style>
+        <Style Selector="Button.slot.selected">
+            <Setter Property="Background" Value="{StaticResource PrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.slot.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource PrimaryHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource PrimaryHoverBrush}" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+    </UserControl.Styles>
+
+    <DockPanel Background="{StaticResource AppBackgroundBrush}">
+        <!-- Header: title and close -->
+        <Border DockPanel.Dock="Top" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="*,Auto" Margin="16,6,6,6" MinHeight="48">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" Classes="section" FontSize="19" />
+                    <TextBlock Text="Önerilen saatlerden birini seçin ya da saati yazın." Classes="muted" FontSize="12.5" IsVisible="{Binding !IsReschedule}" />
+                    <TextBlock Text="Yeni tarih ve saati seçin; müşteri ve hizmet değişmez." Classes="muted" FontSize="12.5" IsVisible="{Binding IsReschedule}" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="icon" Command="{Binding CancelCommand}" ToolTip.Tip="Kapat">
+                    <c:LineIcon Data="{StaticResource IconClose}" Width="18" Height="18" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Footer: problems, cancel, save -->
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
+            <StackPanel Margin="16,10,16,10" Spacing="8">
+                <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+                <TextBlock Text="Kaydediliyor…" Classes="muted" IsVisible="{Binding IsBusy}" />
+                <Grid ColumnDefinitions="*,10,2*">
+                    <Button Content="Vazgeç" Command="{Binding CancelCommand}" HorizontalAlignment="Stretch" MinHeight="50" />
+                    <Button Grid.Column="2" Classes="primary" Command="{Binding SaveCommand}" HorizontalAlignment="Stretch">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <c:LineIcon Data="{StaticResource IconCheck}" Width="20" Height="20" />
+                            <TextBlock Text="Kaydet" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <Border Height="{DynamicResource SafeBottomHeight}" IsVisible="{Binding $parent[v:ShellView].IsWide}" Margin="0,-8,0,0" />
+            </StackPanel>
+        </Border>
+
+        <ScrollViewer x:Name="FormScroll">
+            <StackPanel Margin="16,2,16,24">
+                <!-- Customer -->
+                <TextBlock Text="MÜŞTERİ" Classes="label" />
+                <Panel>
+                    <TextBox Classes="search" Text="{Binding CustomerSearch}" PlaceholderText="Ad, telefon veya müşteri no ile ara…" IsReadOnly="{Binding IsReschedule}"
+                             TextInputOptions.ContentType="Search" />
+                    <c:LineIcon Data="{StaticResource IconSearch}" Width="17" Height="17" HorizontalAlignment="Left" Margin="13,0,0,0" IsHitTestVisible="False"
+                                Foreground="{StaticResource TextMutedBrush}" />
+                </Panel>
+                <ListBox Classes="suggest" ItemsSource="{Binding CustomerResults}" SelectedItem="{Binding SelectedCustomer}"
+                         IsVisible="{Binding CustomerResults.Count, Converter={x:Static m:Converters.Positive}}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="app:CustomerListItem">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{Binding FullName}" Classes="strong" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="1" Text="{Binding Phone}" Classes="small" VerticalAlignment="Center" Margin="10,0,0,0" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="4,8,0,0" IsVisible="{Binding SelectedCustomer, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <c:LineIcon Data="{StaticResource IconCheck}" Width="16" Height="16" Foreground="{StaticResource SuccessBrush}" />
+                    <TextBlock Classes="small" Foreground="{StaticResource SuccessBrush}" VerticalAlignment="Center" DataContext="{Binding SelectedCustomer}">
+                        <Run Text="Müşteri seçildi" />
+                        <Run Text="{Binding Phone}" x:DataType="app:CustomerListItem" Foreground="{StaticResource TextSecondaryBrush}" />
+                    </TextBlock>
+                </StackPanel>
+                <Button Classes="ghost compact" Command="{Binding StartAddCustomerCommand}" HorizontalAlignment="Left" Margin="-8,4,0,0">
+                    <Button.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Path="!IsAddingCustomer" />
+                            <Binding Path="!IsReschedule" />
+                        </MultiBinding>
+                    </Button.IsVisible>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <c:LineIcon Data="{StaticResource IconPlus}" Width="17" Height="17" />
+                        <TextBlock Text="Yeni müşteri ekle" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Border Classes="card" Padding="14,4,14,14" Margin="0,10,0,0" IsVisible="{Binding IsAddingCustomer}">
+                    <StackPanel>
+                        <Grid ColumnDefinitions="*,10,*">
+                            <StackPanel>
+                                <TextBlock Text="AD" Classes="label" />
+                                <TextBox Text="{Binding NewFirstName}" TextInputOptions.ContentType="Name" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="SOYAD" Classes="label" />
+                                <TextBox Text="{Binding NewLastName}" TextInputOptions.ContentType="Name" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Text="TELEFON" Classes="label" />
+                        <TextBox Text="{Binding NewPhone}" PlaceholderText="0532 123 45 67" TextInputOptions.ContentType="Number" />
+                        <Grid ColumnDefinitions="*,10,*" Margin="0,12,0,0">
+                            <Button Content="Vazgeç" Command="{Binding CancelAddCustomerCommand}" HorizontalAlignment="Stretch" />
+                            <Button Grid.Column="2" Classes="primary" Content="Müşteriyi kaydet" Command="{Binding AddCustomerCommand}" HorizontalAlignment="Stretch" MinHeight="44" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Service, staff -->
+                <TextBlock Text="HİZMET" Classes="label" />
+                <ComboBox ItemsSource="{Binding Services}" SelectedItem="{Binding SelectedService}" DisplayMemberBinding="{ReflectionBinding Name}" IsEnabled="{Binding !IsReschedule}" />
+                <TextBlock Text="PERSONEL" Classes="label" />
+                <ComboBox ItemsSource="{Binding Staff}" SelectedItem="{Binding SelectedStaff}" DisplayMemberBinding="{ReflectionBinding DisplayName}" />
+
+                <!-- Rooms / devices -->
+                <StackPanel IsVisible="{Binding Resources.Count, Converter={x:Static m:Converters.Positive}}">
+                    <TextBlock Text="ODA / CİHAZ" Classes="label" />
+                    <ItemsControl ItemsSource="{Binding Resources}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="pg:ResourceChoice">
+                                <CheckBox IsChecked="{Binding IsSelected}" Margin="0,0,16,0"
+                                          Command="{Binding #Root.Vm.ResourcesChangedCommand}">
+                                    <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                                </CheckBox>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding ResourceRuleText}" Classes="muted" Margin="2,2,0,0" IsVisible="{Binding HasResourceRule}" />
+                </StackPanel>
+
+                <!-- Date, time, length -->
+                <Grid ColumnDefinitions="*,8,88,8,76">
+                    <StackPanel>
+                        <TextBlock Text="TARİH" Classes="label" />
+                        <CalendarDatePicker SelectedDate="{Binding Date}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="SAAT" Classes="label" />
+                        <TextBox Text="{Binding Time}" PlaceholderText="14:30" TextInputOptions.ContentType="Number" HorizontalContentAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="SÜRE (dk)" Classes="label" />
+                        <TextBox Text="{Binding DurationMinutes}" TextInputOptions.ContentType="Number" HorizontalContentAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Free times -->
+                <TextBlock Text="UYGUN SAATLER" Classes="label" />
+                <ItemsControl ItemsSource="{Binding Slots}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="pg:SlotChoice">
+                            <Button Classes="slot" Content="{Binding Label}"
+                                    Command="{Binding #Root.Vm.PickSlotCommand}" CommandParameter="{Binding}">
+                                <Classes.selected>
+                                    <MultiBinding Converter="{x:Static ObjectConverters.AreAllEqual}">
+                                        <Binding Path="TimeText" />
+                                        <Binding Path="#Root.Vm.Time" />
+                                    </MultiBinding>
+                                </Classes.selected>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Classes="banner warn" Margin="0" IsVisible="{Binding NoSlots}">
+                    <TextBlock Text="Bu gün için uygun saat bulunamadı. Saati elle girebilirsiniz; çakışma varsa uyarılırsınız." />
+                </Border>
+
+                <!-- Session package -->
+                <StackPanel IsVisible="{Binding HasPackages}">
+                    <TextBlock Text="SEANS PAKETİ" Classes="label" />
+                    <ComboBox ItemsSource="{Binding Packages}" SelectedItem="{Binding SelectedPackage}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="app:CustomerPackageDto">
+                                <TextBlock TextTrimming="CharacterEllipsis">
+                                    <Run Text="{Binding Label}" />
+                                    <Run Text="— kalan" Foreground="{StaticResource TextSecondaryBrush}" />
+                                    <Run Text="{Binding RemainingSessions}" FontWeight="SemiBold" />
+                                </TextBlock>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Text="Seans, randevu tamamlandığında düşülür. İptal edilen randevu hak tüketmez." Classes="muted" Margin="2,6,0,0" />
+                </StackPanel>
+
+                <StackPanel IsVisible="{Binding ShowMeetingUrl}">
+                    <TextBlock Text="ÇEVRİM İÇİ GÖRÜŞME BAĞLANTISI (isteğe bağlı)" Classes="label" TextWrapping="Wrap" />
+                    <TextBox Text="{Binding MeetingUrl}" PlaceholderText="https://meet.google.com/… veya https://zoom.us/j/…" TextInputOptions.ContentType="Url" />
+                </StackPanel>
+
+                <StackPanel IsVisible="{Binding ShowBodyArea}">
+                    <TextBlock Text="BÖLGE" Classes="label" />
+                    <TextBox Text="{Binding BodyArea}" PlaceholderText="Ör. Bacak, Koltuk altı" />
+                </StackPanel>
+
+                <TextBlock Text="NOT" Classes="label" />
+                <TextBox Classes="multiline" Text="{Binding Notes}" PlaceholderText="Randevu notu (isteğe bağlı)" />
+
+                <!-- Repeat (new appointments) -->
+                <Border Classes="card" Padding="14,6,14,12" Margin="0,16,0,0" IsVisible="{Binding ShowRecurrence}">
+                    <StackPanel>
+                        <CheckBox Content="Tekrarlayan randevu" IsChecked="{Binding IsRecurring}" />
+                        <StackPanel IsVisible="{Binding IsRecurring}" Spacing="8" Margin="0,4,0,0">
+                            <Grid ColumnDefinitions="64,8,64,8,*">
+                                <TextBlock Text="Her" VerticalAlignment="Center" />
+                                <TextBox Grid.Column="2" Text="{Binding RecurrenceInterval}" TextInputOptions.ContentType="Number" HorizontalContentAlignment="Center" />
+                                <ComboBox Grid.Column="4" ItemsSource="{Binding FrequencyOptions}" SelectedItem="{Binding Frequency}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                            </Grid>
+                            <Grid ColumnDefinitions="64,8,64,8,*">
+                                <TextBlock Text="toplam" VerticalAlignment="Center" />
+                                <TextBox Grid.Column="2" Text="{Binding RecurrenceCount}" TextInputOptions.ContentType="Number" HorizontalContentAlignment="Center" />
+                                <TextBlock Grid.Column="4" Text="kez" VerticalAlignment="Center" />
+                            </Grid>
+                            <TextBlock Text="{Binding RecurrenceSummary}" Classes="subtle" />
+                            <TextBlock Classes="muted" Text="Saat yaz/kış saati değişse de aynı kalır. Çakışan tarihler kaydetmeden önce listelenir." />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Moving one appointment of a series -->
+                <Border Classes="card" Padding="14,6,14,12" Margin="0,16,0,0" IsVisible="{Binding IsSeriesMember}">
+                    <StackPanel>
+                        <CheckBox IsChecked="{Binding ApplyToFollowing}">
+                            <TextBlock Text="Serideki sonraki randevulara da uygula" TextWrapping="Wrap" />
+                        </CheckBox>
+                        <TextBlock Classes="muted" Text="Sonraki randevular aynı gün farkı ve saat kadar kaydırılır; tamamlanmış randevular değişmez." />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

@@ -1,0 +1,110 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Vernuko.Mobile.Controls"
+             xmlns:m="using:Vernuko.Mobile"
+             xmlns:r="using:Vernuko.Mobile.Randevu"
+             xmlns:d="using:Vernuko.Presentation.Dialogs"
+             xmlns:app="using:Vernuko.Application"
+             x:Class="Vernuko.Mobile.Views.Pages.SellPackageDialogView"
+             x:Name="Root"
+             x:DataType="d:SellPackageDialogViewModel">
+    <UserControl.Styles>
+        <StyleInclude Source="avares://Vernuko.Mobile/Views/Pages/RandevuStyles.axaml" />
+    </UserControl.Styles>
+    <!-- A sheet from the bottom (the shell's overlay): title, the form scrolling, the buttons always in reach. -->
+    <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="20,10,8,4">
+            <Border Grid.ColumnSpan="2" Width="40" Height="5" CornerRadius="3" Background="{StaticResource BorderStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Top" />
+            <StackPanel Margin="0,14,0,0" VerticalAlignment="Center">
+                <TextBlock Text="Paket Satışı" Classes="section" FontSize="19" />
+                <TextBlock Text="Seans paketi satılır; peşinat girilirse ödeme olarak kaydedilir." Classes="muted" FontSize="12.5" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="icon" Command="{Binding CancelCommand}" ToolTip.Tip="Kapat" Margin="0,14,0,0">
+                <c:LineIcon Data="{StaticResource IconClose}" Width="18" Height="18" />
+            </Button>
+        </Grid>
+
+        <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
+            <StackPanel Margin="20,10,20,10" Spacing="8">
+                <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+                <Grid ColumnDefinitions="*,10,2*">
+                    <Button Content="Vazgeç" Command="{Binding CancelCommand}" HorizontalAlignment="Stretch" MinHeight="50" />
+                    <Button Grid.Column="2" Classes="primary" Content="Satışı kaydet" Command="{Binding SaveCommand}" HorizontalAlignment="Stretch" />
+                </Grid>
+                <Border Height="{DynamicResource SafeBottomHeight}" Margin="0,-8,0,0" />
+            </StackPanel>
+        </Border>
+
+        <ScrollViewer>
+            <StackPanel Margin="20,0,20,16">
+                <TextBlock Text="MÜŞTERİ" Classes="label" />
+                <Panel>
+                    <TextBox Classes="search" Text="{Binding CustomerSearch}" PlaceholderText="Ad veya telefon" TextInputOptions.ContentType="Search" />
+                    <c:LineIcon Data="{StaticResource IconSearch}" Width="17" Height="17" HorizontalAlignment="Left" Margin="13,0,0,0" IsHitTestVisible="False"
+                                Foreground="{StaticResource TextMutedBrush}" />
+                </Panel>
+                <ListBox Classes="suggest" ItemsSource="{Binding CustomerResults}" SelectedItem="{Binding Customer}"
+                         IsVisible="{Binding CustomerResults.Count, Converter={x:Static m:Converters.Positive}}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="app:CustomerListItem">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{Binding FullName}" Classes="strong" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="1" Text="{Binding Phone}" Classes="small" VerticalAlignment="Center" Margin="10,0,0,0" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="4,8,0,0" IsVisible="{Binding Customer, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <c:LineIcon Data="{StaticResource IconCheck}" Width="16" Height="16" Foreground="{StaticResource SuccessBrush}" />
+                    <TextBlock Classes="small" Foreground="{StaticResource SuccessBrush}" VerticalAlignment="Center" DataContext="{Binding Customer}">
+                        <Run Text="Müşteri seçildi" />
+                        <Run Text="{Binding Phone}" x:DataType="app:CustomerListItem" Foreground="{StaticResource TextSecondaryBrush}" />
+                    </TextBlock>
+                </StackPanel>
+
+                <TextBlock Text="PAKET TANIMI" Classes="label" />
+                <ComboBox ItemsSource="{Binding Templates}" SelectedItem="{Binding Template}" DisplayMemberBinding="{ReflectionBinding Name}"
+                          PlaceholderText="Tanım seçin (isteğe bağlı)" IsVisible="{Binding Templates.Count, Converter={x:Static m:Converters.Positive}}" />
+                <TextBlock Text="Paket tanımı yok; bilgileri aşağıya elle girin. Tanımlar Hizmetler ekranından eklenir." Classes="muted"
+                           IsVisible="{Binding !Templates.Count}" />
+
+                <r:TileGrid MinTileWidth="150" MaxColumns="2" Gap="10">
+                    <StackPanel>
+                        <TextBlock Text="HİZMET" Classes="label" />
+                        <ComboBox ItemsSource="{Binding Services}" SelectedItem="{Binding Service}" DisplayMemberBinding="{ReflectionBinding Name}" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="PAKET ADI" Classes="label" />
+                        <TextBox Text="{Binding Name}" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="BÖLGE" Classes="label" />
+                        <TextBox Text="{Binding BodyArea}" PlaceholderText="Ör. Bacak" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="SEANS SAYISI" Classes="label" />
+                        <TextBox Text="{Binding Sessions}" TextInputOptions.ContentType="Number" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="FİYAT (₺)" Classes="label" />
+                        <TextBox Text="{Binding Price}" TextInputOptions.ContentType="Number" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="GEÇERLİLİK (gün)" Classes="label" />
+                        <TextBox Text="{Binding ValidityDays}" TextInputOptions.ContentType="Number" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="PEŞİNAT (₺)" Classes="label" />
+                        <TextBox Text="{Binding InitialPayment}" TextInputOptions.ContentType="Number" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="ÖDEME YÖNTEMİ" Classes="label" />
+                        <ComboBox ItemsSource="{x:Static d:SellPackageDialogViewModel.Methods}" SelectedItem="{Binding Method}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                    </StackPanel>
+                </r:TileGrid>
+                <TextBlock Text="SATIŞI YAPAN (PRİM İÇİN)" Classes="label" />
+                <ComboBox ItemsSource="{Binding SellerOptions}" SelectedItem="{Binding SoldBy}" DisplayMemberBinding="{ReflectionBinding Label}" />
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

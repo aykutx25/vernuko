@@ -1,0 +1,181 @@
+<v:MobilePage xmlns="https://github.com/avaloniaui"
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:v="using:Vernuko.Mobile.Views"
+              xmlns:c="using:Vernuko.Mobile.Controls"
+              xmlns:m="using:Vernuko.Mobile"
+              xmlns:r="using:Vernuko.Mobile.Randevu"
+              xmlns:pg="using:Vernuko.Presentation.Pages"
+              xmlns:app="using:Vernuko.Application"
+              x:Class="Vernuko.Mobile.Views.Pages.HomeView"
+              x:Name="Root"
+              x:DataType="pg:HomeViewModel">
+    <UserControl.Styles>
+        <StyleInclude Source="avares://Vernuko.Mobile/Views/Pages/RandevuStyles.axaml" />
+    </UserControl.Styles>
+    <ScrollViewer>
+        <StackPanel Margin="16,18,16,24" Spacing="14">
+            <!-- Greeting -->
+            <StackPanel Spacing="3">
+                <TextBlock Text="{Binding Greeting}" Classes="title" />
+                <TextBlock Text="{Binding TodayText}" Classes="subtle" FontSize="15" />
+            </StackPanel>
+            <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+
+            <!-- Backup reminder -->
+            <Border Classes="banner warn" Margin="0" Padding="14,12" IsVisible="{Binding BackupWarning}">
+                <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="Auto,*">
+                        <c:LineIcon Data="{StaticResource IconWarning}" VerticalAlignment="Top" Width="20" Height="20" />
+                        <TextBlock Grid.Column="1" Text="{Binding BackupText}" Margin="10,0,0,0" />
+                    </Grid>
+                    <Button Classes="compact" Content="Yedekleme ayarları" Command="{Binding GoCommand}" CommandParameter="settings"
+                            HorizontalAlignment="Left" Margin="30,0,0,0" IsVisible="{Binding CanGoSettings}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Today in numbers -->
+            <r:TileGrid MinTileWidth="175" MaxColumns="4" Gap="10">
+                <Border Classes="card" Padding="14,12">
+                    <StackPanel Spacing="4">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding Today.Total}" Classes="big" VerticalAlignment="Center" />
+                            <Border Grid.Column="1" Width="34" Height="34" CornerRadius="17" Background="{StaticResource InfoSoftBrush}" VerticalAlignment="Center">
+                                <c:LineIcon Data="{StaticResource IconCalendar}" Foreground="{StaticResource InfoBrush}" Width="17" Height="17" HorizontalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                        <TextBlock Text="Bugünkü randevu" Classes="small" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card" Padding="14,12">
+                    <StackPanel Spacing="4">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding Today.Open}" Classes="big" VerticalAlignment="Center" />
+                            <Border Grid.Column="1" Width="34" Height="34" CornerRadius="17" Background="{StaticResource WarningSoftBrush}" VerticalAlignment="Center">
+                                <c:LineIcon Data="{StaticResource IconHourglass}" Foreground="{StaticResource WarningBrush}" Width="17" Height="17" HorizontalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                        <TextBlock Text="Bekleyen" Classes="small" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card" Padding="14,12">
+                    <StackPanel Spacing="4">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding Today.Completed}" Classes="big" VerticalAlignment="Center" />
+                            <Border Grid.Column="1" Width="34" Height="34" CornerRadius="17" Background="{StaticResource SuccessSoftBrush}" VerticalAlignment="Center">
+                                <c:LineIcon Data="{StaticResource IconCheck}" Foreground="{StaticResource SuccessBrush}" Width="17" Height="17" HorizontalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                        <TextBlock Text="Tamamlanan" Classes="small" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card" Padding="14,12">
+                    <StackPanel Spacing="4">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding Today.NoShow}" Classes="big" VerticalAlignment="Center" />
+                            <Border Grid.Column="1" Width="34" Height="34" CornerRadius="17" Background="{StaticResource DangerSoftBrush}" VerticalAlignment="Center">
+                                <c:LineIcon Data="{StaticResource IconClose}" Foreground="{StaticResource DangerBrush}" Width="15" Height="15" HorizontalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                        <TextBlock Text="Gelmeyen" Classes="small" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+            </r:TileGrid>
+
+            <!-- Phone: the main action right under the numbers (iPad: in the side column) -->
+            <Button Classes="primary" Command="{Binding NewAppointmentCommand}" HorizontalAlignment="Stretch">
+                <Button.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="CanManage" />
+                        <Binding Path="!#Root.IsWide" />
+                    </MultiBinding>
+                </Button.IsVisible>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <c:LineIcon Data="{StaticResource IconPlus}" Width="20" Height="20" />
+                    <TextBlock Text="Yeni randevu" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+
+            <c:TwoColumnPanel SideWidth="320">
+                <!-- Upcoming appointments -->
+                <Border Classes="card" Padding="0" ClipToBounds="True">
+                    <StackPanel>
+                        <Grid ColumnDefinitions="*,Auto" Margin="16,14,8,6">
+                            <TextBlock Text="Sıradaki randevular" Classes="section" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="ghost compact" Content="Takvim" Command="{Binding GoCommand}" CommandParameter="appointments" />
+                        </Grid>
+                        <StackPanel Classes="empty" IsVisible="{Binding !Upcoming.Count}" Margin="16,8,16,22">
+                            <c:LineIcon Data="{StaticResource IconCalendar}" Width="30" Height="30" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" />
+                            <TextBlock Text="Yaklaşan randevu yok." Classes="subtle" />
+                            <TextBlock Text="Yeni bir randevu verdiğinizde burada sırayla görünür." Classes="muted" IsVisible="{Binding CanManage}" />
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding Upcoming}" Margin="0,0,0,6">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="app:AppointmentListItem">
+                                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,10" MinHeight="60">
+                                        <Grid ColumnDefinitions="58,*,Auto">
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding StartLocal, Converter={x:Static m:Converters.Date}, ConverterParameter=time}" FontWeight="SemiBold" FontSize="16" FontFeatures="+tnum" />
+                                                <TextBlock Text="{Binding StartLocal, Converter={x:Static r:RandevuConverters.ShortDay}}" Classes="small" FontSize="12" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0">
+                                                <TextBlock Text="{Binding CustomerName}" Classes="strong" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Classes="small" TextTrimming="CharacterEllipsis">
+                                                    <Run Text="{Binding ServiceName}" />
+                                                    <Run Text="·" />
+                                                    <Run Text="{Binding StaffName}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                            <Border Grid.Column="2" Classes="status neutral" IsVisible="{Binding #Root.IsWide}">
+                                                <TextBlock Text="{Binding StatusName}" />
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- Quick start -->
+                <Border Classes="card">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Hızlı başlangıç" Classes="section" />
+                        <Button Classes="primary" Command="{Binding NewAppointmentCommand}" HorizontalAlignment="Stretch">
+                            <Button.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                    <Binding Path="CanManage" />
+                                    <Binding Path="#Root.IsWide" />
+                                </MultiBinding>
+                            </Button.IsVisible>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <c:LineIcon Data="{StaticResource IconPlus}" Width="20" Height="20" />
+                                <TextBlock Text="Yeni randevu" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <r:TileGrid MinTileWidth="88" MaxColumns="3" Gap="8">
+                            <Button Classes="quick" Command="{Binding GoCommand}" CommandParameter="appointments">
+                                <StackPanel Spacing="6">
+                                    <c:LineIcon Data="{StaticResource IconCalendar}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="Randevu takvimi" TextWrapping="Wrap" TextAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="quick" Command="{Binding GoCommand}" CommandParameter="customers" IsVisible="{Binding CanGoCustomers}">
+                                <StackPanel Spacing="6">
+                                    <c:LineIcon Data="{StaticResource IconUsers}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="Müşteriler" TextWrapping="Wrap" TextAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="quick" Command="{Binding GoCommand}" CommandParameter="settings" IsVisible="{Binding CanGoSettings}">
+                                <StackPanel Spacing="6">
+                                    <c:LineIcon Data="{StaticResource IconSettings}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="Ayarlar" TextWrapping="Wrap" TextAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </r:TileGrid>
+                    </StackPanel>
+                </Border>
+            </c:TwoColumnPanel>
+            <Border Height="{DynamicResource SafeBottomHeight}" IsVisible="{Binding $parent[v:ShellView].IsWide}" />
+        </StackPanel>
+    </ScrollViewer>
+</v:MobilePage>
