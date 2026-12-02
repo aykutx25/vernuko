@@ -158,11 +158,73 @@ Rapor `Documents/vernuko-self-check.json` dosyasına yazılır. CI'da `vernuko-i
 - Bluetooth barkod okuyucu.
 - VoiceOver.
 
+## TestFlight'a yükleme (adım adım)
+
+İmzalı derleme GitHub'da yapılır ve TestFlight'a yüklenir: **Actions › "iPhone/iPad TestFlight" › Run workflow** (`.github/workflows/ios-testflight.yml`). Bunun için aşağıdaki ayarları bir kez yapmanız gerekir. Sertifika, anahtar ve parolalar yalnızca GitHub Secrets'a girer; sohbete, koda ya da bir dosyaya yazılmaz.
+
+**1. Uygulama kimliği** — developer.apple.com › Certificates, Identifiers & Profiles › Identifiers › **+** › App IDs › App.
+- Açıklama: `Vernuko`.
+- Explicit Bundle ID: `com.vernuko.app` (ya da sahibi olduğunuz alan adından türetilmiş bir kimlik).
+- Ek bir yetenek açmanız gerekmez; In-App Purchase varsayılan olarak açıktır.
+
+**2. App Store Connect'te uygulama** — appstoreconnect.apple.com › Apps › **+** › New App.
+- Platform: iOS.
+- Ad: App Store'da görünecek ad; benzersiz olmalı.
+- Birincil dil: Türkçe.
+- Bundle ID: 1. adımdaki.
+- SKU: `vernuko-ios`.
+
+**3. Dağıtım sertifikası** (Mac'te):
+1. Xcode › Settings › Accounts'ta Apple hesabınızı ekleyin.
+2. Aynı yerde **Manage Certificates** › **+** › **Apple Distribution** seçin.
+3. Anahtar Zinciri Erişimi'nde "Apple Distribution: …" sertifikasını bulun.
+4. Sağ tık › Dışa Aktar ile `.p12` olarak kaydedin. Bir parola belirleyin.
+
+**4. Provisioning profili** — developer.apple.com › Profiles › **+**.
+1. Distribution › **App Store Connect** seçin.
+2. 1. adımdaki uygulama kimliğini seçin.
+3. 3. adımdaki sertifikayı seçin.
+4. Ad olarak `Vernuko App Store` yazın.
+5. `.mobileprovision` dosyasını indirin.
+
+**5. Yükleme anahtarı** — App Store Connect › Users and Access › Integrations › App Store Connect API › Team Keys › **+**.
+- Rol: App Manager.
+- `AuthKey_….p8` dosyasını indirin. **Yalnızca bir kez indirilebilir.**
+- Key ID'yi ve sayfanın üstündeki Issuer ID'yi not edin.
+
+**6. GitHub ayarları** — depo › Settings › Secrets and variables › Actions.
+
+| Tür | Ad | Değer |
+|---|---|---|
+| Secret | `IOS_DIST_CERT_P12` | `.p12` dosyasının base64 hâli: `base64 -i sertifika.p12 \| pbcopy` |
+| Secret | `IOS_DIST_CERT_PASSWORD` | `.p12` parolası |
+| Secret | `IOS_PROVISION_PROFILE` | `.mobileprovision` dosyasının base64 hâli: `base64 -i profil.mobileprovision \| pbcopy` |
+| Secret | `APPSTORE_API_KEY_ID` | 5. adımdaki Key ID |
+| Secret | `APPSTORE_API_ISSUER_ID` | 5. adımdaki Issuer ID |
+| Secret | `APPSTORE_API_PRIVATE_KEY` | `.p8` dosyasının metni (BEGIN/END satırlarıyla) |
+| Variable | `IOS_BUNDLE_ID` | 1. adımdaki kimlik |
+| Variable | `VERNUKO_PRIVACY_POLICY_URL` | sitedeki KVKK/gizlilik sayfasının adresi (https) |
+| Variable | `VERNUKO_LICENSE_SERVER_URL`, `VERNUKO_LICENSE_KEYS` | Windows için zaten girilenler; yoksa satın alma kapalı derlenir |
+
+**7. Çalıştırın:** Actions › "iPhone/iPad TestFlight" › Run workflow.
+1. Derleme birkaç dakika sürer.
+2. Derleme App Store Connect › TestFlight'ta işlendikten sonra şifreleme (ihracat) sorusunu yanıtlayın.
+3. Kendinizi dahili test kullanıcısı olarak ekleyin.
+4. iPhone/iPad'e TestFlight uygulamasını kurup Vernuko'yu yükleyin.
+
+Her çalıştırmada derleme numarası kendiliğinden artar.
+
+**Satın almayı TestFlight'ta denemek için:**
+- App Store Connect'te abonelik ürünleri oluşturulmuş olmalı ("Satın alma (App Store)").
+- In-App Purchase anahtarı lisans sunucusunun `wp-config.php` dosyasına girilmiş olmalı.
+
+TestFlight'taki satın almalar ücretsizdir (sandbox). Lisans kısa sürer; bu beklenen davranış.
+
 ## App Store'a çıkmadan önce
 
 1. **Apple Developer hesabı** (yıllık ücretli) ve App Store Connect'te uygulama kaydı.
 2. **Paket kimliği:** `com.vernuko.app` yer tutucudur. Hesapta kaydedilen kimlik `Vernuko.Mobile.iOS.csproj` (`ApplicationId`) ve `Entitlements.plist` dosyalarına yazılır.
-3. **İmza:** dağıtım sertifikası ve provisioning profili. CI'da GitHub Secrets olarak saklanır; depoya konmaz.
+3. **İmza ve yükleme:** "TestFlight'a yükleme" bölümündeki adımlar.
 4. **Satın alma:** Uygulama ve lisans sunucusu hazır ("Satın alma (App Store)"). App Store Connect'te şunlar yapılmalı:
    - üç yıllık abonelik ürünü, yukarıdaki kimliklerle,
    - Paid Apps sözleşmesi, banka ve vergi bilgileri,

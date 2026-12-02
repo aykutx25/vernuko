@@ -1,0 +1,114 @@
+name: iPhone/iPad TestFlight
+
+# Builds the signed App Store package of the iPhone/iPad app and uploads it to TestFlight. Run by hand
+# (Actions › "iPhone/iPad TestFlight" › Run workflow) once the Apple signing settings are in the repository's
+# secrets and variables — see docs/MOBILE.md, "TestFlight'a yükleme". Nothing secret is printed or kept.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  AVALONIA_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  testflight:
+    name: Build, sign and upload to TestFlight
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+      VERNUKO_LICENSE_SERVER_URL: ${{ vars.VERNUKO_LICENSE_SERVER_URL }}
+      VERNUKO_LICENSE_KEYS: ${{ vars.VERNUKO_LICENSE_KEYS }}
+      VERNUKO_PRIVACY_POLICY_URL: ${{ vars.VERNUKO_PRIVACY_POLICY_URL }}
+      IOS_DIST_CERT_P12: ${{ secrets.IOS_DIST_CERT_P12 }}
+      IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+      IOS_PROVISION_PROFILE: ${{ secrets.IOS_PROVISION_PROFILE }}
+      APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+      APPSTORE_API_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+      APPSTORE_API_PRIVATE_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+    steps:
+      - name: Check the settings
+        run: |
+          missing=""
+          for name in IOS_DIST_CERT_P12 IOS_DIST_CERT_PASSWORD IOS_PROVISION_PROFILE APPSTORE_API_KEY_ID APPSTORE_API_ISSUER_ID APPSTORE_API_PRIVATE_KEY; do
+            [ -n "${!name}" ] || missing="$missing $name (secret)"
+          done
+          [ -n "$BUNDLE_ID" ] || missing="$missing IOS_BUNDLE_ID (variable)"
+          [ -n "$VERNUKO_LICENSE_SERVER_URL" ] || echo "::warning::VERNUKO_LICENSE_SERVER_URL yok: bu derlemede App Store satın alması kapalı olur."
+          [ -n "$VERNUKO_PRIVACY_POLICY_URL" ] || echo "::warning::VERNUKO_PRIVACY_POLICY_URL yok: abonelik ekranında gizlilik politikası bağlantısı olmaz (App Store ister)."
+          if [ -n "$missing" ]; then echo "::error::Eksik ayarlar:$missing — docs/MOBILE.md › TestFlight'a yükleme"; exit 1; fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Xcode (the runner's default)
+        run: xcodebuild -version
+      - name: Install the .NET iOS workload
+        run: dotnet workload install ios
+      - name: Signing certificate and provisioning profile (temporary keychain)
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/vernuko-signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 24)
+          printf '%s' "$IOS_DIST_CERT_P12" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/dist.p12" -P "$IOS_DIST_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/dist.p12"
+          # The public log shows only whether a distribution identity is there (its name carries the owner's name).
+          COUNT=$(security find-identity -v -p codesigning "$KEYCHAIN" | grep -c "Apple Distribution" || true)
+          [ "$COUNT" -ge 1 ] || { echo "::error::The .p12 has no Apple Distribution certificate with its private key"; exit 1; }
+
+          PROFILE="$RUNNER_TEMP/vernuko.mobileprovision"
+          printf '%s' "$IOS_PROVISION_PROFILE" | base64 --decode > "$PROFILE"
+          security cms -D -i "$PROFILE" > "$RUNNER_TEMP/profile.plist"
+          UUID=$(plutil -extract UUID raw "$RUNNER_TEMP/profile.plist")
+          NAME=$(plutil -extract Name raw "$RUNNER_TEMP/profile.plist")
+          for dir in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$dir" && cp "$PROFILE" "$dir/$UUID.mobileprovision"
+          done
+          echo "Provisioning profile installed."
+          echo "PROFILE_NAME=$NAME" >> "$GITHUB_ENV"
+          echo "SIGNING_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+      - name: Build the App Store package (.ipa)
+        run: |
+          VERSION=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)
+          dotnet publish src/Vernuko.Mobile.iOS/Vernuko.Mobile.iOS.csproj -c Release -r ios-arm64 \
+            -p:ValidateXcodeVersion=false \
+            -p:ApplicationId="$BUNDLE_ID" \
+            -p:ApplicationDisplayVersion="$VERSION" \
+            -p:ApplicationVersion="${{ github.run_number }}" \
+            -p:CodesignKey="Apple Distribution" \
+            -p:CodesignProvision="$PROFILE_NAME" \
+            -p:VernukoLicenseServerUrl="$VERNUKO_LICENSE_SERVER_URL" \
+            -p:VernukoLicenseKeys="$VERNUKO_LICENSE_KEYS" \
+            -p:VernukoPrivacyPolicyUrl="$VERNUKO_PRIVACY_POLICY_URL"
+          IPA=$(find src/Vernuko.Mobile.iOS/bin/Release -name "*.ipa" | head -1)
+          [ -n "$IPA" ] || { echo "::error::No .ipa was produced"; exit 1; }
+          echo "IPA=$IPA" >> "$GITHUB_ENV"
+          ls -la "$IPA"
+      - name: Upload to TestFlight
+        run: |
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          printf '%s\n' "$APPSTORE_API_PRIVATE_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_$APPSTORE_API_KEY_ID.p8"
+          xcrun altool --upload-app --type ios --file "$IPA" --apiKey "$APPSTORE_API_KEY_ID" --apiIssuer "$APPSTORE_API_ISSUER_ID"
+      - name: Keep the package (only if the upload failed; upload it by hand with Transporter)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vernuko-ios-appstore-ipa
+          path: src/Vernuko.Mobile.iOS/bin/Release/**/*.ipa
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Remove the keychain and the API key
+        if: always()
+        run: |
+          [ -n "$SIGNING_KEYCHAIN" ] && security delete-keychain "$SIGNING_KEYCHAIN" || true
+          rm -rf "$HOME/.appstoreconnect/private_keys" "$RUNNER_TEMP/vernuko.mobileprovision" "$RUNNER_TEMP/profile.plist"
