@@ -34,8 +34,10 @@
                     <TextBox x:Name="PromptBox" Text="{Binding Text}" IsVisible="{Binding IsPrompt}" Margin="0,4,0,0" />
                     <Grid ColumnDefinitions="*,10,*" Margin="0,8,0,0">
                         <Button Content="{Binding CancelText}" Command="{Binding CancelCommand}" IsVisible="{Binding HasCancel}" HorizontalAlignment="Stretch" />
-                        <Button Grid.Column="2" Classes="primary" Classes.danger="{Binding Destructive}" Content="{Binding ConfirmText}" Command="{Binding ConfirmCommand}"
-                                IsEnabled="{Binding CanConfirm}" HorizontalAlignment="Stretch" />
+                        <Button Grid.Column="2" Classes="primary" Content="{Binding ConfirmText}" Command="{Binding ConfirmCommand}"
+                                IsEnabled="{Binding CanConfirm}" HorizontalAlignment="Stretch" IsVisible="{Binding !Destructive}" />
+                        <Button Grid.Column="2" Classes="destructive" Content="{Binding ConfirmText}" Command="{Binding ConfirmCommand}"
+                                IsEnabled="{Binding CanConfirm}" HorizontalAlignment="Stretch" IsVisible="{Binding Destructive}" />
                     </Grid>
                 </StackPanel>
             </Border>

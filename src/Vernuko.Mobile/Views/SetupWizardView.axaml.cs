@@ -45,7 +45,7 @@ public partial class SetupWizardView : UserControl
         base.OnAttachedToVisualTree(e);
         if (this.FindAncestorOfType<RootView>()?.Host?.Platform is { } platform)
         {
-            BackupHint = $"Yedekler bu {platform.DeviceWord}'da şifrelenir ve Dosyalar uygulamasında \"Vernuko\" klasöründe durur; şifreyi yalnızca siz açabilirsiniz.";
+            BackupHint = $"Yedekler bu {platform.DeviceLocative} şifrelenir ve Dosyalar uygulamasında \"Vernuko\" klasöründe durur; şifreyi yalnızca siz açabilirsiniz.";
         }
     }
 }

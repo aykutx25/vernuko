@@ -14,8 +14,11 @@ public interface IMobilePlatform
     /// <summary>Visible in the Files app under "On My iPhone/iPad › Vernuko": encrypted backups and exported files.</summary>
     string DocumentsRoot { get; }
 
-    /// <summary>"iPhone", "iPad" — used in on-screen wording ("Yedekler bu iPhone'da…").</summary>
+    /// <summary>"iPhone", "iPad" — used in on-screen wording.</summary>
     string DeviceWord { get; }
+
+    /// <summary>With the Turkish locative suffix as it is pronounced: "iPhone'da" (ayfon), "iPad'de" (ayped).</summary>
+    string DeviceLocative => DeviceWord == "iPad" ? "iPad'de" : DeviceWord + "'da";
 
     /// <summary>Keys that must survive app restarts (backup key, provider API keys): the iOS Keychain.</summary>
     ISecretProtector CreateSecretProtector(string dataDirectory);

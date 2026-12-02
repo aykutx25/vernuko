@@ -10,7 +10,7 @@ public sealed class MobilePlatformServices(IMobilePlatform platform, MobileDialo
     public void OpenUri(Uri uri) => platform.OpenUri(uri);
 
     public void OpenFolder(string path) =>
-        _ = dialogs.ShowMessageAsync("Dosyalar", $"Bu klasör Dosyalar uygulamasında: \"Bu {platform.DeviceWord}'da › Vernuko\".");
+        _ = dialogs.ShowMessageAsync("Dosyalar", $"Bu klasör Dosyalar uygulamasında: \"Bu {platform.DeviceLocative} › Vernuko\".");
 
     public void CopyToClipboard(string text)
     {

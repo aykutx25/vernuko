@@ -81,7 +81,7 @@ public sealed partial class MobileDialogService(IMobilePlatform platform, IAppEn
     /// <summary>Backups stay in the app's own folder on the phone; there is no folder to choose.</summary>
     public async Task<string?> PickFolderAsync(string title, string? initialFolder)
     {
-        await ShowMessageAsync(title, $"Yedekler bu {platform.DeviceWord}'da, Dosyalar uygulamasında \"Vernuko\" klasöründe tutulur. Bir kopyasını iCloud Drive'a veya Google Drive'a göndermek için Ayarlar › Yedekleme › \"Yedeği paylaş\" düğmesini kullanın.");
+        await ShowMessageAsync(title, $"Yedekler bu {platform.DeviceLocative}, Dosyalar uygulamasında \"Vernuko\" klasöründe tutulur. Bir kopyasını iCloud Drive'a veya Google Drive'a göndermek için Ayarlar › Yedekleme › \"Yedeği paylaş\" düğmesini kullanın.");
         return null;
     }
 

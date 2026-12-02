@@ -153,6 +153,24 @@
         <Setter Property="BorderBrush" Value="#EBC4C4" />
     </Style>
 
+    <!-- Filled red: the confirm button of an action that deletes or overwrites (restore, erase). -->
+    <Style Selector="Button.destructive">
+        <Setter Property="Background" Value="{StaticResource DangerBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="MinHeight" Value="50" />
+    </Style>
+    <Style Selector="Button.destructive:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#962F2F" />
+        <Setter Property="BorderBrush" Value="#962F2F" />
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.destructive:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#7E2727" />
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+
     <Style Selector="Button.ghost">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
