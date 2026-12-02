@@ -7,7 +7,6 @@
     <!-- Ayarlar › Uygulama hakkında: version and where updates come from (the App Store; Vernuko does not update itself on iOS). -->
     <Border Classes="card">
         <StackPanel Spacing="8">
-            <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
             <TextBlock Text="Sürüm ve güncellemeler" Classes="section" />
             <Grid ColumnDefinitions="*,Auto" MinHeight="40">
                 <TextBlock Text="Kurulu sürüm" VerticalAlignment="Center" />

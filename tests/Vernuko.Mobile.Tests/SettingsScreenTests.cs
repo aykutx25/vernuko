@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Vernuko.BusinessProfiles;
 using Vernuko.Mobile.Views.Pages;
+using Vernuko.Presentation;
 using Vernuko.Presentation.Pages;
 
 namespace Vernuko.Mobile.Tests;
@@ -175,6 +176,7 @@ public class SettingsScreenTests
         Assert.Equal(new[] { file, file }, phone.Platform.SharedFiles);
         await TapAsync(phone, Named<Button>(view, "VerifyBackupButton"));
         await UntilAsync(phone, () => vm.InfoMessage?.StartsWith("Yedek sağlam", StringComparison.Ordinal) == true);
+        Assert.Equal(vm.InfoMessage, view.StatusText);
         await ShotPagesAsync(phone, Named<ScrollViewer>(view, "DetailScroller"), "05-dogrulandi");
         Expect.NoBindingErrors($"{device.Name} yedek doğrulandı");
         Assert.Empty(phone.MissingScreens());
@@ -183,6 +185,19 @@ public class SettingsScreenTests
         var row = view.Sections.First(s => s.Key == "backup");
         Assert.False(row.Warn);
         Assert.StartsWith("Son yedek:", row.Detail, StringComparison.Ordinal);
+
+        // Restore from the selected backup: a destructive confirmation, then the data comes back and the user signs in again.
+        await TapAsync(phone, Named<Button>(view, "RestoreSelectedButton"));
+        var confirm = await UntilAsync(phone, () => phone.Host.Dialogs.Current is { Destructive: true } d ? d : null);
+        Assert.Equal("Yedekten geri yükle", confirm.Title);
+        phone.Shot("07-geri-yukleme-onayi");
+        confirm.ConfirmCommand.Execute(null);
+        var done = await UntilAsync(phone, () => phone.Host.Dialogs.Current is { Title: "Geri yükleme tamamlandı" } d ? d : null);
+        phone.Shot("08-geri-yuklendi");
+        done.ConfirmCommand.Execute(null);
+        await UntilAsync(phone, () => phone.Vm.Screen is LoginViewModel);
+        await phone.LoginDemoAsync(BusinessMode.Randevu);
+        Expect.NoBindingErrors($"{device.Name} geri yükleme");
     }
 
     [AvaloniaFact]
@@ -204,9 +219,25 @@ public class SettingsScreenTests
         sunday.End = "16:00";
         await TapAsync(phone, ButtonWithText(view, "Kaydet"));
         await UntilAsync(phone, () => vm.InfoMessage == "İşletme ayarları kaydedildi.");
+
+        // The "Kaydet" button is at the bottom: the result shows in the fixed header, not off-screen at the top.
+        Assert.True(Named<Control>(view, "StatusBar").IsEffectivelyVisible);
+        Assert.Equal("İşletme ayarları kaydedildi.", view.StatusText);
+        Assert.False(view.StatusIsError);
         phone.Shot("01-saatler-kaydedildi");
         Assert.Equal("Haftada 7 gün · 09:00–19:00", view.Sections.First(s => s.Key == "hours").Detail);
+        await TapAsync(phone, Named<Control>(view, "StatusBar").GetVisualDescendants().OfType<Button>().First());
+        Assert.False(view.HasStatus);
+        Assert.False(vm.HasInfo);
+
+        // A wrong time is reported in the header too.
+        sunday.End = "9";
+        await TapAsync(phone, ButtonWithText(view, "Kaydet"));
+        await UntilAsync(phone, () => view.StatusIsError);
+        Assert.Contains("Pazar", view.StatusText, StringComparison.Ordinal);
+        sunday.End = "16:00";
         await BackAsync(phone, view);
+        Assert.False(view.HasStatus);
 
         // Users: add a secretary, tap her, make her inactive, change her role.
         await OpenAsync(phone, view, "users");
@@ -233,6 +264,7 @@ public class SettingsScreenTests
         await TapAsync(phone, ButtonWithText(view, "Kaydet"));
         await UntilAsync(phone, () => vm.CommissionRules.Rules.Count == 1);
         Assert.Equal("1 kural", view.Sections.First(s => s.Key == "commission").Detail);
+        Assert.StartsWith("Prim kuralı kaydedildi", view.StatusText, StringComparison.Ordinal);
         await ShotPagesAsync(phone, Named<ScrollViewer>(view, "DetailScroller"), "03-prim");
         Expect.NoBindingErrors("prim kuralları");
         await BackAsync(phone, view);

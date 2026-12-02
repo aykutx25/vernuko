@@ -38,10 +38,9 @@
         </Style>
     </UserControl.Styles>
     <!-- Ayarlar › Onam formları: the forms, then the editor (a tapped form fills it; "+ Yeni" empties it). -->
+    <!-- Results of its actions show in the settings page's fixed message bar. -->
     <StackPanel Spacing="14">
         <Border Classes="banner warn" Margin="0"><TextBlock Text="{Binding Disclaimer}" /></Border>
-        <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
-        <Border Classes="banner info" Margin="0" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
 
         <Border Classes="card" Padding="0" ClipToBounds="True">
             <StackPanel>

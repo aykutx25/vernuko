@@ -39,7 +39,14 @@ public partial class SettingsView : MobilePage
 
     public static readonly StyledProperty<bool> CanOpenCustomersProperty = AvaloniaProperty.Register<SettingsView, bool>(nameof(CanOpenCustomers));
 
+    public static readonly StyledProperty<string?> StatusTextProperty = AvaloniaProperty.Register<SettingsView, string?>(nameof(StatusText));
+
+    public static readonly StyledProperty<bool> StatusIsErrorProperty = AvaloniaProperty.Register<SettingsView, bool>(nameof(StatusIsError));
+
+    public static readonly StyledProperty<bool> HasStatusProperty = AvaloniaProperty.Register<SettingsView, bool>(nameof(HasStatus));
+
     private SettingsViewModel? _vm;
+    private ViewModelBase? _speaker;
     private bool _attached;
     private bool? _layoutWide;
 
@@ -118,17 +125,34 @@ public partial class SettingsView : MobilePage
         private set => SetValue(CanOpenCustomersProperty, value);
     }
 
+    /// <summary>The result of the last action in the open section (the settings view model's or a child's), shown in the fixed header.</summary>
+    public string? StatusText
+    {
+        get => GetValue(StatusTextProperty);
+        private set => SetValue(StatusTextProperty, value);
+    }
+
+    public bool StatusIsError
+    {
+        get => GetValue(StatusIsErrorProperty);
+        private set => SetValue(StatusIsErrorProperty, value);
+    }
+
+    public bool HasStatus
+    {
+        get => GetValue(HasStatusProperty);
+        private set => SetValue(HasStatusProperty, value);
+    }
+
     private IMobilePlatform? Platform => this.FindAncestorOfType<RootView>()?.Host?.Platform;
+
+    /// <summary>The view models whose messages the header shows: the page's and those of the sections with their own view.</summary>
+    private IEnumerable<ViewModelBase> Speakers => _vm is { } vm ? [vm, vm.Messaging, vm.CommissionRules, vm.ConsentTemplates, vm.Updates] : [];
 
     /// <summary>Opens a section as a tap on its row does.</summary>
     public void Open(string key)
     {
-        if (_vm is not null)
-        {
-            _vm.ErrorMessage = null;
-            _vm.InfoMessage = null;
-        }
-
+        ClearMessages();
         Section = key;
     }
 
@@ -201,6 +225,11 @@ public partial class SettingsView : MobilePage
         {
             _vm.PropertyChanged -= OnVmChanged;
             _vm.Messaging.PropertyChanged -= OnVmChanged;
+            foreach (var speaker in Speakers)
+            {
+                speaker.PropertyChanged -= OnMessageChanged;
+            }
+
             _vm.Users.CollectionChanged -= OnListChanged;
             _vm.Backups.CollectionChanged -= OnListChanged;
             _vm.AuditEntries.CollectionChanged -= OnListChanged;
@@ -217,6 +246,11 @@ public partial class SettingsView : MobilePage
         {
             _vm.PropertyChanged += OnVmChanged;
             _vm.Messaging.PropertyChanged += OnVmChanged;
+            foreach (var speaker in Speakers)
+            {
+                speaker.PropertyChanged += OnMessageChanged;
+            }
+
             _vm.Users.CollectionChanged += OnListChanged;
             _vm.Backups.CollectionChanged += OnListChanged;
             _vm.AuditEntries.CollectionChanged += OnListChanged;
@@ -229,10 +263,19 @@ public partial class SettingsView : MobilePage
 
             Refresh();
         }
+
+        _speaker = null;
+        UpdateStatus();
     }
 
     private void OnVmChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(SettingsViewModel.ShownRecoveryKey) && _vm?.ShownRecoveryKey is not null)
+        {
+            // A new recovery key is shown at the top of the backup section: bring it into sight.
+            DetailScroller.Offset = default;
+        }
+
         // Typing in a field changes one text property; the list's summaries do not depend on most of them.
         if (e.PropertyName is nameof(SettingsViewModel.ErrorMessage) or nameof(SettingsViewModel.InfoMessage) or nameof(SettingsViewModel.HasError)
             or nameof(SettingsViewModel.HasInfo) or nameof(SettingsViewModel.IsBusy) or nameof(SettingsViewModel.CurrentPassword) or nameof(SettingsViewModel.NewPassword)
@@ -245,6 +288,43 @@ public partial class SettingsView : MobilePage
     }
 
     private void OnListChanged(object? sender, NotifyCollectionChangedEventArgs e) => Refresh();
+
+    private void OnMessageChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not (nameof(ViewModelBase.ErrorMessage) or nameof(ViewModelBase.InfoMessage)))
+        {
+            return;
+        }
+
+        if (sender is ViewModelBase speaker && (speaker.HasError || speaker.HasInfo))
+        {
+            _speaker = speaker;
+        }
+
+        UpdateStatus();
+    }
+
+    private void UpdateStatus()
+    {
+        var speaker = _speaker is not null && (_speaker.HasError || _speaker.HasInfo) ? _speaker : Speakers.FirstOrDefault(s => s.HasError || s.HasInfo);
+        StatusIsError = speaker?.HasError == true;
+        StatusText = speaker is null ? null : speaker.HasError ? speaker.ErrorMessage : speaker.InfoMessage;
+        HasStatus = speaker is not null;
+    }
+
+    private void ClearMessages()
+    {
+        foreach (var speaker in Speakers)
+        {
+            speaker.ErrorMessage = null;
+            speaker.InfoMessage = null;
+        }
+
+        _speaker = null;
+        UpdateStatus();
+    }
+
+    private void OnDismissStatus(object? sender, RoutedEventArgs e) => ClearMessages();
 
     private void OnDayChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -327,7 +407,9 @@ public partial class SettingsView : MobilePage
             Grid.SetColumn(PaneDivider, wide ? 1 : 0);
             Grid.SetColumn(DetailPane, wide ? 2 : 0);
             BackBar.IsVisible = !wide;
-            DetailBody.Margin = wide ? new Thickness(28, 20, 28, 24) : new Thickness(16, 2, 16, 24);
+            DetailTitle.Margin = wide ? new Thickness(28, 20, 28, 12) : new Thickness(16, 2, 16, 10);
+            StatusBar.Margin = wide ? new Thickness(28, 0, 28, 12) : new Thickness(16, 0, 16, 10);
+            DetailBody.Margin = wide ? new Thickness(28, 2, 28, 24) : new Thickness(16, 2, 16, 24);
             ListBody.Margin = wide ? new Thickness(16, 20, 16, 24) : new Thickness(16, 16, 16, 24);
         }
 
@@ -472,6 +554,7 @@ public partial class SettingsView : MobilePage
 
     private void OnBack(object? sender, RoutedEventArgs e)
     {
+        ClearMessages();
         Section = null;
         ListScroller.Offset = default;
     }
@@ -494,8 +577,7 @@ public partial class SettingsView : MobilePage
             return;
         }
 
-        vm.ErrorMessage = null;
-        vm.InfoMessage = null;
+        ClearMessages();
         if (path is null || !File.Exists(path))
         {
             vm.ErrorMessage = "Paylaşılacak yedek yok. Önce \"Şimdi yedekle\" ile bir yedek alın.";

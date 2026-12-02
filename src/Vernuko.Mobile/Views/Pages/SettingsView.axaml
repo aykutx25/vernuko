@@ -149,7 +149,16 @@
             <ScrollViewer x:Name="ListScroller">
                 <StackPanel x:Name="ListBody" Margin="16,16,16,24">
                     <TextBlock Text="{Binding Title}" Classes="title" Margin="0,0,0,4" />
-                    <Border Classes="banner error" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
+                    <!-- Phone: a problem while loading the page (iPad: in the section's header) -->
+                    <Border Classes="banner error">
+                        <Border.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="HasError" />
+                                <Binding Path="!IsWide" ElementName="Root" />
+                            </MultiBinding>
+                        </Border.IsVisible>
+                        <TextBlock Text="{Binding ErrorMessage}" />
+                    </Border>
                     <ItemsControl ItemsSource="{Binding #Root.Groups}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="pages:SettingsGroup">
@@ -195,20 +204,30 @@
 
         <!-- ===== The open section ===== -->
         <DockPanel x:Name="DetailPane" IsVisible="False">
-            <!-- Phone: back to the list -->
-            <Border x:Name="BackBar" DockPanel.Dock="Top">
-                <Button Classes="ghost" Click="OnBack" HorizontalAlignment="Left" Padding="8,0,14,0" Margin="6,4,0,0" ToolTip.Tip="Ayarlar listesine dön">
-                    <StackPanel Orientation="Horizontal" Spacing="2">
-                        <c:LineIcon Data="{StaticResource IconChevronLeft}" Width="20" Height="20" StrokeThickness="2.1" />
-                        <TextBlock Text="Ayarlar" VerticalAlignment="Center" FontSize="16" />
-                    </StackPanel>
-                </Button>
-            </Border>
+            <!-- Fixed header: back (phone), the section's title and the result of the last action, which stays in
+                 sight however far down the section the button was. -->
+            <StackPanel x:Name="DetailHeader" DockPanel.Dock="Top">
+                <Border x:Name="BackBar">
+                    <Button Classes="ghost" Click="OnBack" HorizontalAlignment="Left" Padding="8,0,14,0" Margin="6,4,0,0" ToolTip.Tip="Ayarlar listesine dön">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <c:LineIcon Data="{StaticResource IconChevronLeft}" Width="20" Height="20" StrokeThickness="2.1" />
+                            <TextBlock Text="Ayarlar" VerticalAlignment="Center" FontSize="16" />
+                        </StackPanel>
+                    </Button>
+                </Border>
+                <TextBlock x:Name="DetailTitle" Text="{Binding #Root.SectionTitle}" Classes="title" Margin="16,2,16,10" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                <Border x:Name="StatusBar" Classes="banner" Classes.error="{Binding #Root.StatusIsError}" Classes.info="{Binding !#Root.StatusIsError}"
+                        IsVisible="{Binding #Root.HasStatus}" Margin="16,0,16,10" Padding="12,4,2,4">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding #Root.StatusText}" VerticalAlignment="Center" Margin="0,6" />
+                        <Button Grid.Column="1" Classes="icon" Click="OnDismissStatus" ToolTip.Tip="Kapat" VerticalAlignment="Top">
+                            <c:LineIcon Data="{StaticResource IconClose}" Width="14" Height="14" />
+                        </Button>
+                    </Grid>
+                </Border>
+            </StackPanel>
             <ScrollViewer x:Name="DetailScroller">
                 <StackPanel x:Name="DetailBody" Margin="16,2,16,24" Spacing="14">
-                    <TextBlock Text="{Binding #Root.SectionTitle}" Classes="title" />
-                    <Border Classes="banner error" Margin="0" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" /></Border>
-                    <Border Classes="banner info" Margin="0" IsVisible="{Binding HasInfo}"><TextBlock Text="{Binding InfoMessage}" /></Border>
 
                     <!-- ===== İşletme bilgileri ===== -->
                     <StackPanel Spacing="14" IsVisible="{Binding #Root.Section, Converter={x:Static m:Converters.EnumIs}, ConverterParameter=business}">
