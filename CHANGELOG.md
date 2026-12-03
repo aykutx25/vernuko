@@ -25,7 +25,7 @@ Biçim: [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/). Sürümleme: [
   - Gerçek bir satın almayla denenmedi: App Store Connect'te ürün ve anahtar gerekir.
 - **CI:**
   - Linux işi iPhone/iPad ekranlarını çizer: 78 test; bağlama hatası, eksik ekran ya da taşma testi düşürür.
-  - Yeni macOS işi uygulamayı simülatör ve cihaz için derler, iPhone ve iPad simülatöründe çalıştırır ve ekran görüntüsü alır. Görüntü, uygulama sayfanın açıldığını bildirince çekilir; açılmazsa iş düşer.
+  - Yeni macOS işi uygulamayı simülatör ve cihaz için derler, iPhone ve iPad simülatöründe çalıştırır ve ekran görüntüsü alır. Görüntü, uygulama sayfanın açıldığını bildirince çekilir; boş (henüz çizilmemiş) kare yeniden çekilir. Sayfa açılmazsa ya da ekran boş kalırsa iş düşer.
 - **App Store ekran görüntüleri:** elle çalıştırılan yeni iş ("App Store screenshots (iPhone/iPad)") üç demoyu iPhone 6,9" ve iPad 13" simülatöründe açar ve App Store'un istediği boyutlarda altı ekran çeker. Mağaza metinleri (ad, alt başlık, tanıtım, anahtar kelimeler, açıklama): docs/MOBILE.md › "Mağaza sayfası".
 - **Tema 1.3.2:** KVKK aydınlatma metni taslağı iPhone/iPad lisansını ve App Store aboneliğini de anlatıyor.
 

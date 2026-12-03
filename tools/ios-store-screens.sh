@@ -7,8 +7,8 @@
 set -euo pipefail
 APP="$1"
 OUT="$2"
-BUNDLE="com.vernuko.app"
 mkdir -p "$OUT"
+source "$(dirname "$0")/ios-sim-lib.sh"
 
 # Store order: what a buyer sees first.
 SHOTS=(
@@ -30,20 +30,11 @@ found = [d for runtime, items in sorted(devices.items()) if ".iOS-" in runtime f
 print(found[-1]["udid"] if found else "")' "$1"
 }
 
-# Same as tools/ios-sim-check.sh: launch, then wait for Documents/vernuko-ready.txt (at most 3 minutes).
-launch_ready() {
-  local udid="$1"; shift
-  local data
-  data=$(xcrun simctl get_app_container "$udid" "$BUNDLE" data 2>/dev/null || true)
-  [ -z "$data" ] || rm -f "$data/Documents/vernuko-ready.txt"
-  xcrun simctl launch "$udid" "$BUNDLE" "$@" > /dev/null
-  data=$(xcrun simctl get_app_container "$udid" "$BUNDLE" data)
-  for _ in $(seq 1 90); do
-    if [ -f "$data/Documents/vernuko-ready.txt" ]; then sleep 3; return 0; fi
-    sleep 2
-  done
-  echo "::error::the app did not open the page within 3 minutes: $*"
-  return 1
+# Status bar as in Apple's own screenshots. Set again before every shot: one shot lost its clock during the app launch.
+status_bar() {
+  xcrun simctl status_bar "$1" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiMode active --wifiBars 3
+  # Wi-Fi-only iPads have no cellular bars.
+  xcrun simctl status_bar "$1" override --cellularMode active --cellularBars 4 --operatorName "" 2>/dev/null || true
 }
 
 shoot_device() {
@@ -53,9 +44,7 @@ shoot_device() {
   xcrun simctl bootstatus "$udid" -b
   local booted=$SECONDS
   xcrun simctl ui "$udid" appearance light || true
-  xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiMode active --wifiBars 3
-  # Wi-Fi-only iPads have no cellular bars.
-  xcrun simctl status_bar "$udid" override --cellularMode active --cellularBars 4 --operatorName "" 2>/dev/null || true
+  status_bar "$udid"
   xcrun simctl install "$udid" "$APP"
 
   # Warm-up: the first launch of each demo creates its database. A freshly booted simulator also shows one-off
@@ -69,8 +58,10 @@ shoot_device() {
   local n=1
   for spec in "${SHOTS[@]}"; do
     set -- $spec
+    status_bar "$udid"
     launch_ready "$udid" "$2" --auto-login "--page=$3"
-    xcrun simctl io "$udid" screenshot "$OUT/$name-$(printf %02d "$n")-$1-$3.png"
+    sleep 2
+    shot "$udid" "$OUT/$name-$(printf %02d "$n")-$1-$3.png"
     xcrun simctl terminate "$udid" "$BUNDLE" || true
     n=$((n + 1))
   done

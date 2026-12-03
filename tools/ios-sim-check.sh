@@ -6,8 +6,8 @@
 set -euo pipefail
 APP="$1"
 OUT="$2"
-BUNDLE="com.vernuko.app"
 mkdir -p "$OUT"
+source "$(dirname "$0")/ios-sim-lib.sh"
 
 pick() {
   # Newest available iOS simulator whose name starts with $1 (e.g. "iPhone 1", "iPad Air").
@@ -17,24 +17,6 @@ prefix = sys.argv[1]
 devices = json.load(sys.stdin)["devices"]
 found = [d for runtime, items in sorted(devices.items()) if ".iOS-" in runtime for d in items if d["name"].startswith(prefix)]
 print(found[-1]["udid"] if found else "")' "$1"
-}
-
-# Launches the app with the given arguments (a demo with --auto-login) and waits until it reports the signed-in page
-# open (Documents/vernuko-ready.txt, written by AppDelegate), at most 3 minutes. The first launch of each demo creates
-# its database and takes noticeably longer than later ones.
-launch_ready() {
-  local udid="$1"; shift
-  local data
-  data=$(xcrun simctl get_app_container "$udid" "$BUNDLE" data 2>/dev/null || true)
-  [ -z "$data" ] || rm -f "$data/Documents/vernuko-ready.txt"
-  xcrun simctl launch "$udid" "$BUNDLE" "$@" > /dev/null
-  data=$(xcrun simctl get_app_container "$udid" "$BUNDLE" data)
-  for _ in $(seq 1 90); do
-    if [ -f "$data/Documents/vernuko-ready.txt" ]; then sleep 3; return 0; fi
-    sleep 2
-  done
-  echo "::error::the app did not open the page within 3 minutes: $*"
-  return 1
 }
 
 run_device() {
@@ -87,7 +69,7 @@ run_device() {
       xcrun simctl terminate "$udid" "$BUNDLE" || true
       return 1
     fi
-    xcrun simctl io "$udid" screenshot "$OUT/$name-$1-$3.png"
+    shot "$udid" "$OUT/$name-$1-$3.png" || return 1
     xcrun simctl terminate "$udid" "$BUNDLE" || true
   done
   xcrun simctl shutdown "$udid" || true
