@@ -78,7 +78,7 @@ Veriler: `%LOCALAPPDATA%\Vernuko\Data` (demo: `%LOCALAPPDATA%\Vernuko\Demo`); m�
 - Program Microsoft imzalı `dotnet` üzerinden başlatılır. İmzasız `Vernuko.exe` yeni Windows 11 bilgisayarlarda **Akıllı Uygulama Denetimi** (Smart App Control) tarafından "Device Guard policy" mesajıyla engellenir. Kod imzalama sertifikası alınana kadar kurulum paketi de bu bilgisayarlarda açılmaz (bkz. [docs/RELEASE.md](docs/RELEASE.md)).
 
 ## Yerel kontrol (Windows)
-Depo kökündeki **`kontrol.cmd`** dosyasına çift tıklayın: güncel kodu indirir, derler, tüm testleri çalıştırır ve tüm ekranları açıp kontrol eder (smoke test). Sonunda "TÜM KONTROLLER BAŞARILI" ya da hata satırlarını gösterir; ekran görüntüleri `%USERPROFILE%\vernuko-kontrol` klasörüne kaydedilir. GitHub Actions şu an yalnızca elle başlatılır.
+Depo kökündeki **`kontrol.cmd`** dosyasına çift tıklayın: güncel kodu indirir, derler, tüm testleri çalıştırır ve tüm ekranları açıp kontrol eder (smoke test). Sonunda "TÜM KONTROLLER BAŞARILI" ya da hata satırlarını gösterir; ekran görüntüleri `%USERPROFILE%\vernuko-kontrol` klasörüne kaydedilir. Aynı denetimler GitHub Actions'ta her gönderimde (push) kendiliğinden çalışır.
 
 Kurulum dosyası üretmek için: **`kurulum-olustur.cmd`**.
 
@@ -141,7 +141,7 @@ Copyright © 2026 Vernuko.
 
 - Kaynak kodunu kullanabilir, inceleyebilir, değiştirebilir ve paylaşabilirsiniz. Değiştirilmiş bir sürümü dağıtırsanız (ya da ağ üzerinden kullanıcılara sunarsanız) onun kaynak kodunu da aynı lisansla açmanız gerekir.
 - Program **hiçbir garanti olmaksızın** sunulur (lisansın 15–16. maddeleri).
-- Kullanılan açık kaynak bileşenler ve lisansları: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Hepsi MIT veya Apache-2.0 lisanslıdır ve AGPL-3.0 ile uyumludur.
+- Kullanılan açık kaynak bileşenler ve lisansları: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Windows programındakilerin hepsi MIT veya Apache-2.0 lisanslıdır; iPhone/iPad uygulaması ayrıca BSD-3-Clause (Skia), HarfBuzz lisansı ve SIL OFL 1.1 (Inter yazı tipi) içerir. Hepsi AGPL-3.0 ile uyumludur.
 - **"Vernuko" adı ve logosu AGPL kapsamında değildir.** Kodun değiştirilmiş sürümleri bu ad ve logo ile dağıtılamaz; başka bir ad kullanılmalıdır.
 - Hazır kurulum paketi, otomatik güncelleme, kurulum desteği ve sunucu gerektiren hizmetler (ör. bulut yedek, SMS/WhatsApp) ücretli olarak sunulabilir; bu, AGPL ile uyumludur.
 
