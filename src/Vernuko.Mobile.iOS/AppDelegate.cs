@@ -14,6 +14,9 @@ namespace Vernuko.Mobile.iOS;
 [Register("AppDelegate")]
 public partial class AppDelegate : AvaloniaAppDelegate<App>
 {
+    /// <summary>Written to Documents after a demo signed in with --auto-login (tools/ios-sim-check.sh, tools/ios-store-screens.sh).</summary>
+    public const string ReadyFileName = "vernuko-ready.txt";
+
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
     {
         var args = NSProcessInfo.ProcessInfo.Arguments;
@@ -33,7 +36,15 @@ public partial class AppDelegate : AvaloniaAppDelegate<App>
                 await File.WriteAllTextAsync(Path.Combine(platform.DocumentsRoot, MobileSelfCheck.ReportFileName), report.ToJson());
             }
 
-            return await MobileHost.StartAsync(platform, options);
+            var host = await MobileHost.StartAsync(platform, options);
+            if (options.AutoLogin)
+            {
+                // Demos only: the signed-in page is open. The screenshot scripts wait for this file instead of a fixed delay.
+                Directory.CreateDirectory(platform.DocumentsRoot);
+                await File.WriteAllTextAsync(Path.Combine(platform.DocumentsRoot, ReadyFileName), options.StartPage ?? "");
+            }
+
+            return host;
         };
         return base.CustomizeAppBuilder(builder).WithInterFont();
     }

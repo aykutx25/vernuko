@@ -1,0 +1,44 @@
+name: App Store screenshots (iPhone/iPad)
+
+# Takes the App Store screenshots of the iPhone/iPad app on the simulator sizes App Store Connect asks for
+# (iPhone 6.9", iPad 13") and keeps them as the "vernuko-appstore-screens" artifact. Run by hand
+# (Actions › "App Store screenshots (iPhone/iPad)" › Run workflow). Needs no secrets. See docs/MOBILE.md, "Mağaza sayfası".
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  AVALONIA_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  screens:
+    name: Screenshots on iPhone 6.9" and iPad 13"
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Install the .NET iOS workload
+        run: dotnet workload install ios
+      - name: Build for the iOS simulator
+        run: dotnet build src/Vernuko.Mobile.iOS/Vernuko.Mobile.iOS.csproj -c Release -r iossimulator-arm64 -p:ValidateXcodeVersion=false -p:CodesignKey=-
+      - name: Take the screenshots
+        run: |
+          APP=$(find src/Vernuko.Mobile.iOS/bin/Release -maxdepth 4 -name "Vernuko.app" -type d | head -1)
+          echo "App: $APP"
+          tools/ios-store-screens.sh "$APP" appstore-screens
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vernuko-appstore-screens
+          path: appstore-screens
+          retention-days: 30
+          if-no-files-found: warn

@@ -36,7 +36,11 @@
 <!-- /wp:list-item -->
 
 <!-- wp:list-item -->
-<li>Lisans kullanırken: lisans anahtarı, bilgisayarın tek yönlü özetlenmiş kimliği ve bilgisayara verdiğiniz ad, son doğrulama zamanı.</li>
+<li>Lisans kullanırken: lisans anahtarı, bilgisayarın ya da iPhone/iPad'in tek yönlü özetlenmiş kimliği ve cihaza verdiğiniz ad, son doğrulama zamanı.</li>
+<!-- /wp:list-item -->
+
+<!-- wp:list-item -->
+<li>iPhone/iPad uygulamasında App Store'dan abone olurken: Apple'ın işlem numarası, abone olunan program, abonelik dönemi ve yenileme durumu. Ödeme Apple'da yapılır; kart ve Apple hesabı bilgileri bize gelmez. Satın almayı doğrulamak için işlem numarasını Apple'a sorarız.</li>
 <!-- /wp:list-item --></ul>
 <!-- /wp:list -->
 
@@ -53,7 +57,7 @@
 <!-- /wp:heading -->
 
 <!-- wp:paragraph -->
-<p>[Kullandığınız ödeme sağlayıcısı: iyzico ve/veya PayTR], [e-posta gönderim hizmeti], [mali müşavir], [barındırma firması ve sunucunun bulunduğu ülke].</p>
+<p>[Kullandığınız ödeme sağlayıcısı: iyzico ve/veya PayTR], Apple (yalnızca App Store aboneliklerinde, satın almanın doğrulanması için), [e-posta gönderim hizmeti], [mali müşavir], [barındırma firması ve sunucunun bulunduğu ülke].</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:heading -->

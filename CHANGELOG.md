@@ -9,7 +9,7 @@ Biçim: [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/). Sürümleme: [
   - **Ekranlar:** kurulum sihirbazı, giriş, ekran kilidi; Randevu, Stok ve Teknik Servis'in sayfaları; müşteri kartı; ödeme ve paket satışı pencereleri; Ayarlar.
   - **Gezinti:** iPhone'da alt sekmeler, iPad'de yan menü. Yatay iPad'de liste ve ayrıntı yan yana.
   - **Veriler:** yalnızca cihazda. Veritabanı iCloud cihaz yedeğine girmez. Şifreli yedekler Dosyalar › Vernuko › Yedekler'de durur; "Yedeği paylaş" ile iCloud Drive'a ya da Google Drive'a gönderilir. Geri yükleme kurulumda ya da Ayarlar'dan yapılır.
-  - **iOS'a özgü parçalar:** anahtarlar Keychain'de; gizlilik bildirimi (veri toplanmaz, izleme yok); uygulama simgesi.
+  - **iOS'a özgü parçalar:** anahtarlar Keychain'de; gizlilik bildirimi (lisans için cihaz özeti ve satın alma bilgisi; izleme yok); uygulama simgesi.
 - **iPhone/iPad'de 7 günlük ücretsiz deneme, App Store'un ücretsiz deneme teklifiyle** (App Store kuralı). Windows'ta uygulamanın kendi 30 günlük denemesi kalır.
   - Telefonda uygulamanın kendi deneme sayacı yok (`LicensingOptions.TrialDays = 0`).
   - Abonelik yokken uygulama salt-okunur açılır; her ekranda "abonelik gerekir" uyarısı ve Lisans ekranına düğme bulunur.
@@ -25,7 +25,9 @@ Biçim: [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/). Sürümleme: [
   - Gerçek bir satın almayla denenmedi: App Store Connect'te ürün ve anahtar gerekir.
 - **CI:**
   - Linux işi iPhone/iPad ekranlarını çizer: 78 test; bağlama hatası, eksik ekran ya da taşma testi düşürür.
-  - Yeni macOS işi uygulamayı simülatör ve cihaz için derler, iPhone ve iPad simülatöründe çalıştırır ve ekran görüntüsü alır.
+  - Yeni macOS işi uygulamayı simülatör ve cihaz için derler, iPhone ve iPad simülatöründe çalıştırır ve ekran görüntüsü alır. Görüntü, uygulama sayfanın açıldığını bildirince çekilir; açılmazsa iş düşer.
+- **App Store ekran görüntüleri:** elle çalıştırılan yeni iş ("App Store screenshots (iPhone/iPad)") üç demoyu iPhone 6,9" ve iPad 13" simülatöründe açar ve App Store'un istediği boyutlarda altı ekran çeker. Mağaza metinleri (ad, alt başlık, tanıtım, anahtar kelimeler, açıklama): docs/MOBILE.md › "Mağaza sayfası".
+- **Tema 1.3.2:** KVKK aydınlatma metni taslağı iPhone/iPad lisansını ve App Store aboneliğini de anlatıyor.
 
 ### Düzeltmeler
 - **Yedek:** aynı saniyede iki yedek alınınca (ör. kurulumdan hemen sonra günlük yedek, ardından "Şimdi yedekle") saklama kuralı az önce yazılan yedeği silebiliyordu. Artık yeni yazılan yedek hiç silinmez; bulut klasörü kopyası için de aynı kural geçerli. Windows'u da etkiliyordu; regresyon testi var.

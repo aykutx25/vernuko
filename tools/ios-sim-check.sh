@@ -19,6 +19,24 @@ found = [d for runtime, items in sorted(devices.items()) if ".iOS-" in runtime f
 print(found[-1]["udid"] if found else "")' "$1"
 }
 
+# Launches the app with the given arguments (a demo with --auto-login) and waits until it reports the signed-in page
+# open (Documents/vernuko-ready.txt, written by AppDelegate), at most 3 minutes. The first launch of each demo creates
+# its database and takes noticeably longer than later ones.
+launch_ready() {
+  local udid="$1"; shift
+  local data
+  data=$(xcrun simctl get_app_container "$udid" "$BUNDLE" data 2>/dev/null || true)
+  [ -z "$data" ] || rm -f "$data/Documents/vernuko-ready.txt"
+  xcrun simctl launch "$udid" "$BUNDLE" "$@" > /dev/null
+  data=$(xcrun simctl get_app_container "$udid" "$BUNDLE" data)
+  for _ in $(seq 1 90); do
+    if [ -f "$data/Documents/vernuko-ready.txt" ]; then sleep 3; return 0; fi
+    sleep 2
+  done
+  echo "::error::the app did not open the page within 3 minutes: $*"
+  return 1
+}
+
 run_device() {
   local udid="$1" name="$2"
   echo "== $name ($udid)"
@@ -49,11 +67,12 @@ run_device() {
     ls "$OUT"
     return 1
   fi
+  # Login screen while the app is still attached to the console (ending the console process ends the app).
+  sleep 4
+  xcrun simctl io "$udid" screenshot "$OUT/$name-randevu-giris.png"
   kill "$console_pid" 2>/dev/null || true
   cp "$report" "$OUT/$name-self-check.json"
   cat "$report"
-  sleep 4
-  xcrun simctl io "$udid" screenshot "$OUT/$name-randevu-giris.png"
   xcrun simctl terminate "$udid" "$BUNDLE" || true
   if ! python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["Ok"] else 1)' "$report"; then
     echo "::error::$name: self-check failed"; return 1
@@ -63,8 +82,11 @@ run_device() {
   for spec in "randevu --demo appointments" "randevu --demo customers" "stok --demo-stok sales" "stok --demo-stok inventory" \
               "servis --demo-servis servicetickets" "servis --demo-servis settings"; do
     set -- $spec
-    xcrun simctl launch "$udid" "$BUNDLE" "$2" --auto-login "--page=$3"
-    sleep 12
+    if ! launch_ready "$udid" "$2" --auto-login "--page=$3"; then
+      xcrun simctl io "$udid" screenshot "$OUT/$name-$1-$3-not-ready.png" || true
+      xcrun simctl terminate "$udid" "$BUNDLE" || true
+      return 1
+    fi
     xcrun simctl io "$udid" screenshot "$OUT/$name-$1-$3.png"
     xcrun simctl terminate "$udid" "$BUNDLE" || true
   done

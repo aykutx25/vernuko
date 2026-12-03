@@ -39,7 +39,7 @@ Windows'taki ekran mantığı (view model'ler) aynen kullanılır; yalnızca gö
 
 **Ayarlar:**
 - **Bölümler:** işletme bilgileri, çalışma saatleri, prim kuralları, mesajlaşma, onam formları, kullanıcılar ve roller, hesabım, yedekleme, veriler ve KVKK, denetim kaydı, lisans durumu, hakkında.
-- **Telefonda gizli:** yedek klasörü seçimi, bulut eşitleme klasörü, kapanışta yedek, lisans anahtarı girişi, çoklu bilgisayar.
+- **Telefonda gizli:** yedek klasörü seçimi, bulut eşitleme klasörü, kapanışta yedek, çoklu bilgisayar. Lisans anahtarı Lisans bölümündeki "Lisans anahtarım var" kartından girilir.
 
 ## Telefonda olmayanlar (bu sürüm)
 
@@ -96,7 +96,7 @@ Sunucu tarafı (App Store Connect'teki In-App Purchase anahtarı, `wp-config.php
 | Proje | Ne |
 |---|---|
 | `src/Vernuko.Mobile` | Ekranlar (Avalonia 12, .NET 10), tema, telefon servisleri: uygulama içi diyaloglar, belge seçici, paylaşım. `MobileHost` uygulamayı kurar, `MobileSelfCheck` cihazda öz-denetim yapar. Windows ve Linux'ta da derlenir. |
-| `src/Vernuko.Mobile.iOS` | iOS uygulaması: `AppDelegate`, Keychain, Dosyalar klasörleri, paylaşım sayfası, `Info.plist`, gizlilik bildirimi (`PrivacyInfo.xcprivacy`: veri toplanmaz, izleme yok), uygulama simgesi. Yalnızca Mac'te Xcode ile derlenir; `Vernuko.sln`'de yok. |
+| `src/Vernuko.Mobile.iOS` | iOS uygulaması: `AppDelegate`, Keychain, Dosyalar klasörleri, paylaşım sayfası, `Info.plist`, gizlilik bildirimi (`PrivacyInfo.xcprivacy`: lisans için cihaz özeti ve satın alma bilgisi, izleme yok), uygulama simgesi. Yalnızca Mac'te Xcode ile derlenir; `Vernuko.sln`'de yok. |
 | `tests/Vernuko.Mobile.Tests` | Ekran testleri (Avalonia headless, gerçek çizim). Üç demonun her sayfası iPhone (393×852) ve iPad (1180×820, 820×1180) boyutunda açılır. Bağlama hatası, eksik ekran ya da ekrandan taşan öğe testi düşürür. Her durumun ekran görüntüsü alınır. |
 
 ## Derleme ve deneme
@@ -253,7 +253,82 @@ TestFlight'taki satın almalar ücretsizdir (sandbox). Lisans kısa sürer; bu b
 7. **Açıklamada kullanım koşulları:** App Store açıklamasının sonuna Apple'ın standart kullanım koşulları bağlantısını (EULA) ve gizlilik politikası adresini ekleyin; abonelik uygulamalarında istenir.
 8. **App Store Connect'te diğer bilgiler:**
    - şifreleme (ihracat) sorusu: veriyi korumak için standart şifreleme kullanılıyor
-   - ekran görüntüleri (iPhone 6,9" ve iPad 13")
+   - ekran görüntüleri (iPhone 6,9" ve iPad 13") ve mağaza metinleri: "Mağaza sayfası"
    - destek ve gizlilik politikası adresleri, KVKK metni
    - yaş sınırı anketi (4+)
+   - ilk sürümde abonelikler sürümle birlikte gönderilir: sürüm sayfasında **In-App Purchases and Subscriptions** bölümünden üç abonelik seçilir. İlk abonelikler tek başına incelemeye gönderilemez.
 9. **Gerçek cihazda deneme:** TestFlight ile, en az bir iPhone ve bir iPad üzerinde. Yedek paylaşma ve geri yükleme iCloud Drive ve Google Drive ile denenmeli.
+
+## Mağaza sayfası
+
+**Ekran görüntüleri:** Actions › **"App Store screenshots (iPhone/iPad)"** › Run workflow (`.github/workflows/ios-appstore-screens.yml`, gizli bilgi gerekmez).
+- Üç demo, simülatörde App Store'un istediği boyutlarda açılır: iPhone 6,9" (1320×2868) ve iPad 13" (2064×2752), dikey.
+- Görünüm açık temadır; durum çubuğunda saat 9:41, pil ve sinyal tamdır.
+- Altı ekran çekilir: randevular, müşteriler, ürünler ve stok, servis fişleri, ana sayfa, ayarlar. Sıra mağazadaki sıradır.
+- Boyutların hepsi betikte denetlenir. Görüntüler `vernuko-appstore-screens` eserinden indirilir (30 gün saklanır).
+- App Store Connect'te sürüm sayfasında iPhone 6,9" ve iPad 13" bölümlerine sürükleyin.
+- Aboneliklerin "Review Information" bölümündeki ekran görüntüsünü TestFlight derlemesinden alın: Ayarlar › Lisans ekranı. Demoda satın alma kapalı olduğu için bu ekran demodan çekilmez.
+
+**Metinler** (birincil dil Türkçe; uzunluklar App Store sınırlarına göre denetlendi):
+
+| Alan | Değer |
+|---|---|
+| Ad (en çok 30) | `Vernuko`; alınmışsa `Vernuko İşletme` |
+| Alt başlık (en çok 30) | `İnternetsiz işletme programı` |
+| Kategori | İş (Business); ikinci: Verimlilik (Productivity) |
+| Fiyat | Ücretsiz (satış aboneliklerle) |
+| Satış ülkeleri | Türkiye. Arayüz yalnızca Türkçe ve KVKK'ya göre yazıldı; AB ülkelerinde satış ayrıca "trader" (tacir) beyanı ister. |
+| Yaş sınırı | 4+ |
+| Hesap gerekir mi (Sign-in required) | Hayır. İncelemeci kurulumu kendisi yapar; inceleme notunda yazıyor. |
+| Gizlilik politikası adresi | Sitedeki KVKK sayfası (`/kvkk-aydinlatma-metni/`; GitHub'daki `VERNUKO_PRIVACY_POLICY_URL` ile aynı). Metin, temanın 1.3.2 taslağındaki gibi iPhone/iPad lisansını ve App Store aboneliğini anlatmalı; Apple bunu ister. |
+| Destek adresi | Sitedeki iletişim sayfası |
+
+**Tanıtım metni** (en çok 170; sürüm göndermeden değiştirilebilir):
+
+```text
+Randevu, stok ve teknik servis tek uygulamada. Kayıtlarınız yalnızca iPhone ve iPad'inizde durur; internet gerekmez, Vernuko'nun sunucusuna kayıt gitmez.
+```
+
+**Anahtar kelimeler** (en çok 100; ad ve alt başlıktaki kelimeler tekrar yazılmaz):
+
+```text
+randevu,ajanda,stok,satış,teknik servis,servis fişi,kuaför,güzellik merkezi,klinik,kasa,kvkk
+```
+
+**Açıklama** (en çok 4000). Son paragraftaki gizlilik adresini kendi adresinizle değiştirin:
+
+```text
+Vernuko, küçük işletmeler için internetsiz çalışan bir işletme programıdır. Kurulumda işletme türünüzü seçersiniz; uygulama Vernuko Randevu, Vernuko Stok ya da Vernuko Teknik Servis olarak açılır.
+
+Kayıtlarınız sizde
+• Müşteri, randevu, satış ve servis kayıtları yalnızca iPhone ve iPad'inizde tutulur. Vernuko'nun sunucusuna hiçbir kayıt gitmez.
+• Çalışmak için internet gerekmez.
+• Yedekler AES-256 ile şifrelenir ve kurtarma anahtarınızla açılır. Dilerseniz yedeği iCloud Drive'a ya da Google Drive'a kopyalarsınız.
+• KVKK için müşteri verisini dışa aktarma ve anonimleştirme.
+
+Vernuko Randevu: güzellik merkezi, kuaför, klinik ve benzeri işletmeler
+• Gün, hafta ve ay görünümünde randevular; taşıma, durum ve ödeme
+• Hizmetler, personel, paket ve seanslar, bekleme listesi, hediye kartları
+• Raporlar ve kasa
+
+Vernuko Stok: mağaza, hırdavat, yedek parça
+• Satış: sepet, indirim, nakit, kart ve havale, iade, gün sonu
+• Ürünler ve stok, kritik stok uyarısı, alış ve tedarikçiler, sayım ve sipariş
+
+Vernuko Teknik Servis: telefon, bilgisayar ve cihaz servisleri
+• Servis fişi: cihaz kabulü, arıza tespiti, fiyat onayı, parça ve işçilik, kapora, teslim
+• Parça ve stok, satış, teknisyenler
+
+Her programda
+• Müşteri kartı ve hesabı, onam formları, şifreli fotoğraf ve belgeler
+• Kullanıcılar ve roller, ekran kilidi, denetim kaydı
+• iPad'de yan menü; yatay ekranda liste ve ayrıntı yan yana
+
+Abonelik
+Kayıt eklemek ve değiştirmek için kullandığınız programın yıllık aboneliği gerekir. Abonelik olmadan kayıtlarınızı görüntüleyebilir, yedek alabilir ve dışa aktarabilirsiniz. Ücret, satın alma onaylandığında Apple hesabınızdan alınır. Abonelik, dönem bitmeden en az 24 saat önce iptal edilmezse kendiliğinden yenilenir; yenileme ücreti dönemin son 24 saati içinde alınır. Aboneliğinizi Ayarlar › [adınız] › Abonelikler'den yönetebilir ve iptal edebilirsiniz. Ücretsiz deneme yalnızca ilk kez abone olanlar içindir; deneme bitmeden iptal edilmezse yıllık ücret alınır.
+
+Kullanım koşulları (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+Gizlilik politikası: https://SITENIZ/kvkk-aydinlatma-metni/
+
+Vernuko yasal fiş ya da fatura düzenlemez; yazar kasa (ÖKC) ya da e-Arşiv fatura yerine geçmez.
+```
