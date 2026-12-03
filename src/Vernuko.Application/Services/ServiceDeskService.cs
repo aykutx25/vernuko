@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Vernuko.Application.Common;
@@ -17,7 +18,7 @@ namespace Vernuko.Application.Services;
 /// Teknik Servis mode: a device from intake to delivery. Parts leave stock when they are fitted (a removed line puts
 /// them back); money is booked at delivery on the customer's account; every step is in the ticket's history.
 /// </summary>
-public sealed class ServiceDeskService(AppServiceDeps deps, ISecretProtector protector, AutoMessagingService messaging) : AppServiceBase(deps), IServiceDeskService
+public sealed class ServiceDeskService(AppServiceDeps deps, ISecretProtector protector, AutoMessagingService messaging, AttachmentKeyStore attachmentKeys) : AppServiceBase(deps), IServiceDeskService
 {
     public const string NumberPrefix = "SF";
 
@@ -40,13 +41,20 @@ public sealed class ServiceDeskService(AppServiceDeps deps, ISecretProtector pro
             var head = $"{NumberPrefix}-{today.Year}-";
             var last = await db.ServiceTickets.Select(t => t.Number).Where(n => n.StartsWith(head)).OrderByDescending(n => n).FirstOrDefaultAsync(ct);
             var number = DocumentNumbers.Format(NumberPrefix, today.Year, (last is null ? 0 : DocumentNumbers.SequenceOf(last, NumberPrefix, today.Year)) + 1);
-            var opened = ServiceTicket.Open(number, ToIntake(r.Intake), UserId, UtcNow, today, Protect(r.UnlockCode));
+            var opened = ServiceTicket.Open(number, ToIntake(r.Intake), UserId, UtcNow, today, null);
             if (opened.IsFailure)
             {
                 return opened.Error;
             }
 
             var t = opened.Value;
+            var unlockCode = await ProtectCodeAsync(db, t.Id, r.UnlockCode, ct);
+            if (unlockCode.IsFailure)
+            {
+                return unlockCode.Error;
+            }
+
+            t.SetUnlockCode(unlockCode.Value);
             db.ServiceTickets.Add(t);
             db.Entry(t).Property(PersistenceNames.DocumentKey).CurrentValue = key;
             Log(db, t, TicketEventKind.Created, $"Cihaz teslim alındı: {DeviceText(t)}. Söz verilen tarih {t.DueDate:dd.MM.yyyy}.");
@@ -325,9 +333,12 @@ public sealed class ServiceDeskService(AppServiceDeps deps, ISecretProtector pro
             return await LoadAsync(db, t.Id, ct);
         }, ct);
 
-    /// <summary>Shows the stored unlock code to a user who may manage tickets; the viewing is logged.</summary>
+    /// <summary>
+    /// Shows the stored unlock code to a user who may manage tickets; the viewing is logged. Also in read-only license
+    /// mode: the devices on the bench still have to be finished and handed back.
+    /// </summary>
     public Task<Result<string>> RevealUnlockCodeAsync(Guid ticketId, CancellationToken ct = default) =>
-        WriteAsync<string>(Permission.ServiceTicketsManage, async db =>
+        WriteAlwaysAsync<string>(Permission.ServiceTicketsManage, async db =>
         {
             var t = await db.ServiceTickets.FirstOrDefaultAsync(x => x.Id == ticketId, ct);
             if (t is null)
@@ -335,21 +346,56 @@ public sealed class ServiceDeskService(AppServiceDeps deps, ISecretProtector pro
                 return Error.NotFound("Servis fişi");
             }
 
-            if (t.UnlockCodeProtected is null)
+            if (t.UnlockCodeProtected is not { } stored)
             {
                 return Error.Validation("ticket.no_code", "Bu cihaz için kayıtlı şifre yok.");
             }
 
+            byte[]? plain;
+            if (AttachmentCrypto.IsEncrypted(stored))
+            {
+                if (await attachmentKeys.TryLoadAsync(db, ct) is not { } key)
+                {
+                    return new Error("ticket.code_key", "Cihaz şifresi bu hesapta açılamıyor. Ayarlar > Yedekleme bölümünde \"Kurtarma anahtarını doğrula\" ile kurtarma anahtarınızı girin.");
+                }
+
+                plain = AttachmentCrypto.Decrypt(key, t.Id, stored);
+                CryptographicOperations.ZeroMemory(key);
+            }
+            else
+            {
+                // Saved by a version that protected the code for this computer's account only.
+                try
+                {
+                    plain = protector.Unprotect(stored);
+                }
+                catch (CryptographicException)
+                {
+                    plain = null;
+                }
+            }
+
+            if (plain is null)
+            {
+                return new Error("ticket.code_unreadable", "Cihaz şifresi bu bilgisayarda açılamıyor (başka bir bilgisayarda veya hesapta kaydedilmiş). Şifreyi müşteriden yeniden alıp fişe kaydedin.");
+            }
+
             Log(db, t, TicketEventKind.UnlockCodeViewed, "Cihaz şifresi görüntülendi.");
             await Audit.AppendAsync(db, "ticket.unlock_viewed", "ServiceTicket", t.Id, t.Number, ct);
-            return Encoding.UTF8.GetString(protector.Unprotect(t.UnlockCodeProtected));
+            return Encoding.UTF8.GetString(plain);
         }, ct);
 
     public Task<Result<TicketDto>> SetUnlockCodeAsync(Guid ticketId, string? code, CancellationToken ct = default) =>
-        Change(ticketId, (_, t) =>
+        Change(ticketId, async (db, t) =>
         {
-            t.SetUnlockCode(Protect(code));
-            return Task.FromResult<Result<string>>(string.IsNullOrWhiteSpace(code) ? "Cihaz şifresi silindi." : "Cihaz şifresi kaydedildi (şifreli).");
+            var stored = await ProtectCodeAsync(db, t.Id, code, ct);
+            if (stored.IsFailure)
+            {
+                return stored.Error;
+            }
+
+            t.SetUnlockCode(stored.Value);
+            return string.IsNullOrWhiteSpace(code) ? "Cihaz şifresi silindi." : "Cihaz şifresi kaydedildi (şifreli).";
         }, ct);
 
     public Task<Result<TicketDto>> GetTicketAsync(Guid ticketId, CancellationToken ct = default) =>
@@ -517,7 +563,26 @@ public sealed class ServiceDeskService(AppServiceDeps deps, ISecretProtector pro
     private void Log(VernukoDbContext db, ServiceTicket t, TicketEventKind kind, string text) =>
         db.ServiceTicketEvents.Add(ServiceTicketEvent.Create(t.Id, kind, text, UserId, UtcNow));
 
-    private byte[]? Protect(string? code) => string.IsNullOrWhiteSpace(code) ? null : protector.Protect(Encoding.UTF8.GetBytes(code.Trim()));
+    /// <summary>
+    /// Unlock codes are encrypted with the key of the customer files and private notes: the recovery key re-opens it
+    /// after a restore on another computer. (Protected for the Windows account alone, every stored code was lost there.)
+    /// </summary>
+    private async Task<Result<byte[]?>> ProtectCodeAsync(VernukoDbContext db, Guid ticketId, string? code, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return (byte[]?)null;
+        }
+
+        if (await attachmentKeys.GetOrCreateAsync(db, UtcNow, ct) is not { } key)
+        {
+            return AttachmentKeyStore.KeyUnavailable;
+        }
+
+        var stored = AttachmentCrypto.Encrypt(key, ticketId, Encoding.UTF8.GetBytes(code.Trim()));
+        CryptographicOperations.ZeroMemory(key);
+        return stored;
+    }
 
     private static IntakeDetails ToIntake(TicketIntakeRequest i) =>
         new(i.CustomerId, i.Device, i.Brand, i.Model, i.SerialNumber, i.Complaint, i.Accessories, i.Condition, i.BroughtBy, i.OnSite, i.SiteAddress, i.PromisedDate, i.TechnicianStaffId);

@@ -95,9 +95,19 @@ public sealed class LicenseService(IDbContextFactory<VernukoDbContext> factory, 
         var trialStart = await SettingsStore.GetUtcAsync(db, SettingKeys.LicenseTrialStartedUtc, ct);
         if (trialStart is null)
         {
-            // Setup not completed yet: nothing to evaluate, the app is fully usable for setup.
-            Current = new LicenseStatus(LicenseState.Trial, AccessMode.Full, now.AddDays(options.TrialDays), options.TrialDays, false, "Deneme sürümü.");
-            return Current;
+            var setupCompleted = await db.BusinessSettings.AsNoTracking().Where(s => s.SetupCompletedAtUtc != null).Select(s => s.SetupCompletedAtUtc).FirstOrDefaultAsync(ct);
+            if (setupCompleted is null)
+            {
+                // Setup not completed yet: nothing to evaluate, the app is fully usable for setup.
+                Current = new LicenseStatus(LicenseState.Trial, AccessMode.Full, now.AddDays(options.TrialDays), options.TrialDays, false, "Deneme sürümü.");
+                return Current;
+            }
+
+            // Setup writes the trial start. A set-up installation without it (the row removed from the database file)
+            // must not count as "before setup", which is full access without an end: the setup date stands in.
+            trialStart = setupCompleted;
+            await SettingsStore.SetUtcAsync(db, SettingKeys.LicenseTrialStartedUtc, setupCompleted.Value, now, ct);
+            await db.SaveChangesAsync(ct);
         }
 
         var highWater = await SettingsStore.GetUtcAsync(db, SettingKeys.LicenseHighWaterMarkUtc, ct) ?? trialStart.Value;
@@ -134,7 +144,7 @@ public sealed class LicenseService(IDbContextFactory<VernukoDbContext> factory, 
             return Error.Forbidden;
         }
 
-        return await StoreAsync(signedLicenseJson, "license.imported", "yüklendi", ct);
+        return await StoreAsync(signedLicenseJson, "license.imported", "yüklendi", fromServer: false, ct);
     }
 
     /// <summary>
@@ -142,7 +152,7 @@ public sealed class LicenseService(IDbContextFactory<VernukoDbContext> factory, 
     /// check: the signature and device are verified, and a refresh must also work for a receptionist's session.
     /// </summary>
     public Task<Result<LicenseStatus>> StoreFromServerAsync(string signedLicenseJson, bool activation, CancellationToken ct = default) =>
-        StoreAsync(signedLicenseJson, activation ? "license.activated" : "license.refreshed", activation ? "etkinleştirildi" : "yenilendi", ct);
+        StoreAsync(signedLicenseJson, activation ? "license.activated" : "license.refreshed", activation ? "etkinleştirildi" : "yenilendi", fromServer: true, ct);
 
     /// <summary>The verified license document on this computer, if any.</summary>
     public async Task<LicenseDocument?> GetDocumentAsync(CancellationToken ct = default)
@@ -223,7 +233,7 @@ public sealed class LicenseService(IDbContextFactory<VernukoDbContext> factory, 
         }
     }
 
-    private async Task<Result<LicenseStatus>> StoreAsync(string signedLicenseJson, string action, string verb, CancellationToken ct)
+    private async Task<Result<LicenseStatus>> StoreAsync(string signedLicenseJson, string action, string verb, bool fromServer, CancellationToken ct)
     {
         var verified = new LicenseVerifier(options.PublicKeys, await ProductAsync(null, ct)).Verify(signedLicenseJson);
         if (verified.IsFailure)
@@ -240,16 +250,21 @@ public sealed class LicenseService(IDbContextFactory<VernukoDbContext> factory, 
         await using (var db = await factory.CreateDbContextAsync(ct))
         {
             await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var previous = await SettingsStore.GetAsync(db, SettingKeys.LicenseSigned, ct);
+            var previousIssued = previous is not null && new LicenseVerifier(options.PublicKeys, await ProductAsync(db, ct)).Verify(previous) is { IsSuccess: true } p ? p.Value.IssuedAtUtc : (DateTime?)null;
             await SettingsStore.SetAsync(db, SettingKeys.LicenseSigned, signedLicenseJson, now, ct);
 
             // A license just signed by the server carries trusted time. When this computer's clock agrees with it, a
             // "highest time seen" far ahead of both can only come from a clock that was once set wrong (a year ahead,
             // then fixed) — it would keep a paid license read-only for that year, so it is brought back. A rolled-back
-            // clock never qualifies: it cannot agree with a fresh server time.
+            // clock never qualifies: it cannot agree with a fresh server time. Only for a document that came from the
+            // server now and is newer than the one held: an old file imported again with the clock set back to its
+            // date would otherwise pass as "fresh" and undo the roll-back protection.
             var issued = verified.Value.IssuedAtUtc;
             var highWater = await SettingsStore.GetUtcAsync(db, SettingKeys.LicenseHighWaterMarkUtc, ct);
             var trusted = now > issued ? now : issued;
-            if (highWater is { } hw && (now - issued).Duration() <= LicenseEvaluator.RollbackTolerance && hw > trusted + LicenseEvaluator.RollbackTolerance)
+            var fresh = fromServer && (previousIssued is null || issued > previousIssued);
+            if (fresh && highWater is { } hw && (now - issued).Duration() <= LicenseEvaluator.RollbackTolerance && hw > trusted + LicenseEvaluator.RollbackTolerance)
             {
                 await SettingsStore.SetUtcAsync(db, SettingKeys.LicenseHighWaterMarkUtc, trusted, now, ct);
                 await audit.AppendAsync(db, "license.clock_corrected", "License", null, $"Saat ileri alınmış görünüyordu ({hw.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}); sunucu saatine göre düzeltildi", ct);

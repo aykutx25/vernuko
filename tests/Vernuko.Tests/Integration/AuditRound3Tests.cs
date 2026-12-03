@@ -1,4 +1,11 @@
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Vernuko.Application;
 using Vernuko.Application.Common;
 using Vernuko.Application.Services;
@@ -6,7 +13,9 @@ using Vernuko.Appointments;
 using Vernuko.Backups;
 using Vernuko.BusinessProfiles;
 using Vernuko.Customers;
+using Vernuko.Licensing;
 using Vernuko.Packages;
+using Vernuko.Persistence;
 using Vernuko.Payments;
 using Vernuko.ServiceDesk;
 using Vernuko.Tests.Support;
@@ -331,5 +340,155 @@ public class AuditRound3Tests
         Assert.True(cancelled.IsSuccess, cancelled.IsFailure ? cancelled.Error.ToString() : null);
         Assert.Equal(0, (await app.Get<PaymentService>().GetBalanceAsync(customer)).Value);
         Assert.True((await svc.CreateAsync(new CreateAppointmentRequest(customer, c.Laser.Id, c.Selin.Id, [c.Room1.Id, c.LaserDevice.Id], start, null, null, null, null), false)).IsSuccess); // the slot is free again
+    }
+
+    [Fact]
+    public async Task A_device_unlock_code_survives_a_restore_on_another_computer_and_can_be_read_in_read_only_mode()
+    {
+        var root = NewRoot();
+        string key;
+        string backupFile;
+        Guid ticket;
+        await using (var app = await TestApp.CreateAsync(root))
+        {
+            await app.SetupModeAsync(BusinessProfileId.PhoneRepair);
+            var opened = await app.Get<ServiceDeskService>().OpenTicketAsync(new OpenTicketRequest(Device(await app.AddCustomerAsync()), "1-4-7-8", "ac-1"));
+            Assert.True(opened.IsSuccess, opened.IsFailure ? opened.Error.Message : null);
+            ticket = opened.Value.Summary.Id;
+            key = (await app.Get<BackupService>().CreateRecoveryKeyAsync()).Value; // backups switched on after the first ticket
+            Assert.True((await app.Get<BackupService>().ConfirmRecoveryKeyAsync(key)).Value);
+            backupFile = (await app.Get<BackupService>().CreateBackupAsync(BackupTrigger.Manual)).Value.FileName;
+        }
+
+        // A new computer: nothing the old Windows account protected can be opened here, only the recovery key travels.
+        await using var newPc = await TestApp.CreateAsync(protector: new TestSecretProtector());
+        var restored = await newPc.Get<BackupService>().RestoreIntoNewInstallationAsync(Path.Combine(root, "backups", backupFile), key);
+        Assert.True(restored.IsSuccess, restored.IsFailure ? restored.Error.Message : null);
+        Assert.True((await newPc.Get<AuthService>().LoginAsync(TestApp.AdminUser, TestApp.AdminPassword)).IsSuccess);
+        var desk = newPc.Get<ServiceDeskService>();
+        Assert.Equal("1-4-7-8", (await desk.RevealUnlockCodeAsync(ticket)).Value); // was: every stored code lost (CryptographicException)
+
+        // The trial has ended: nothing new can be recorded, but the devices on the bench still have to be finished.
+        newPc.Time.Advance(TimeSpan.FromDays(LicenseEvaluator.TrialDays + 5));
+        Assert.False((await newPc.Get<LicenseService>().RefreshAsync()).CanWrite);
+        Assert.Equal("1-4-7-8", (await desk.RevealUnlockCodeAsync(ticket)).Value); // was: refused as "read-only"
+    }
+
+    [Fact]
+    public async Task An_unlock_code_saved_for_another_windows_account_gives_a_clear_message_instead_of_a_crash()
+    {
+        var (app, desk, customer, _) = await RepairShopAsync();
+        await using var _app = app;
+        var ticket = (await desk.OpenTicketAsync(new OpenTicketRequest(Device(customer), null, "ac-2"))).Value.Summary.Id;
+        await using (var db = await app.DbAsync())
+        {
+            // As an earlier version stored it: protected for the account of the computer it was typed on.
+            var row = await db.ServiceTickets.FirstAsync(t => t.Id == ticket);
+            row.SetUnlockCode(new TestSecretProtector().Protect("2580"u8.ToArray()));
+            await db.SaveChangesAsync();
+        }
+
+        var shown = await desk.RevealUnlockCodeAsync(ticket);
+        Assert.Equal("ticket.code_unreadable", shown.Error.Code); // was: an unhandled exception ("Beklenmeyen bir hata")
+
+        // A code an earlier version saved on this computer is still shown.
+        await using (var db = await app.DbAsync())
+        {
+            var row = await db.ServiceTickets.FirstAsync(t => t.Id == ticket);
+            row.SetUnlockCode(app.Get<ISecretProtector>().Protect("2580"u8.ToArray()));
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal("2580", (await desk.RevealUnlockCodeAsync(ticket)).Value);
+    }
+
+    // ------------------------------------------------------------------ lisans
+
+    [Fact]
+    public async Task Removing_the_trial_start_from_the_database_does_not_give_an_endless_trial()
+    {
+        await using var app = await TestApp.CreateAsync();
+        await app.SetupBeautyAsync();
+        var license = app.Get<LicenseService>();
+        app.Time.Advance(TimeSpan.FromDays(LicenseEvaluator.TrialDays + 5));
+        Assert.Equal(LicenseState.TrialExpired, (await license.RefreshAsync()).State);
+
+        await using (var db = await app.DbAsync())
+        {
+            await SettingsStore.RemoveAsync(db, SettingKeys.LicenseTrialStartedUtc, CancellationToken.None);
+            await db.SaveChangesAsync();
+        }
+
+        var status = await license.RefreshAsync();
+        Assert.Equal(LicenseState.TrialExpired, status.State); // was: Trial with full access, with no end
+        Assert.False(status.CanWrite);
+        await using var check = await app.DbAsync();
+        Assert.Equal(TestApp.DefaultNow.UtcDateTime, await SettingsStore.GetUtcAsync(check, SettingKeys.LicenseTrialStartedUtc, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task An_app_left_open_notices_that_the_trial_has_ended()
+    {
+        await using var app = await TestApp.CreateAsync();
+        await app.SetupBeautyAsync();
+        var root = app.Get<Vernuko.Presentation.RootViewModel>();
+        await root.ShowShellAsync();
+        var shell = Assert.IsType<Vernuko.Presentation.ShellViewModel>(root.Screen);
+        Assert.False(shell.LicenseReadOnly);
+
+        app.Time.Advance(TimeSpan.FromDays(LicenseEvaluator.TrialDays + 1));
+        Assert.True(app.Get<LicenseService>().CanWrite); // nothing has looked at the clock yet
+        await root.RunLicenseCheckInAsync(); // the 5-minute tick
+        Assert.False(app.Get<LicenseService>().CanWrite); // was: full access until the next restart
+        Assert.True(shell.LicenseReadOnly);
+    }
+
+    [Fact]
+    public async Task An_old_license_file_imported_with_the_clock_set_back_does_not_undo_the_roll_back_protection()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var options = new LicensingOptions { PublicKeys = new Dictionary<string, byte[]> { ["k1"] = key.ExportSubjectPublicKeyInfo() } };
+        await using var app = await TestApp.CreateAsync(licensing: options);
+        await app.SetupBeautyAsync();
+        var issued = TestApp.DefaultNow.UtcDateTime;
+        var file = LicenseVerifier.Sign(new LicenseDocument
+        {
+            LicenseId = "lic_1", Product = LicenseProducts.Randevu, Edition = "Standart", ActivationId = "act_1", DeviceHash = app.Device.DeviceHash,
+            IssuedAtUtc = issued, ValidUntilUtc = issued.AddDays(30), RefreshAfterUtc = issued.AddDays(400),
+        }, key, "k1");
+        var license = app.Get<LicenseService>();
+        Assert.Equal(LicenseState.Active, (await license.ImportAsync(file)).Value.State);
+
+        app.Time.Advance(TimeSpan.FromDays(60)); // the subscription ended a month ago
+        Assert.False((await license.RefreshAsync()).CanWrite);
+
+        app.Time.Now = TestApp.DefaultNow.AddHours(1); // clock set back to the day the file was issued
+        var again = await license.ImportAsync(file);
+        Assert.True(again.IsSuccess);
+        Assert.False(again.Value.CanWrite); // was: Active again — the "clock corrected" rule also ran for imported files
+        await using var db = await app.DbAsync();
+        Assert.DoesNotContain(await db.AuditEntries.Select(a => a.Action).ToListAsync(), a => a == "license.clock_corrected");
+    }
+
+    [Fact]
+    public async Task A_license_server_answering_200_with_an_empty_object_changes_nothing()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        await using var server = builder.Build();
+        server.Urls.Add("http://127.0.0.1:0");
+        server.MapPost("/{**path}", () => Results.Json(new { })); // a cache or firewall page standing in for the server
+        await server.StartAsync();
+        var url = new Uri(server.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First() + "/");
+
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var options = new LicensingOptions { PublicKeys = new Dictionary<string, byte[]> { ["k1"] = key.ExportSubjectPublicKeyInfo() }, ServerUrl = url };
+        await using var app = await TestApp.CreateAsync(licensing: options);
+        await app.SetupBeautyAsync();
+        var online = app.Get<ILicenseOnlineService>();
+
+        Assert.Equal("license.server", (await online.SyncTrialAsync()).Error.Code); // was: trial start became year 1, the trial ended for good
+        Assert.Equal(LicenseState.Trial, (await app.Get<LicenseService>().RefreshAsync()).State);
+        Assert.Equal("license.server", (await online.ActivateAsync("VRNK-AAAA-BBBB-CCCC-DDDD")).Error.Code); // was: ArgumentNullException
     }
 }

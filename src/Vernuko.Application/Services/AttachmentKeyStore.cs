@@ -223,6 +223,9 @@ public static class AttachmentCrypto
         return [.. Magic, .. nonce, .. tag, .. cipher];
     }
 
+    /// <summary>True when the data was written by <see cref="Encrypt"/> (as opposed to a value protected by the OS secret store).</summary>
+    public static bool IsEncrypted(byte[] data) => data.Length >= Magic.Length + 28 && data.AsSpan(0, Magic.Length).SequenceEqual(Magic);
+
     public static byte[]? Decrypt(byte[] key, Guid fileId, byte[] data)
     {
         if (data.Length < Magic.Length + 28 || !data.AsSpan(0, Magic.Length).SequenceEqual(Magic))

@@ -190,12 +190,24 @@ public sealed partial class RootViewModel : ViewModelBase
         }
     }
 
-    /// <summary>License check-in with the license server (at most every 6 hours; offline is fine).</summary>
+    /// <summary>
+    /// License check-in with the license server (at most every 6 hours; offline is fine), then the license is evaluated
+    /// against the clock again: an app left open for days must still notice that the trial, the subscription or the
+    /// offline period has ended.
+    /// </summary>
     public async Task RunLicenseCheckInAsync()
     {
         try
         {
             await _services.GetRequiredService<ILicenseOnlineService>().AutoRefreshAsync();
+            if (Shell is { } shell && _session.IsAuthenticated)
+            {
+                await shell.RefreshStatusAsync(); // evaluates the license and updates the status bar and the read-only notice
+            }
+            else
+            {
+                await _services.GetRequiredService<ILicenseService>().RefreshAsync();
+            }
         }
         catch (ObjectDisposedException)
         {

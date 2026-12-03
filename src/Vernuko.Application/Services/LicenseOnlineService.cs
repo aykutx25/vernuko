@@ -94,7 +94,7 @@ public sealed class LicenseOnlineService(LicenseService license, LicensingOption
         }
 
         var response = await PostAsync<LicenseReply>("v1/activate", new { licenseKey, deviceHash = device.DeviceHash, product = await license.ProductAsync(null, ct) }, ct);
-        return response.IsFailure ? response.Error : await license.StoreFromServerAsync(response.Value.License, activation: true, ct);
+        return await StoreReplyAsync(response, activation: true, ct);
     }
 
     public async Task<Result<LicenseStatus>> ActivateAppStoreAsync(string transactionId, CancellationToken ct = default)
@@ -115,7 +115,7 @@ public sealed class LicenseOnlineService(LicenseService license, LicensingOption
         }
 
         var response = await PostAsync<LicenseReply>("v1/appstore", new { transactionId, deviceHash = device.DeviceHash, product = await license.ProductAsync(null, ct) }, ct);
-        return response.IsFailure ? response.Error : await license.StoreFromServerAsync(response.Value.License, activation: true, ct);
+        return await StoreReplyAsync(response, activation: true, ct);
     }
 
     /// <summary>Gets a fresh document for the current activation. Not needed (success, no call) without one.</summary>
@@ -133,7 +133,7 @@ public sealed class LicenseOnlineService(LicenseService license, LicensingOption
         }
 
         var response = await PostAsync<LicenseReply>("v1/refresh", new { activationId = doc.ActivationId, deviceHash = device.DeviceHash, product = await license.ProductAsync(null, ct) }, ct);
-        return response.IsFailure ? response.Error : await license.StoreFromServerAsync(response.Value.License, activation: false, ct);
+        return await StoreReplyAsync(response, activation: false, ct);
     }
 
     /// <summary>
@@ -203,7 +203,28 @@ public sealed class LicenseOnlineService(LicenseService license, LicensingOption
         }
 
         var response = await PostAsync<TrialReply>("v1/trial", new { deviceHash = device.DeviceHash, product = await license.ProductAsync(null, ct) }, ct);
-        return response.IsFailure ? response.Error : await license.AdoptServerTrialStartAsync(response.Value.StartedAtUtc, ct);
+        if (response.IsFailure)
+        {
+            return response.Error;
+        }
+
+        // A reply without the date ("{}" from a cache or firewall page answering 200) reads as year 1: adopted as the
+        // "earlier" start it would end the trial for good.
+        return response.Value.StartedAtUtc < EarliestTrialStart ? IncompleteReply : await license.AdoptServerTrialStartAsync(response.Value.StartedAtUtc, ct);
+    }
+
+    private static readonly DateTime EarliestTrialStart = new(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    private static readonly Error IncompleteReply = new("license.server", "Lisans sunucusunun yanıtı eksik. Daha sonra tekrar denenecek.");
+
+    private async Task<Result<LicenseStatus>> StoreReplyAsync(Result<LicenseReply> response, bool activation, CancellationToken ct)
+    {
+        if (response.IsFailure)
+        {
+            return response.Error;
+        }
+
+        return string.IsNullOrWhiteSpace(response.Value.License) ? IncompleteReply : await license.StoreFromServerAsync(response.Value.License, activation, ct);
     }
 
     public void Dispose()
@@ -257,7 +278,7 @@ public sealed class LicenseOnlineService(LicenseService license, LicensingOption
         }
     }
 
-    private sealed record LicenseReply(string License, string ActivationId);
+    private sealed record LicenseReply(string? License, string? ActivationId);
 
     private sealed record MessageReply(string? Message);
 
