@@ -22,6 +22,35 @@ interface Http
     public function post(string $url, array $headers, string|array $body): array;
 }
 
+/**
+ * A provider's value from wp-config: really set, or empty / still the filler of a sample line ("...", "xxxx-xxxx",
+ * "your-merchant-key", "<key>")? With a filler as the key anyone could sign a payment notification, so a provider
+ * with such values counts as not set up.
+ */
+final class Configured
+{
+    private const FILLERS = ['changeme', 'placeholder', 'buraya', 'example', 'ornek'];
+
+    /** The trimmed value, or null. $secret: also at least 8 characters and not one character repeated. */
+    public static function value(mixed $value, bool $secret = false): ?string
+    {
+        $v = is_int($value) ? (string) $value : (is_string($value) ? trim($value) : '');
+        $plain = strtolower((string) preg_replace('/[^A-Za-z0-9]+/', '', $v));
+        if ($plain === '' || strpbrk($v, '<>') !== false || str_starts_with($plain, 'your')) {
+            return null;
+        }
+        foreach (self::FILLERS as $filler) {
+            if (str_contains($plain, $filler)) {
+                return null;
+            }
+        }
+        if ($secret && (strlen($v) < 8 || count(array_unique(str_split($plain))) === 1)) {
+            return null;
+        }
+        return $v;
+    }
+}
+
 final class Iyzico
 {
     public const LIVE = 'https://api.iyzipay.com';
@@ -32,6 +61,14 @@ final class Iyzico
 
     public function __construct(private readonly Http $http, private readonly string $apiKey, private readonly string $secretKey, private readonly string $baseUrl = self::LIVE)
     {
+    }
+
+    /** From wp-config values; null when a key is empty or a sample's filler (see Configured). */
+    public static function fromSettings(Http $http, mixed $apiKey, mixed $secretKey, string $baseUrl = self::LIVE): ?self
+    {
+        $apiKey = Configured::value($apiKey, true);
+        $secretKey = Configured::value($secretKey, true);
+        return $apiKey === null || $secretKey === null ? null : new self($http, $apiKey, $secretKey, $baseUrl);
     }
 
     /** "4990.00" → "4990", 4990.5 → "4990.5" (iyzico's format for prices and their signatures). */
@@ -95,8 +132,9 @@ final class Iyzico
     /**
      * After the customer returns with the token (or later, from the stored token): asks iyzico for the result and
      * verifies its signature. review: the payment went through but iyzico's fraud check is still pending
-     * (fraudStatus 0) — neither paid nor failed yet; asking again later settles it.
-     * @return array{orderId:string,paid:bool,review:bool,paymentId:string,priceKurus:int,currency:string,reason:string}
+     * (fraudStatus 0) — neither paid nor failed yet; asking again later settles it. paidKurus is what the customer
+     * was charged (paidPrice), not the basket price the request named (price).
+     * @return array{orderId:string,paid:bool,review:bool,paymentId:string,paidKurus:int,currency:string,reason:string}
      */
     public function retrieve(string $token): array
     {
@@ -117,7 +155,7 @@ final class Iyzico
             'paid' => $paid,
             'review' => $success && $fraud === '0',
             'paymentId' => (string) $r['paymentId'],
-            'priceKurus' => (int) round((float) $r['price'] * 100),
+            'paidKurus' => (int) round((float) ($r['paidPrice'] ?? 0) * 100),
             'currency' => (string) $r['currency'],
             'reason' => $paid ? '' : 'Ödeme durumu: ' . $r['paymentStatus'] . ', fraudStatus: ' . ($r['fraudStatus'] ?? '-'),
         ];
@@ -153,6 +191,15 @@ final class Paytr
 
     public function __construct(private readonly Http $http, private readonly string $merchantId, private readonly string $merchantKey, private readonly string $merchantSalt, private readonly bool $testMode = false, private readonly string $tokenUrl = self::TOKEN_URL)
     {
+    }
+
+    /** From wp-config values; null when the merchant id, key or salt is empty or a sample's filler (see Configured). */
+    public static function fromSettings(Http $http, mixed $merchantId, mixed $merchantKey, mixed $merchantSalt, bool $testMode = false, string $tokenUrl = self::TOKEN_URL): ?self
+    {
+        $merchantId = Configured::value($merchantId);
+        $merchantKey = Configured::value($merchantKey, true);
+        $merchantSalt = Configured::value($merchantSalt, true);
+        return $merchantId === null || $merchantKey === null || $merchantSalt === null ? null : new self($http, $merchantId, $merchantKey, $merchantSalt, $testMode, $tokenUrl);
     }
 
     public function token(string $hashStr): string

@@ -134,6 +134,15 @@ final class Plan
 
 final class Orders
 {
+    /** Days an unpaid order is kept when no payment was started for it (it holds personal data for nothing). */
+    public const STALE_DAYS = 3;
+    /** Days a pending order is kept once a payment was started: the customer may have paid without the site hearing of it. */
+    public const STARTED_DAYS = 30;
+    /** Audit action: the provider confirms a payment that could not be turned into a license. The admin must look at it. */
+    public const UNMATCHED = 'order.unmatched';
+    /** Audit action: a pending order with a started payment was deleted after STARTED_DAYS without a result. */
+    public const PURGED = 'order.purged';
+
     public function __construct(private readonly Db $db, private readonly Issuer $issuer)
     {
     }
@@ -181,6 +190,9 @@ final class Orders
                 $errors[] = 'Yenilenecek lisans anahtarı bulunamadı.';
             } elseif (($license['product'] ?? Products::RANDEVU) !== $plan->product) {
                 $errors[] = 'Bu anahtar ' . Products::name($license['product']) . ' içindir; bu paket ' . $plan->productName() . ' yenilemesidir.';
+            } elseif ($license['status'] === 'cancelled') {
+                // Refused before any money is taken (Issuer::grant refuses it too).
+                $errors[] = Issuer::NOT_RENEWABLE;
             } else {
                 $renewId = $license['id'];
             }
@@ -212,16 +224,112 @@ final class Orders
         return $plans[$order['plan_id']] ?? null;
     }
 
-    /** iyzico's checkout token: lets the site ask iyzico later if the customer never came back to the site. */
-    /** Unpaid orders older than $beforeUnix hold personal data for nothing: they are deleted (paid ones never). */
-    public function purgeStale(int $beforeUnix): void
+    /**
+     * Unpaid orders hold personal data for nothing and are deleted (paid ones never): failed ones and those whose
+     * payment was never started after STALE_DAYS. An order whose payment WAS started (it has the provider's token) may
+     * have been paid without the site hearing of it — the customer closed the tab, a notification got lost — so it is
+     * kept for STARTED_DAYS and its deletion is written to the audit log (order number only).
+     * $ask (the daily run): fn(array $order) asks the provider about such an order and records the answer
+     * (settleIyzico). iyzico orders only: PayTR reports by itself and this plugin knows no PayTR result query. Each
+     * order is asked from an hour after it was placed, at most once a day while it is fresh, once a week afterwards,
+     * and once more before it is given up; at most $maxAsked orders and about 20 seconds per run, longest-waiting first.
+     */
+    public function purgeStale(?callable $ask = null, int $maxAsked = 30): void
     {
-        $this->db->execute("DELETE FROM {orders} WHERE status IN ('pending','failed') AND created_at < ?", [$beforeUnix]);
+        $now = $this->issuer->now();
+        $stale = $now - self::STALE_DAYS * 86400;
+        $givenUp = $now - self::STARTED_DAYS * 86400;
+        if ($ask !== null) {
+            $until = microtime(true) + 20;
+            $due = $this->db->rows("SELECT id, created_at, checked_at FROM {orders} WHERE status = 'pending' AND provider = 'iyzico' AND provider_token IS NOT NULL AND created_at < ? AND (checked_at IS NULL OR checked_at < ?) ORDER BY checked_at, created_at LIMIT 500",
+                [$now - 3600, $now - 86400]);
+            foreach ($due as $o) {
+                $weekly = (int) $o['created_at'] < $stale && (int) $o['created_at'] >= $givenUp;
+                if ($weekly && $o['checked_at'] !== null && (int) $o['checked_at'] > $now - 7 * 86400) {
+                    continue;
+                }
+                if ($maxAsked-- <= 0 || microtime(true) > $until) {
+                    break;
+                }
+                $this->db->execute('UPDATE {orders} SET checked_at = ? WHERE id = ?', [$now, $o['id']]);
+                $ask($this->find((string) $o['id']));
+            }
+        }
+        $this->db->execute("DELETE FROM {orders} WHERE (status = 'failed' OR (status = 'pending' AND provider_token IS NULL)) AND created_at < ?", [$stale]);
+        foreach ($this->db->rows("SELECT id, provider FROM {orders} WHERE status = 'pending' AND provider_token IS NOT NULL AND created_at < ?", [$givenUp]) as $o) {
+            $this->db->execute("DELETE FROM {orders} WHERE id = ? AND status = 'pending'", [$o['id']]);
+            $this->issuer->audit(self::PURGED, null, "{$o['id']}: {$o['provider']} ödemesi başlatılmıştı, " . self::STARTED_DAYS . ' günde sonuç gelmedi; sipariş silindi');
+        }
     }
 
+    /** The provider's token of a started payment (iyzico: also lets the site ask iyzico for the result later). */
     public function setProviderToken(string $id, string $token): void
     {
         $this->db->execute('UPDATE {orders} SET provider_token = ? WHERE id = ?', [mb_substr($token, 0, 200), $id]);
+    }
+
+    /**
+     * Asks iyzico for the result of an order's payment (signature checked) and records it. $token: from the
+     * customer's return, or the one stored with the order. $plan: fn(array $order): Plan. $onPaid: fn(array $result)
+     * with paid()'s result (the customer's e-mail). $quiet: no audit line when iyzico simply has no result (the daily run).
+     * @return string 'paid'; 'review' (iyzico's fraud check is pending; ask again later); 'failed'; 'unknown' (iyzico
+     *         could not be asked, has no result, or its answer did not verify: nothing changed); 'unmatched' (iyzico
+     *         confirms a payment that could not be recorded; see UNMATCHED)
+     */
+    public function settleIyzico(Iyzico $iyzico, string $orderId, string $token, callable $plan, ?callable $onPaid = null, bool $quiet = false): string
+    {
+        try {
+            $r = $iyzico->retrieve($token);
+            if ($r['orderId'] !== $orderId) {
+                throw new Error(400, 'pay.order', 'Ödeme başka bir siparişe ait.');
+            }
+        } catch (Error $e) {
+            if (!$quiet || $e->errorCode !== 'pay.iyzico') {
+                $this->issuer->audit('order.iyzico_error', null, "$orderId: " . $e->getMessage());
+            }
+            return 'unknown';
+        }
+        if ($r['paid']) {
+            return $this->record('iyzico', $orderId, $r['paymentId'], $r['paidKurus'], $r['currency'], $plan, $onPaid);
+        }
+        if ($r['review']) {
+            $this->issuer->audit('order.iyzico_review', null, "$orderId: iyzico dolandırıcılık kontrolü sürüyor; sipariş bekliyor");
+            return 'review';
+        }
+        $this->failed($orderId, $r['reason']);
+        return 'failed';
+    }
+
+    /**
+     * Records PayTR's notification ($n: Paytr::notification()'s verified result). $plan, $onPaid: as settleIyzico().
+     * @return string 'paid', 'failed' or 'unmatched' (PayTR confirms a payment that could not be recorded; see UNMATCHED)
+     */
+    public function settlePaytr(array $n, callable $plan, ?callable $onPaid = null): string
+    {
+        if (!$n['paid']) {
+            $this->failed($n['orderId'], $n['reason']);
+            return 'failed';
+        }
+        return $this->record('paytr', $n['orderId'], 'paytr:' . $n['orderId'], $n['totalKurus'], $n['currency'], $plan, $onPaid);
+    }
+
+    /**
+     * A payment the provider confirmed → paid(). When that is refused (the order is unknown or was deleted, the amount
+     * is short, its plan or the license to renew is gone) the money is with the seller and nobody got a license: one
+     * audit line with the order number and the amount, for the admin's list.
+     */
+    private function record(string $provider, string $orderId, string $providerRef, int $paidKurus, string $currency, callable $plan, ?callable $onPaid): string
+    {
+        try {
+            $result = $this->paid($orderId, $provider, $providerRef, $paidKurus, $currency, $plan($this->find($orderId)));
+        } catch (Error $e) {
+            $this->issuer->audit(self::UNMATCHED, null, "$provider, sipariş $orderId, " . number_format($paidKurus / 100, 2, ',', '.') . " $currency ödendi: " . $e->getMessage());
+            return 'unmatched';
+        }
+        if ($onPaid !== null) {
+            $onPaid($result);
+        }
+        return 'paid';
     }
 
     public function find(string $id): array
@@ -408,6 +516,8 @@ final class ExternalSales
             return [200, ['saleId' => $saleId, 'licenseId' => $l['id'], 'licenseKey' => $this->issuer->keyFor($l['id']), 'paidUntilUtc' => Issuer::iso((int) $l['paid_until']), 'devices' => (int) $l['max_devices'], 'product' => (string) ($l['product'] ?? Products::RANDEVU)]];
         } catch (Error $e) {
             return [$e->status, ['code' => $e->errorCode, 'message' => $e->getMessage()]];
+        } catch (\Throwable $e) {
+            return Api::serverError($e, $route);
         }
     }
 }

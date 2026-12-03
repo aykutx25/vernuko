@@ -7,6 +7,7 @@
  *   VERNUKO_IYZICO_API_KEY, VERNUKO_IYZICO_SECRET_KEY, VERNUKO_IYZICO_SANDBOX (true/false)
  *   VERNUKO_PAYTR_MERCHANT_ID, VERNUKO_PAYTR_MERCHANT_KEY, VERNUKO_PAYTR_MERCHANT_SALT, VERNUKO_PAYTR_TEST (true/false)
  *   VERNUKO_LICENSE_SALES_SECRET  (dış satış sistemi için, en az 32 karakter)
+ * Boş ya da örnek satırdan kalma ("...", "your-api-key") anahtarlı sağlayıcı kapalı sayılır (Payments.php, Configured).
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -31,9 +32,13 @@ final class Checkout
     private const OPT_SETTINGS = 'vernuko_sales_settings';
     private const COOKIE_ORDERS = 'vk_orders';
     private const COOKIE_SESSION = 'vk_session';
+    /** The daily WP-Cron job: see housekeeping(). */
+    public const CRON_HOOK = 'vernuko_license_housekeeping';
 
     public static function boot(): void
     {
+        add_action('init', [self::class, 'schedule']);
+        add_action(self::CRON_HOOK, [self::class, 'housekeeping']);
         add_shortcode('vernuko_satin_al', [self::class, 'checkoutShortcode']);
         add_shortcode('vernuko_lisanslarim', [self::class, 'licensesShortcode']);
         add_shortcode('vernuko_indir', [self::class, 'downloadShortcode']);
@@ -76,22 +81,31 @@ final class Checkout
         return $p;
     }
 
+    /** A wp-config constant, or null when it is not defined. */
+    private static function setting(string $name): mixed
+    {
+        return defined($name) ? constant($name) : null;
+    }
+
     private static function iyzico(): ?Iyzico
     {
-        if (!defined('VERNUKO_IYZICO_API_KEY') || !defined('VERNUKO_IYZICO_SECRET_KEY') || VERNUKO_IYZICO_API_KEY === '') {
-            return null;
-        }
         $base = defined('VERNUKO_IYZICO_BASE_URL') ? (string) VERNUKO_IYZICO_BASE_URL : (defined('VERNUKO_IYZICO_SANDBOX') && VERNUKO_IYZICO_SANDBOX ? Iyzico::SANDBOX : Iyzico::LIVE);
-        return new Iyzico(new WpHttp(), (string) VERNUKO_IYZICO_API_KEY, (string) VERNUKO_IYZICO_SECRET_KEY, $base);
+        return Iyzico::fromSettings(new WpHttp(), self::setting('VERNUKO_IYZICO_API_KEY'), self::setting('VERNUKO_IYZICO_SECRET_KEY'), $base);
     }
 
     private static function paytr(): ?Paytr
     {
-        if (!defined('VERNUKO_PAYTR_MERCHANT_ID') || !defined('VERNUKO_PAYTR_MERCHANT_KEY') || !defined('VERNUKO_PAYTR_MERCHANT_SALT') || VERNUKO_PAYTR_MERCHANT_ID === '') {
-            return null;
-        }
-        return new Paytr(new WpHttp(), (string) VERNUKO_PAYTR_MERCHANT_ID, (string) VERNUKO_PAYTR_MERCHANT_KEY, (string) VERNUKO_PAYTR_MERCHANT_SALT, defined('VERNUKO_PAYTR_TEST') && VERNUKO_PAYTR_TEST,
-            defined('VERNUKO_PAYTR_TOKEN_URL') ? (string) VERNUKO_PAYTR_TOKEN_URL : Paytr::TOKEN_URL); // override only for tests
+        return Paytr::fromSettings(new WpHttp(), self::setting('VERNUKO_PAYTR_MERCHANT_ID'), self::setting('VERNUKO_PAYTR_MERCHANT_KEY'), self::setting('VERNUKO_PAYTR_MERCHANT_SALT'),
+            defined('VERNUKO_PAYTR_TEST') && VERNUKO_PAYTR_TEST, defined('VERNUKO_PAYTR_TOKEN_URL') ? (string) VERNUKO_PAYTR_TOKEN_URL : Paytr::TOKEN_URL); // override only for tests
+    }
+
+    /** @return string[] providers whose constants are in wp-config but empty or still a sample's filler (they stay off) */
+    private static function unusableProviders(): array
+    {
+        return array_keys(array_filter([
+            'iyzico' => (defined('VERNUKO_IYZICO_API_KEY') || defined('VERNUKO_IYZICO_SECRET_KEY')) && self::iyzico() === null,
+            'PayTR' => (defined('VERNUKO_PAYTR_MERCHANT_ID') || defined('VERNUKO_PAYTR_MERCHANT_KEY') || defined('VERNUKO_PAYTR_MERCHANT_SALT')) && self::paytr() === null,
+        ]));
     }
 
     private static function orders(): ?Orders
@@ -144,11 +158,14 @@ final class Checkout
             return '<p>Ödeme yöntemi henüz yapılandırılmadı.</p>';
         }
         $s = self::settings();
+        // "Yenile" on the licenses page posts the key to renew (never in the address); ?anahtar= is the link of 1.5.0 and before.
+        $renewKey = $_POST['vk_renew_key'] ?? $_GET['anahtar'] ?? '';
+        $renewKey = is_string($renewKey) ? $renewKey : '';
         // Form fields carry a "vk_" prefix: names like "name" are WordPress query variables (they would open a 404).
-        $v = static fn (string $k) => esc_attr(wp_unslash($_POST['vk_' . $k] ?? ($k === 'license_key' ? ($_GET['anahtar'] ?? '') : '')));
+        $v = static fn (string $k) => esc_attr(wp_unslash($_POST['vk_' . $k] ?? ($k === 'license_key' ? $renewKey : '')));
         // Values typed into this plan's form come back after an error; other plans' forms stay empty.
         if ($state === null) {
-            $v = static fn (string $k) => esc_attr(wp_unslash($k === 'license_key' ? ($_GET['anahtar'] ?? '') : ''));
+            $v = static fn (string $k) => esc_attr(wp_unslash($k === 'license_key' ? $renewKey : ''));
         }
         $html = '<form method="post" class="vernuko-checkout">';
         if (is_array($state) && isset($state['error'])) {
@@ -379,7 +396,6 @@ final class Checkout
             $fail('Kısa sürede çok fazla deneme yapıldı. Lütfen bir saat sonra tekrar deneyin.');
             return;
         }
-        $orders->purgeStale(time() - 3 * DAY_IN_SECONDS);
         $form = [];
         foreach (['name', 'email', 'phone', 'company', 'tax_office', 'tax_number', 'address', 'city'] as $k) {
             $form[$k] = is_string($_POST['vk_' . $k] ?? null) ? sanitize_text_field(wp_unslash($_POST['vk_' . $k])) : '';
@@ -398,7 +414,10 @@ final class Checkout
                 exit;
             }
             $back = add_query_arg('vernuko_order', $order['id'], $return);
-            $GLOBALS['vernuko_checkout_state'] = ['plan' => $planId, 'paytr_token' => self::paytr()->iframeToken($order, $plan, add_query_arg('durum', 'ok', $back), add_query_arg('durum', 'hata', $back))];
+            $token = self::paytr()->iframeToken($order, $plan, add_query_arg('durum', 'ok', $back), add_query_arg('durum', 'hata', $back));
+            // The card form is about to be shown: from here on the order may be paid without the site hearing of it (Orders::purgeStale).
+            $orders->setProviderToken($order['id'], $token);
+            $GLOBALS['vernuko_checkout_state'] = ['plan' => $planId, 'paytr_token' => $token];
         } catch (Error $e) {
             $fail($e->getMessage());
         } catch (\RuntimeException $e) {
@@ -465,76 +484,138 @@ final class Checkout
     /** The customer's browser comes back with the token; the result is asked from iyzico and its signature checked. */
     public static function iyzicoReturn(\WP_REST_Request $request)
     {
-        $orderId = sanitize_text_field((string) $request->get_param('order'));
-        $token = sanitize_text_field((string) $request->get_param('token'));
-        $orders = self::orders();
-        $iyzico = self::iyzico();
-        $back = (string) get_transient('vk_ret_' . $orderId) ?: home_url('/');
-        if ($orders !== null && $iyzico !== null && $token !== '') {
-            self::settleIyzico($orders, $orderId, $token);
-        }
-        wp_redirect(add_query_arg('vernuko_order', $orderId, $back));
+        wp_redirect(self::iyzicoReturnUrl(sanitize_text_field((string) $request->get_param('order')), sanitize_text_field((string) $request->get_param('token'))));
         exit;
+    }
+
+    /**
+     * Records the result of the order the browser came back for and returns the page to send it to. Anyone can post
+     * to this address, so iyzico is asked only for an order of this site that still waits for its payment, and at
+     * most 30 times a minute per address. A customer over that limit loses nothing: the order page asks again.
+     */
+    public static function iyzicoReturnUrl(string $orderId, string $token): string
+    {
+        $back = home_url('/');
+        if (preg_match('/^[A-Za-z0-9_]{1,64}$/D', $orderId) !== 1) {
+            return $back;
+        }
+        try {
+            $back = (string) get_transient('vk_ret_' . $orderId) ?: $back;
+            $orders = self::orders();
+            if ($orders !== null && $token !== '' && Plugin::allow('pay-iyzico|' . Plugin::clientIp(), 30, 60)) {
+                $order = $orders->find($orderId);
+                if ($order['status'] === 'pending' && $order['provider'] === 'iyzico') {
+                    self::settleIyzico($orders, $orderId, $token);
+                }
+            }
+        } catch (Error) {
+            // No such order: nothing to ask; the order page says so.
+        } catch (\Throwable $e) {
+            Api::log($e, 'v1/pay/iyzico');
+        }
+        return add_query_arg('vernuko_order', $orderId, $back);
     }
 
     /**
      * Asks iyzico for a payment's result (signature checked) and records it. Used when the customer returns, and
      * again from the stored token when they did not (closed the tab, a time-out) or the fraud check was pending.
+     * $quiet: the daily job, where "iyzico has no result yet" is not worth an audit line.
      */
-    private static function settleIyzico(Orders $orders, string $orderId, string $token): void
+    private static function settleIyzico(Orders $orders, string $orderId, string $token, bool $quiet = false): void
     {
         $iyzico = self::iyzico();
         if ($iyzico === null) {
             return;
         }
         try {
-            $r = $iyzico->retrieve($token);
-            if ($r['orderId'] !== $orderId) {
-                throw new Error(400, 'pay.order', 'Ödeme başka bir siparişe ait.');
+            if ($orders->settleIyzico($iyzico, $orderId, $token, self::planOf(...), self::onPaid(...), $quiet) === 'unmatched') {
+                self::unmatched('iyzico', $orderId);
             }
-            if ($r['paid']) {
-                self::onPaid($orders->paid($orderId, 'iyzico', $r['paymentId'], $r['priceKurus'], $r['currency'], self::planOf($orders->find($orderId))));
-            } elseif ($r['review']) {
-                Plugin::issuer()?->audit('order.iyzico_review', null, "$orderId: iyzico dolandırıcılık kontrolü sürüyor; sipariş bekliyor");
-            } else {
-                $orders->failed($orderId, $r['reason']);
-            }
-        } catch (Error $e) {
-            Plugin::issuer()?->audit('order.iyzico_error', null, "$orderId: " . $e->getMessage());
-        } catch (\RuntimeException $e) {
-            Plugin::issuer()?->audit('order.iyzico_error', null, "$orderId: " . mb_substr($e->getMessage(), 0, 300));
+        } catch (\Throwable $e) {
+            Api::log($e, 'iyzico');
         }
     }
 
     /** PayTR's server notification ("Bildirim URL"): answer exactly "OK" once handled (also for repeats). */
     public static function paytrNotify(\WP_REST_Request $request)
     {
-        $orders = self::orders();
-        $paytr = self::paytr();
         $post = array_map(static fn ($v) => is_string($v) ? wp_unslash($v) : '', $request->get_body_params());
         header('Content-Type: text/plain; charset=utf-8');
-        if ($orders === null || $paytr === null) {
-            echo 'PAYTR notification failed: not configured';
-            exit;
-        }
-        try {
-            $n = $paytr->notification($post);
-        } catch (Error $e) {
-            echo $e->getMessage();
-            exit;
-        }
-        try {
-            if ($n['paid']) {
-                self::onPaid($orders->paid($n['orderId'], 'paytr', 'paytr:' . $n['orderId'], $n['totalKurus'], $n['currency'], self::planOf($orders->find($n['orderId']))));
-            } else {
-                $orders->failed($n['orderId'], $n['reason']);
-            }
-        } catch (Error $e) {
-            // Unknown order or amount mismatch: recorded; acknowledge so PayTR stops repeating.
-            Plugin::issuer()?->audit('order.paytr_error', null, $n['orderId'] . ': ' . $e->getMessage());
-        }
-        echo 'OK';
+        echo self::paytrReply($post);
         exit;
+    }
+
+    /**
+     * The reply to a PayTR notification. "OK" makes PayTR stop repeating it. That is also the reply to a payment
+     * this site cannot record (the order is unknown or was deleted, the amount is short): repeating it changes
+     * nothing, so it is written down and the admin is told instead (unmatched()). Any other reply makes PayTR try
+     * again: a bad hash, or a failure on this side (the database) that a later try gets past.
+     */
+    public static function paytrReply(array $post): string
+    {
+        try {
+            $orders = self::orders();
+            $paytr = self::paytr();
+            if ($orders === null || $paytr === null) {
+                return 'PAYTR notification failed: not configured';
+            }
+            try {
+                $n = $paytr->notification($post);
+            } catch (Error $e) {
+                return $e->getMessage();
+            }
+            if ($orders->settlePaytr($n, self::planOf(...), self::onPaid(...)) === 'unmatched') {
+                self::unmatched('PayTR', $n['orderId']);
+            }
+            return 'OK';
+        } catch (\Throwable $e) {
+            Api::log($e, 'v1/pay/paytr');
+            return 'PAYTR notification failed: server error';
+        }
+    }
+
+    /**
+     * A provider confirmed a payment that could not be recorded (Orders::UNMATCHED): the money is with the seller
+     * and nobody got a license. The orders page lists it; this e-mails the site's admin once per order (the provider
+     * may repeat its notification, and the daily job asks again), with the order number only.
+     */
+    private static function unmatched(string $provider, string $orderId): void
+    {
+        $seen = 'vk_unmatched_' . md5($provider . '|' . $orderId);
+        if (get_transient($seen)) {
+            return;
+        }
+        set_transient($seen, 1, 30 * DAY_IN_SECONDS);
+        wp_mail((string) get_option('admin_email'), 'Vernuko: ödeme alındı, lisans oluşturulamadı (' . $provider . ')', implode("\n", [
+            "$provider, $orderId numaralı sipariş için ödeme alındığını bildirdi; ama sipariş bu sitede kaydedilemedi ve lisans OLUŞTURULMADI.",
+            'Olası nedenler: sipariş bulunamadı ya da silinmiş, ödenen tutar eksik, siparişin paketi ya da yenilenecek lisans artık yok.',
+            '',
+            "Yapılacak: $provider panelinde bu sipariş numarasını bulun. Ödeme gerçekse müşteriye Vernuko Lisans sayfasından elle lisans oluşturun ya da parayı iade edin.",
+            'Ayrıntı (tutar ve neden): ' . admin_url('admin.php?page=vernuko-orders'),
+        ]));
+    }
+
+    public static function schedule(): void
+    {
+        if (!wp_next_scheduled(self::CRON_HOOK)) {
+            wp_schedule_event(time() + HOUR_IN_SECONDS, 'daily', self::CRON_HOOK);
+        }
+    }
+
+    /**
+     * Once a day: asks iyzico about payments that were started but never reported back (the customer closed the tab
+     * before returning to the site), then deletes unpaid orders that are no longer needed (Orders::purgeStale).
+     */
+    public static function housekeeping(): void
+    {
+        try {
+            $orders = self::orders();
+            $orders?->purgeStale(self::iyzico() === null ? null : static function (array $order) use ($orders): void {
+                self::settleIyzico($orders, (string) $order['id'], (string) $order['provider_token'], true);
+            });
+        } catch (\Throwable $e) {
+            Api::log($e, 'housekeeping');
+        }
     }
 
     private static function planOf(array $order): Plan
@@ -627,7 +708,8 @@ final class Checkout
                     . '<span>' . esc_html($a['machine_label'] ?: 'Bilgisayar') . ' — son görülme ' . esc_html(wp_date('d.m.Y', (int) $a['last_seen'])) . '</span> <button type="submit" onclick="return confirm(\'Bu bilgisayardaki lisans kaldırılsın mı? Oradaki veriler silinmez; program salt-okunur olur.\')">Kaldır</button></form>';
             }
             if ($l['status'] !== 'cancelled' && ($renew = self::renewUrl((string) ($l['product'] ?? Products::RANDEVU))) !== null) {
-                $html .= '<p><a class="wp-element-button vernuko-button" href="' . esc_url(add_query_arg('anahtar', $key, $renew)) . '">Yenile</a></p>';
+                // Posted, not linked: a key in the address would stay in server logs, the browser's history and the Referer sent on.
+                $html .= '<form method="post" action="' . esc_url($renew) . '"><input type="hidden" name="vk_renew_key" value="' . esc_attr($key) . '"><p><button type="submit" class="wp-element-button vernuko-button">Yenile</button></p></form>';
             }
             $html .= '</div>';
         }
@@ -777,6 +859,7 @@ final class Checkout
             echo '<p>Önce Vernuko Lisans sayfasında kurulumu tamamlayın.</p></div>';
             return;
         }
+        echo self::attention();
         $month = wp_date('Y-m');
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">' . wp_nonce_field('vernuko_sales', '_wpnonce', true, false)
             . '<input type="hidden" name="action" value="vernuko_sales"><input type="hidden" name="op" value="csv"><input type="month" name="month" value="' . esc_attr($month) . '"> <button class="button">Muhasebe için CSV indir</button></form>';
@@ -797,6 +880,33 @@ final class Checkout
         echo '</tbody></table></div>';
     }
 
+    /**
+     * The last 30 days' payments that need a person: those a provider confirmed but the site could not record
+     * (Orders::UNMATCHED; a repeated notification is listed once), and, less urgent, the started payments that were
+     * given up without an answer (Orders::PURGED; mostly card forms the customer left).
+     */
+    private static function attention(): string
+    {
+        $issuer = Plugin::issuer();
+        $since = time() - 30 * DAY_IN_SECONDS;
+        $html = '';
+        $unmatched = [];
+        foreach ($issuer?->auditLines([Orders::UNMATCHED], $since) ?? [] as $line) {
+            $unmatched[$line['detail']] = wp_date('d.m.Y H:i', (int) $line['at']) . ' — ' . $line['detail'];
+        }
+        if ($unmatched) {
+            $html .= '<div class="notice notice-error inline"><p><strong>Ödeme alındı, lisans oluşturulmadı (son 30 gün)</strong></p><ul style="list-style:disc;margin-left:1.5em"><li>'
+                . implode('</li><li>', array_map('esc_html', $unmatched))
+                . '</li></ul><p>Sipariş numarasını ödeme sağlayıcınızın panelinde arayın. Ödeme gerçekse müşteriye Vernuko Lisans sayfasından elle lisans oluşturun ya da parayı iade edin.</p></div>';
+        }
+        $purged = array_map(static fn (array $line): string => (string) strtok((string) $line['detail'], ':'), $issuer?->auditLines([Orders::PURGED], $since) ?? []);
+        if ($purged) {
+            $html .= '<div class="notice notice-info inline"><p>Son 30 günde ' . count($purged) . ' siparişin ödemesi başlatıldı ama ' . Orders::STARTED_DAYS . ' günde sonucu öğrenilemedi; bu siparişler silindi (çoğu yarıda bırakılmış ödemedir). Bir müşteri "ödedim" derse numarayı sağlayıcının panelinde arayın: '
+                . esc_html(implode(', ', $purged)) . '</p></div>';
+        }
+        return $html;
+    }
+
     public static function plansPage(): void
     {
         if (!self::can()) {
@@ -807,6 +917,9 @@ final class Checkout
         self::notice();
         $providers = self::providers();
         echo '<p><strong>Ödeme yöntemleri:</strong> ' . ($providers ? esc_html(implode(', ', $providers)) : 'yapılandırılmadı (wp-config.php sabitleri, README\'ye bakın)') . '</p>';
+        foreach (self::unusableProviders() as $provider) {
+            echo '<div class="notice notice-error inline"><p><strong>' . esc_html($provider) . ' kapalı:</strong> wp-config.php\'deki anahtarlarından biri boş ya da örnek değer ("...", "your-api-key" gibi) görünüyor. Sağlayıcının panelindeki gerçek değerleri yazın.</p></div>';
+        }
         echo '<p>PayTR mağaza panelinde Bildirim URL: <code>' . esc_html(rest_url('vernuko/v1/pay/paytr')) . '</code></p>';
         echo '<p>Dış satış sistemi: <code>' . esc_html(rest_url('vernuko/v1/sales')) . '</code> ' . (defined('VERNUKO_LICENSE_SALES_SECRET') ? '(açık)' : '(kapalı — VERNUKO_LICENSE_SALES_SECRET tanımlı değil)') . '</p>';
         $form = '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">' . wp_nonce_field('vernuko_sales', '_wpnonce', true, false) . '<input type="hidden" name="action" value="vernuko_sales"><input type="hidden" name="op" value="save">';

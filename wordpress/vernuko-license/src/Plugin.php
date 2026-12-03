@@ -9,8 +9,10 @@
  *                                 (vernuko-stok/, vernuko-teknik-servis/).
  *   App Store (iPhone/iPad) satışları, src/AppStore.php — hepsi varsa POST v1/appstore çalışır:
  *   VERNUKO_APPSTORE_ISSUER_ID, VERNUKO_APPSTORE_KEY_ID, VERNUKO_APPSTORE_PRIVATE_KEY (.p8 içeriği ya da dosya yolu),
- *   VERNUKO_APPSTORE_BUNDLE_ID; isteğe bağlı VERNUKO_APPSTORE_ALLOW_SANDBOX (varsayılan true). Yalnızca testler için:
- *   VERNUKO_APPSTORE_API_BASE (iki Apple sunucusunun yerine) ve onunla birlikte VERNUKO_APPSTORE_ROOT_CA.
+ *   VERNUKO_APPSTORE_BUNDLE_ID; isteğe bağlı VERNUKO_APPSTORE_ALLOW_SANDBOX (varsayılan true; true/false olarak
+ *   okunamayan değer = kapalı). Yalnızca testler için, canlı sitede asla: VERNUKO_APPSTORE_TEST_MODE (true) ve ancak
+ *   onunla birlikte geçerli olan VERNUKO_APPSTORE_API_BASE (iki Apple sunucusunun yerine) ile VERNUKO_APPSTORE_ROOT_CA.
+ *   Bunlar yazılıysa Vernuko Lisans sayfası uyarır.
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -27,7 +29,7 @@ final class Plugin
     private static string $file = '';
 
     /** Database layout version; a different stored value runs upgrade() once (updates never run the activation hook). */
-    public const DB_VERSION = '1.4.0';
+    public const DB_VERSION = '1.5.1';
 
     public static function boot(string $file): void
     {
@@ -70,6 +72,11 @@ final class Plugin
         flush_rewrite_rules();
     }
 
+    public static function deactivate(): void
+    {
+        wp_clear_scheduled_hook(Checkout::CRON_HOOK);
+    }
+
     /** An update replaced the files (zip upload, auto-update): bring the tables up to date without deactivating. */
     public static function maybeUpgrade(): void
     {
@@ -92,6 +99,16 @@ final class Plugin
         }
         if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $grants . '_v1')) === $grants . '_v1') {
             $wpdb->query("INSERT IGNORE INTO `$grants` (grant_key, order_ref, kind, license_ids, days, created_at, reverted_at) SELECT CONCAT('wc:item:', item_id), CONCAT('wc:', order_id), kind, license_ids, days, created_at, reverted_at FROM `{$grants}_v1`");
+        }
+        // Values for the new columns. When this fails the stored version stays, so the next page load tries again.
+        try {
+            $db = new WpDb($wpdb);
+            foreach (Schema::dataUpdates() as $sql) {
+                $db->execute($sql);
+            }
+        } catch (\Throwable $e) {
+            Api::log($e, 'upgrade');
+            return;
         }
         update_option('vernuko_license_db', self::DB_VERSION, true);
     }
@@ -138,36 +155,52 @@ final class Plugin
 
     private static function api(string $route, \WP_REST_Request $request): \WP_REST_Response
     {
-        $issuer = self::issuer();
-        if ($issuer === null) {
-            return new \WP_REST_Response(['code' => 'server.not_configured', 'message' => 'Lisans sunucusu henüz yapılandırılmadı.'], 503);
+        try {
+            $issuer = self::issuer();
+            if ($issuer === null) {
+                return new \WP_REST_Response(['code' => 'server.not_configured', 'message' => 'Lisans sunucusu henüz yapılandırılmadı.'], 503);
+            }
+            if (!self::rateLimit()) {
+                return new \WP_REST_Response(['code' => 'request.rate_limited', 'message' => 'Çok fazla deneme yapıldı. Bir dakika sonra tekrar deneyin.'], 429);
+            }
+            $body = $request->get_json_params();
+            // The App Store settings are read only when the request needs them: v1/appstore, and v1/refresh of an App Store license.
+            $api = new Api($issuer, static fn (): ?AppStoreSales => self::appStore($issuer));
+            [$status, $data] = $api->handle($route, is_array($body) ? $body : []);
+        } catch (\Throwable $e) {
+            // Api::handle answers its own failures; this is for what runs before it (e.g. the database behind the rate limit).
+            [$status, $data] = Api::serverError($e, $route);
         }
-        if (!self::rateLimit()) {
-            return new \WP_REST_Response(['code' => 'request.rate_limited', 'message' => 'Çok fazla deneme yapıldı. Bir dakika sonra tekrar deneyin.'], 429);
-        }
-        $body = $request->get_json_params();
-        $api = new Api($issuer, $route === 'v1/appstore' ? self::appStore($issuer) : null);
-        [$status, $data] = $api->handle($route, is_array($body) ? $body : []);
         $response = new \WP_REST_Response($data, $status);
         $response->header('Cache-Control', 'no-store');
         return $response;
     }
 
-    /** App Store sales from the VERNUKO_APPSTORE_* constants, or null when they are missing or unusable. */
-    private static function appStore(Issuer $issuer): ?AppStoreSales
+    /**
+     * The VERNUKO_APPSTORE_* constants as AppStore::fromSettings() and AppStore::warnings() read them.
+     * @return array<string,mixed>
+     */
+    private static function appStoreSettings(): array
     {
         $c = static fn (string $name): mixed => defined($name) ? constant($name) : null;
-        $apple = AppStore::fromSettings([
+        return [
             'issuerId' => $c('VERNUKO_APPSTORE_ISSUER_ID'),
             'keyId' => $c('VERNUKO_APPSTORE_KEY_ID'),
             'privateKey' => $c('VERNUKO_APPSTORE_PRIVATE_KEY'),
             'bundleId' => $c('VERNUKO_APPSTORE_BUNDLE_ID'),
-            'allowSandbox' => $c('VERNUKO_APPSTORE_ALLOW_SANDBOX') ?? true,
+            'allowSandbox' => $c('VERNUKO_APPSTORE_ALLOW_SANDBOX'),
+            'testMode' => $c('VERNUKO_APPSTORE_TEST_MODE'),
             'apiBase' => $c('VERNUKO_APPSTORE_API_BASE'),
             'rootCertificate' => $c('VERNUKO_APPSTORE_ROOT_CA'),
-        ], static function (string $url, array $headers): array {
+        ];
+    }
+
+    /** App Store sales from the VERNUKO_APPSTORE_* constants, or null when they are missing or unusable. */
+    private static function appStore(Issuer $issuer): ?AppStoreSales
+    {
+        $apple = AppStore::fromSettings(self::appStoreSettings(), static function (string $url, array $headers, int $timeout = AppStore::TIMEOUT): array {
             // wp_remote_get checks Apple's TLS certificate; no redirects.
-            $r = wp_remote_get($url, ['headers' => $headers, 'timeout' => 15, 'redirection' => 0]);
+            $r = wp_remote_get($url, ['headers' => $headers, 'timeout' => $timeout, 'redirection' => 0]);
             return is_wp_error($r) ? [0, ''] : [(int) wp_remote_retrieve_response_code($r), (string) wp_remote_retrieve_body($r)];
         }, [$issuer, 'now']);
         global $wpdb;
@@ -225,7 +258,12 @@ final class Plugin
         if ($issuer === null || !defined('VERNUKO_LICENSE_RELEASES_DIR')) {
             return new \WP_REST_Response(['code' => 'updates.not_configured', 'message' => 'Güncelleme dosyaları bu sitede yayınlanmıyor.'], 404);
         }
-        $permission = $issuer->updatePermission($request->get_header('x_vernuko_activation'), $request->get_header('x_vernuko_device'));
+        try {
+            $permission = $issuer->updatePermission($request->get_header('x_vernuko_activation'), $request->get_header('x_vernuko_device'));
+        } catch (\Throwable $e) {
+            [$status, $data] = Api::serverError($e, 'v1/updates/feed');
+            return new \WP_REST_Response($data, $status);
+        }
         if (!$permission['allowed']) {
             return new \WP_REST_Response(['code' => 'updates.not_allowed', 'message' => $permission['message']], 403);
         }
@@ -312,6 +350,11 @@ final class Plugin
         }
         if (($license['product'] ?? Products::RANDEVU) !== $plan['product']) {
             wc_add_notice('Bu yenileme ' . Products::name($plan['product']) . ' içindir; seçtiğiniz lisans ' . Products::name($license['product']) . ' lisansı.', 'error');
+            return false;
+        }
+        // Before the cart, not after the payment (Issuer::grant refuses it too).
+        if ($license['status'] === 'cancelled') {
+            wc_add_notice(Issuer::NOT_RENEWABLE, 'error');
             return false;
         }
         return $valid;
@@ -583,6 +626,10 @@ final class Plugin
             return;
         }
 
+        foreach (AppStore::warnings(self::appStoreSettings()) as $warning) {
+            echo '<div class="notice notice-error inline"><p><strong>App Store:</strong> ' . esc_html($warning) . '</p></div>';
+        }
+
         echo '<h2>Masaüstü uygulamaya girecek değerler</h2><table class="widefat striped" style="max-width:900px"><tbody>';
         echo '<tr><th>VERNUKO_LICENSE_SERVER_URL</th><td><code>' . esc_html(rest_url('vernuko/')) . '</code></td></tr>';
         echo '<tr><th>VERNUKO_LICENSE_KEYS</th><td><code style="word-break:break-all">' . esc_html(VERNUKO_LICENSE_KEY_ID . ':' . Signer::fromPem((string) VERNUKO_LICENSE_SIGNING_KEY, (string) VERNUKO_LICENSE_KEY_ID)->publicKeyBase64()) . '</code></td></tr>';
@@ -608,7 +655,8 @@ final class Plugin
             $devices = array_values(array_filter($issuer->activations($l['id']), static fn ($a) => $a['deactivated_at'] === null));
             $source = match (true) {
                 $l['source'] === 'woocommerce' && (bool) $l['order_id'] => '<a href="' . esc_url(admin_url('post.php?post=' . (int) $l['order_id'] . '&action=edit')) . '">Sipariş #' . (int) $l['order_id'] . '</a>',
-                $l['source'] === AppStoreSales::SOURCE => 'App Store',
+                // A sandbox purchase costs nothing (App Review, TestFlight): never mistaken for a sale.
+                $l['source'] === AppStoreSales::SOURCE => 'App Store' . (empty($l['sandbox']) ? '' : ' <strong>Sandbox</strong><br><small>ücretsiz deneme alımı (App Review, TestFlight)</small>'),
                 default => esc_html($l['source']),
             };
             echo '<tr><td><strong>' . esc_html($l['customer_name']) . '</strong><br><small>' . esc_html((string) $l['customer_email']) . ' · ' . esc_html($l['id']) . '</small></td>';
@@ -617,7 +665,7 @@ final class Plugin
                 echo '<br><small>' . esc_html($a['machine_label'] ?: $a['id']) . ' ' . self::adminButton('remove_device', $l['id'], 'Kaldır', $a['id']) . '</small>';
             }
             echo '</td><td>' . esc_html(wp_date('d.m.Y', (int) $l['paid_until'])) . '</td><td>' . esc_html($l['status'] === 'active' ? 'Etkin' : 'İptal') . '</td><td>' . $source . '</td>';
-            echo '<td>' . self::adminButton('show_key', $l['id'], 'Anahtarı göster') . ' ' . self::adminButton('extend', $l['id'], '+365 gün') . ' ' . ($l['status'] === 'active' ? self::adminButton('cancel', $l['id'], 'İptal') : '') . '</td></tr>';
+            echo '<td>' . self::adminButton('show_key', $l['id'], 'Anahtarı göster') . ' ' . self::adminButton('extend', $l['id'], '+365 gün') . ' ' . self::adminButton('reset_devices', $l['id'], 'Cihaz sınırını sıfırla') . ' ' . ($l['status'] === 'active' ? self::adminButton('cancel', $l['id'], 'İptal') : '') . '</td></tr>';
         }
         echo '</tbody></table></div>';
     }
@@ -676,6 +724,10 @@ final class Plugin
                     case 'remove_device':
                         $issuer->removeActivation(sanitize_text_field(wp_unslash($_POST['activation'] ?? '')), "yönetici $user");
                         $notice = 'Bilgisayar kaldırıldı.';
+                        break;
+                    case 'reset_devices':
+                        $issuer->resetDeviceChanges($licenseId, "yönetici $user");
+                        $notice = 'Cihaz değişikliği sınırı sıfırlandı; lisans yeni cihazlarda yeniden etkinleştirilebilir (koltuk sayısı aynı).';
                         break;
                 }
             }

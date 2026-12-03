@@ -6,8 +6,10 @@
  * Ortam değişkenleri: VK_DB (SQLite dosyası), VK_KEY (özel anahtar PEM dosyası), VK_SECRET (anahtar sırrı),
  * VK_CLOCK (saat dosyası: içinde unix zamanı; yoksa gerçek saat), VK_RELEASES (güncelleme dosyaları klasörü).
  *
- * App Store (POST /wp-json/vernuko/v1/appstore), wp-config'teki VERNUKO_APPSTORE_* sabitlerinin karşılıkları. İlk dördü
- * yoksa uç nokta 503 appstore.not_configured döner:
+ * App Store (POST /wp-json/vernuko/v1/appstore; v1/refresh de App Store lisansını günde bir Apple'a sorar), wp-config'teki
+ * VERNUKO_APPSTORE_* sabitlerinin karşılıkları. İlk dördü yoksa uç nokta 503 appstore.not_configured döner. Bu sunucu
+ * yalnızca test içindir: test modu (VERNUKO_APPSTORE_TEST_MODE) burada hep açıktır, yani VK_APPSTORE_API_BASE ve
+ * VK_APPSTORE_ROOT_CA yazıldıysa kullanılır.
  *   VK_APPSTORE_ISSUER_ID     Issuer ID
  *   VK_APPSTORE_KEY_ID        In-App Purchase anahtarının Key ID'si (JWT "kid")
  *   VK_APPSTORE_PRIVATE_KEY   .p8 dosyasının yolu (ya da PEM metni): ECDSA P-256, PKCS#8 "BEGIN PRIVATE KEY"
@@ -66,29 +68,30 @@ if (str_starts_with($route, 'v1/updates/feed/')) {
     return;
 }
 
-$appStore = null;
-if ($route === 'v1/appstore') {
+// Built only when a request needs it (v1/appstore, or v1/refresh of an App Store license).
+$appStore = static function () use ($db, $issuer, $clock): ?AppStoreSales {
     $env = static fn (string $name): ?string => ($v = getenv($name)) === false || $v === '' ? null : $v;
     $apple = AppStore::fromSettings([
         'issuerId' => $env('VK_APPSTORE_ISSUER_ID'),
         'keyId' => $env('VK_APPSTORE_KEY_ID'),
         'privateKey' => $env('VK_APPSTORE_PRIVATE_KEY'),
         'bundleId' => $env('VK_APPSTORE_BUNDLE_ID'),
-        'allowSandbox' => $env('VK_APPSTORE_ALLOW_SANDBOX') ?? true,
+        'allowSandbox' => $env('VK_APPSTORE_ALLOW_SANDBOX'),
+        'testMode' => true,
         'apiBase' => $env('VK_APPSTORE_API_BASE'),
         'rootCertificate' => $env('VK_APPSTORE_ROOT_CA'),
-    ], static function (string $url, array $headers): array {
+    ], static function (string $url, array $headers, int $timeout = AppStore::TIMEOUT): array {
         $lines = [];
         foreach ($headers as $name => $value) {
             $lines[] = "$name: $value";
         }
-        $context = stream_context_create(['http' => ['method' => 'GET', 'header' => implode("\r\n", $lines), 'ignore_errors' => true, 'timeout' => 15, 'follow_location' => 0]]);
+        $context = stream_context_create(['http' => ['method' => 'GET', 'header' => implode("\r\n", $lines), 'ignore_errors' => true, 'timeout' => $timeout, 'follow_location' => 0]]);
         $response = @file_get_contents($url, false, $context);
         $status = preg_match('#^HTTP/\S+\s+(\d{3})#', $http_response_header[0] ?? '', $m) === 1 ? (int) $m[1] : 0;
         return [$status, $response === false ? '' : $response];
     }, $clock);
-    $appStore = $apple === null ? null : new AppStoreSales($db, $issuer, $apple);
-}
+    return $apple === null ? null : new AppStoreSales($db, $issuer, $apple);
+};
 
 [$status, $response] = (new Api($issuer, $appStore))->handle($route, $body);
 http_response_code($status);

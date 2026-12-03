@@ -52,6 +52,45 @@ final class FakeApple
     }
 
     /**
+     * Apple's answer to Get All Subscription Statuses (GET /inApps/v1/subscriptions/{anyTransactionId}) built from one
+     * environment's transactions (transactionId → fields): the subscription $anyTransactionId belongs to (its
+     * originalTransactionId) with its latest transaction — the one bought last (purchaseDate, then the higher id).
+     * Null when no transaction has that id (Apple: 404). $sign replaces the signing of signedTransactionInfo.
+     * @return array{environment:string,bundleId:mixed,data:array}|null the StatusResponse
+     */
+    public static function statuses(array $transactions, string $anyTransactionId, string $environment, array $chain, ?callable $sign = null): ?array
+    {
+        $asked = $transactions[$anyTransactionId] ?? null;
+        if (!is_array($asked) || isset($asked['_status'])) {
+            return null;
+        }
+        $original = (string) ($asked['originalTransactionId'] ?? $anyTransactionId);
+        $latest = null;
+        foreach ($transactions as $id => $tx) {
+            if (!is_array($tx) || isset($tx['_status']) || (string) ($tx['originalTransactionId'] ?? $id) !== $original) {
+                continue;
+            }
+            $key = [(int) ($tx['purchaseDate'] ?? 0), strlen((string) $id), (string) $id];
+            if ($latest === null || $key > $latest[0]) {
+                $latest = [$key, $tx];
+            }
+        }
+        $tx = $latest[1] + ['environment' => $environment, 'signedDate' => time() * 1000];
+        $status = isset($tx['revocationDate']) ? 5 : ((int) ($tx['expiresDate'] ?? 0) > time() * 1000 ? 1 : 2);
+        $renewal = ['originalTransactionId' => $original, 'productId' => $tx['productId'] ?? null, 'autoRenewProductId' => $tx['productId'] ?? null,
+            'autoRenewStatus' => $status === 1 ? 1 : 0, 'environment' => $environment, 'signedDate' => $tx['signedDate']];
+        return ['environment' => $environment, 'bundleId' => $tx['bundleId'] ?? null, 'data' => [[
+            'subscriptionGroupIdentifier' => (string) ($tx['subscriptionGroupIdentifier'] ?? '21000001'),
+            'lastTransactions' => [[
+                'originalTransactionId' => $original,
+                'status' => $status,
+                'signedTransactionInfo' => $sign !== null ? $sign($tx) : self::jws($tx, $chain),
+                'signedRenewalInfo' => self::jws($renewal, $chain),
+            ]],
+        ]]];
+    }
+
+    /**
      * The claims of a valid App Store Server API bearer token signed by $publicKey, or null: header alg ES256 + kid +
      * typ JWT; payload iss, iat, exp (at most 60 minutes after iat), aud "appstoreconnect-v1", bid; 64-byte r||s signature.
      */

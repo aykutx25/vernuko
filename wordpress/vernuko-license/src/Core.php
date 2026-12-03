@@ -232,6 +232,9 @@ final class PdoDb implements Db
                 $this->pdo->exec('ALTER TABLE ' . $this->tables('{' . $table . '}') . " ADD COLUMN $column $type");
             }
         }
+        foreach (Schema::dataUpdates() as $sql) {
+            $this->pdo->exec($this->tables($sql));
+        }
     }
 
     private function tables(string $sql): string
@@ -246,23 +249,38 @@ final class Schema
     public static function sqlite(): array
     {
         return [
-            'CREATE TABLE IF NOT EXISTS {licenses} (id TEXT PRIMARY KEY, key_hash TEXT NOT NULL UNIQUE, customer_name TEXT NOT NULL, customer_email TEXT, user_id INTEGER, edition TEXT NOT NULL, features TEXT NOT NULL, max_devices INTEGER NOT NULL, paid_until INTEGER NOT NULL, status TEXT NOT NULL, source TEXT NOT NULL, order_id INTEGER, note TEXT, created_at INTEGER NOT NULL, product TEXT NOT NULL DEFAULT \'vernuko-desktop\')',
+            'CREATE TABLE IF NOT EXISTS {licenses} (id TEXT PRIMARY KEY, key_hash TEXT NOT NULL UNIQUE, customer_name TEXT NOT NULL, customer_email TEXT, user_id INTEGER, edition TEXT NOT NULL, features TEXT NOT NULL, max_devices INTEGER NOT NULL, paid_until INTEGER NOT NULL, status TEXT NOT NULL, source TEXT NOT NULL, order_id INTEGER, note TEXT, created_at INTEGER NOT NULL, product TEXT NOT NULL DEFAULT \'vernuko-desktop\', store_checked_at INTEGER, sandbox INTEGER NOT NULL DEFAULT 0)',
             'CREATE TABLE IF NOT EXISTS {activations} (id TEXT PRIMARY KEY, license_id TEXT NOT NULL, device_hash TEXT NOT NULL, machine_label TEXT, created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL, deactivated_at INTEGER)',
             'CREATE TABLE IF NOT EXISTS {trials} (device_hash TEXT PRIMARY KEY, started_at INTEGER NOT NULL)',
             'CREATE TABLE IF NOT EXISTS {audit} (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, action TEXT NOT NULL, license_id TEXT, detail TEXT NOT NULL)',
             'CREATE TABLE IF NOT EXISTS {grants} (grant_key TEXT PRIMARY KEY, order_ref TEXT NOT NULL, kind TEXT NOT NULL, license_ids TEXT NOT NULL, days INTEGER NOT NULL, created_at INTEGER NOT NULL, reverted_at INTEGER)',
-            'CREATE TABLE IF NOT EXISTS {orders} (id TEXT PRIMARY KEY, plan_id TEXT NOT NULL, kind TEXT NOT NULL, renew_license_id TEXT, amount INTEGER NOT NULL, currency TEXT NOT NULL, provider TEXT NOT NULL, provider_ref TEXT, status TEXT NOT NULL, customer_name TEXT NOT NULL, email TEXT NOT NULL, phone TEXT, company TEXT, tax_office TEXT, tax_number TEXT, address TEXT, city TEXT, ip TEXT, created_at INTEGER NOT NULL, paid_at INTEGER, refunded_at INTEGER, plan_snapshot TEXT, provider_token TEXT)',
+            'CREATE TABLE IF NOT EXISTS {orders} (id TEXT PRIMARY KEY, plan_id TEXT NOT NULL, kind TEXT NOT NULL, renew_license_id TEXT, amount INTEGER NOT NULL, currency TEXT NOT NULL, provider TEXT NOT NULL, provider_ref TEXT, status TEXT NOT NULL, customer_name TEXT NOT NULL, email TEXT NOT NULL, phone TEXT, company TEXT, tax_office TEXT, tax_number TEXT, address TEXT, city TEXT, ip TEXT, created_at INTEGER NOT NULL, paid_at INTEGER, refunded_at INTEGER, plan_snapshot TEXT, provider_token TEXT, checked_at INTEGER)',
         ];
     }
 
     /**
-     * Columns added after a table first shipped (1.2.0 orders, 1.4.0 product): [table, column, SQLite type]. WordPress
-     * gets them through dbDelta; the SQLite test database through ALTER TABLE. Licenses sold before 1.4.0 are Randevu.
+     * Columns added after a table first shipped (1.2.0 orders, 1.4.0 product, 1.5.1 store_checked_at, sandbox and
+     * orders.checked_at): [table, column, SQLite type]. WordPress gets them through dbDelta; the SQLite test database
+     * through ALTER TABLE. Licenses sold before 1.4.0 are Randevu.
      * @return array<int,array{0:string,1:string,2:string}>
      */
     public static function addedColumns(): array
     {
-        return [['orders', 'plan_snapshot', 'TEXT'], ['orders', 'provider_token', 'TEXT'], ['licenses', 'product', "TEXT NOT NULL DEFAULT 'vernuko-desktop'"]];
+        return [
+            ['orders', 'plan_snapshot', 'TEXT'], ['orders', 'provider_token', 'TEXT'], ['licenses', 'product', "TEXT NOT NULL DEFAULT 'vernuko-desktop'"],
+            ['licenses', 'store_checked_at', 'INTEGER'], ['licenses', 'sandbox', 'INTEGER NOT NULL DEFAULT 0'], ['orders', 'checked_at', 'INTEGER'],
+        ];
+    }
+
+    /**
+     * Rows that need a value in a new column, run after every schema update (WordPress and SQLite alike); each
+     * statement changes nothing the second time. 1.5.1: App Store sandbox licenses were only recognisable by the note
+     * 1.5.0 wrote ("… (Sandbox)").
+     * @return string[]
+     */
+    public static function dataUpdates(): array
+    {
+        return ["UPDATE {licenses} SET sandbox = 1 WHERE sandbox = 0 AND source = 'appstore' AND note LIKE '%(Sandbox)'"];
     }
 
     /** WordPress dbDelta biçimi (MySQL/MariaDB). */
@@ -286,6 +304,8 @@ final class Schema
   note text,
   created_at bigint(20) NOT NULL,
   product varchar(40) NOT NULL DEFAULT 'vernuko-desktop',
+  store_checked_at bigint(20) DEFAULT NULL,
+  sandbox tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY  (id),
   UNIQUE KEY key_hash (key_hash),
   KEY user_id (user_id),
@@ -351,6 +371,7 @@ final class Schema
   refunded_at bigint(20) DEFAULT NULL,
   plan_snapshot text,
   provider_token varchar(200) DEFAULT NULL,
+  checked_at bigint(20) DEFAULT NULL,
   PRIMARY KEY  (id),
   KEY email (email),
   KEY status (status)
@@ -427,6 +448,14 @@ final class Settings
         public readonly int $paymentToleranceDays = 7,
         public readonly int $offlineGraceDays = 14,
         public readonly int $trialDays = 30,
+        /** An App Store sandbox purchase (App Review, TestFlight) gets this instead of the payment tolerance. */
+        public readonly int $sandboxToleranceHours = 24,
+        /** New devices per license: at most max($deviceChangesMin, seats × $deviceChangesPerSeat) in $deviceChangeDays days. */
+        public readonly int $deviceChangeDays = 30,
+        public readonly int $deviceChangesPerSeat = 3,
+        public readonly int $deviceChangesMin = 3,
+        /** An App Store license's seat is given to a new device once its own device was not seen for this long. */
+        public readonly int $staleSeatDays = 21,
     ) {
     }
 }
@@ -440,6 +469,9 @@ final class Issuer
 {
     /** @deprecated 1.4.0: each license carries its own product; see Products. */
     public const PRODUCT = Products::RANDEVU;
+
+    /** licenses.source of an App Store subscription's license (src/AppStore.php). */
+    public const SOURCE_APPSTORE = 'appstore';
 
     /** @param callable():int $clock */
     public function __construct(
@@ -488,8 +520,17 @@ final class Issuer
             }
 
             if ($activation === null) {
+                $stale = null;
                 if (count($active) >= (int) $license['max_devices']) {
-                    throw new Error(409, 'license.seats', "Bu lisans {$license['max_devices']} bilgisayar içindir ve şu an başka bilgisayarda etkin. Eski bilgisayarda Ayarlar › Lisans › \"Bu bilgisayardan kaldır\" yapın veya destekle iletişime geçin.");
+                    $stale = $this->staleSeat($license, $active);
+                    if ($stale === null) {
+                        throw new Error(409, 'license.seats', "Bu lisans {$license['max_devices']} bilgisayar içindir ve şu an başka bilgisayarda etkin. Eski bilgisayarda Ayarlar › Lisans › \"Bu bilgisayardan kaldır\" yapın veya destekle iletişime geçin.");
+                    }
+                }
+                $this->requireDeviceChange($license);
+                if ($stale !== null) {
+                    $this->db->execute('UPDATE {activations} SET deactivated_at = ? WHERE id = ?', [$this->now(), $stale['id']]);
+                    $this->audit('activation.deactivated', $license['id'], $stale['id'] . " (kendiliğinden: {$this->settings->staleSeatDays} gündür görülmedi, yeri yeni cihaza verildi)");
                 }
                 $activation = ['id' => Keys::newActivationId(), 'device_hash' => $deviceHash];
                 $this->db->execute('INSERT INTO {activations} (id, license_id, device_hash, machine_label, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?)',
@@ -501,6 +542,63 @@ final class Issuer
 
             return ['license' => $this->sign($license, $activation['id'], $deviceHash), 'activationId' => $activation['id']];
         });
+    }
+
+    /**
+     * A seat cannot serve any number of devices by removing and activating in turn (each removed device keeps a
+     * document that works offline for weeks): only so many new devices per license in a rolling window. A device
+     * that still holds its seat never gets here. resetDeviceChanges() starts the count again for one license.
+     */
+    private function requireDeviceChange(array $license): void
+    {
+        $s = $this->settings;
+        $limit = max($s->deviceChangesMin, (int) $license['max_devices'] * $s->deviceChangesPerSeat);
+        $reset = (int) ($this->db->rows('SELECT MAX(at) AS at FROM {audit} WHERE license_id = ? AND action = ?', [$license['id'], self::DEVICE_LIMIT_RESET])[0]['at'] ?? 0);
+        $recent = $this->db->rows('SELECT created_at FROM {activations} WHERE license_id = ? AND created_at > ? ORDER BY created_at DESC',
+            [$license['id'], max($reset, $this->now() - $s->deviceChangeDays * 86400)]);
+        if (count($recent) >= $limit) {
+            $again = gmdate('d.m.Y', (int) $recent[$limit - 1]['created_at'] + $s->deviceChangeDays * 86400);
+            throw new Error(409, 'license.device_limit', "Bu lisans son {$s->deviceChangeDays} gün içinde $limit kez yeni bir cihazda etkinleştirildi; bu süre içinde daha fazla cihaz değiştirilemez. $again tarihinden sonra tekrar deneyin veya destekle iletişime geçin. Etkin cihazlarınız çalışmaya devam eder.");
+        }
+    }
+
+    private const DEVICE_LIMIT_RESET = 'license.device_limit_reset';
+
+    /** The seller lifts the device-change limit for one license (devices that really broke): earlier changes stop counting. */
+    public function resetDeviceChanges(string $licenseId, string $by): void
+    {
+        $this->license($licenseId);
+        $this->audit(self::DEVICE_LIMIT_RESET, $licenseId, "Cihaz değişikliği sınırı sıfırlandı ($by)");
+    }
+
+    /**
+     * App Store licenses only (the customer has no account page to remove a lost or replaced device): the seat whose
+     * device was seen longest ago, if that is longer than its last document can still work offline.
+     */
+    private function staleSeat(array $license, array $active): ?array
+    {
+        if ($license['source'] !== self::SOURCE_APPSTORE || $active === []) {
+            return null;
+        }
+        usort($active, static fn (array $a, array $b) => (int) $a['last_seen'] <=> (int) $b['last_seen']);
+        return (int) $active[0]['last_seen'] < $this->now() - $this->settings->staleSeatDays * 86400 ? $active[0] : null;
+    }
+
+    /** When a full App Store license frees a seat by itself (see staleSeat), or null when it has none in use. */
+    public function staleSeatFreeAt(string $licenseId): ?int
+    {
+        $seen = array_map(static fn (array $a) => (int) $a['last_seen'], $this->db->rows('SELECT last_seen FROM {activations} WHERE license_id = ? AND deactivated_at IS NULL', [$licenseId]));
+        return $seen === [] ? null : min($seen) + $this->settings->staleSeatDays * 86400;
+    }
+
+    /** The license of a device's activation; null when refresh() would not find it (unknown, removed, another device). */
+    public function activationLicense(?string $activationId, ?string $deviceHash): ?array
+    {
+        try {
+            return $this->findActivation($activationId, $deviceHash)[0];
+        } catch (Error) {
+            return null;
+        }
     }
 
     public function refresh(?string $activationId, ?string $deviceHash, ?string $product = null): array
@@ -535,10 +633,17 @@ final class Issuer
         $this->requireDevice($deviceHash);
         $product = Products::requested($product);
         $key = $product === Products::RANDEVU ? $deviceHash : hash('sha256', $product . '|' . $deviceHash);
-        $row = $this->db->rows('SELECT started_at FROM {trials} WHERE device_hash = ?', [$key])[0] ?? null;
+        $find = fn (): ?array => $this->db->rows('SELECT started_at FROM {trials} WHERE device_hash = ?', [$key])[0] ?? null;
+        $row = $find();
         if ($row === null) {
-            $this->db->execute('INSERT INTO {trials} (device_hash, started_at) VALUES (?, ?)', [$key, $this->now()]);
-            $started = $this->now();
+            try {
+                $this->db->execute('INSERT INTO {trials} (device_hash, started_at) VALUES (?, ?)', [$key, $this->now()]);
+                $started = $this->now();
+            } catch (\RuntimeException $e) {
+                // The same device's first request arrived twice at once and the other one wrote the row first.
+                $row = $find() ?? throw $e;
+                $started = (int) $row['started_at'];
+            }
         } else {
             $started = (int) $row['started_at'];
         }
@@ -604,11 +709,18 @@ final class Issuer
         return $this->license($licenseId);
     }
 
-    /** İade edilen yenileme: eklenen süre geri alınır (bugünden geriye gitmez). */
+    /**
+     * İade edilen yenileme: eklenen süre geri alınır. Geriye ödenmiş süre kalmıyorsa (süresi dolmuş lisans yenilenmiş,
+     * ya da yenilemenin dönemi başlamıştı) lisans şimdi biter: dönem sonu, ödeme toleransı da dolmuş olacak kadar
+     * geriye yazılır. Aksi halde iade edilen her yenileme 7 gün bırakırdı.
+     */
     public function shorten(string $licenseId, int $days, string $reason): void
     {
         $license = $this->license($licenseId);
-        $until = max($this->now(), (int) $license['paid_until'] - $days * 86400);
+        $until = (int) $license['paid_until'] - $days * 86400;
+        if ($until <= $this->now()) {
+            $until = min($until, $this->now() - $this->settings->paymentToleranceDays * 86400);
+        }
         $this->db->execute('UPDATE {licenses} SET paid_until = ? WHERE id = ?', [$until, $licenseId]);
         $this->audit('license.shortened', $licenseId, "$reason: -$days gün");
     }
@@ -653,7 +765,9 @@ final class Issuer
                     throw new Error(400, 'grant.no_license', 'Yenilenecek lisans seçilmemiş.');
                 }
                 // A Stok renewal must not lengthen a Randevu license (and the other way round).
-                $this->requireProduct($this->license($renewLicenseId), $product, 'grant.wrong_product');
+                $renewed = $this->license($renewLicenseId);
+                $this->requireProduct($renewed, $product, 'grant.wrong_product');
+                $this->requireRenewable($renewed);
                 $this->extend($renewLicenseId, $days * $qty, "Satış $orderRef");
                 $ids = [$renewLicenseId];
                 $note = 'Vernuko: lisans yenilendi (+' . ($days * $qty) . ' gün).';
@@ -757,9 +871,35 @@ final class Issuer
 
     public function effectiveEnd(array $license): int
     {
-        return in_array($license['status'], ['active', 'past_due'], true)
-            ? (int) $license['paid_until'] + $this->settings->paymentToleranceDays * 86400
-            : (int) $license['paid_until'];
+        if (!in_array($license['status'], ['active', 'past_due'], true)) {
+            return (int) $license['paid_until'];
+        }
+        // A sandbox purchase costs nothing and can be repeated: enough for an App Review or TestFlight session, not a week.
+        $tolerance = empty($license['sandbox']) ? $this->settings->paymentToleranceDays * 86400 : $this->settings->sandboxToleranceHours * 3600;
+        return (int) $license['paid_until'] + $tolerance;
+    }
+
+    /**
+     * A cancelled license (refunded sale, stopped by the seller, ended App Store subscription) is not brought back
+     * by a renewal sale: a refunded license would return for the price of a renewal.
+     */
+    public function requireRenewable(array $license): void
+    {
+        if ($license['status'] === 'cancelled') {
+            throw new Error(409, 'grant.cancelled', self::NOT_RENEWABLE);
+        }
+    }
+
+    public const NOT_RENEWABLE = 'Bu lisans iptal veya iade edilmiş; yenilenemez. Yeni lisans satın alın veya destekle iletişime geçin.';
+
+    /** Audit lines of the given actions since $sinceUnix, newest first (the admin's list of things that need a look). */
+    public function auditLines(array $actions, int $sinceUnix, int $limit = 50): array
+    {
+        if ($actions === []) {
+            return [];
+        }
+        $marks = implode(',', array_fill(0, count($actions), '?'));
+        return $this->db->rows("SELECT at, action, detail FROM {audit} WHERE action IN ($marks) AND at >= ? ORDER BY at DESC, id DESC LIMIT " . max(1, min($limit, 200)), [...array_values($actions), $sinceUnix]);
     }
 
     public function audit(string $action, ?string $licenseId, string $detail): void
@@ -842,7 +982,8 @@ final class Issuer
  */
 final class Api
 {
-    public function __construct(private readonly Issuer $issuer, private readonly ?AppStoreSales $appStore = null)
+    /** @param AppStoreSales|(\Closure():?AppStoreSales)|null $appStore a closure is called once, when a request needs App Store */
+    public function __construct(private readonly Issuer $issuer, private AppStoreSales|\Closure|null $appStore = null)
     {
     }
 
@@ -852,18 +993,55 @@ final class Api
         try {
             $result = match ($route) {
                 'v1/activate' => $this->issuer->activate(self::str($body, 'licenseKey'), self::str($body, 'deviceHash'), self::str($body, 'machineLabel'), self::str($body, 'product')),
-                'v1/refresh' => $this->issuer->refresh(self::str($body, 'activationId'), self::str($body, 'deviceHash'), self::str($body, 'product')),
+                'v1/refresh' => $this->refresh(self::str($body, 'activationId'), self::str($body, 'deviceHash'), self::str($body, 'product')),
                 'v1/deactivate' => $this->issuer->deactivate(self::str($body, 'activationId'), self::str($body, 'deviceHash')),
                 'v1/trial' => $this->issuer->trial(self::str($body, 'deviceHash'), self::str($body, 'product')),
                 'v1/updates/permission' => $this->issuer->updatePermission(self::str($body, 'activationId'), self::str($body, 'deviceHash')),
-                'v1/appstore' => ($this->appStore ?? throw new Error(503, 'appstore.not_configured', 'App Store satışı bu sunucuda kurulu değil.'))
+                'v1/appstore' => ($this->appStore() ?? throw new Error(503, 'appstore.not_configured', 'App Store satışı bu sunucuda kurulu değil.'))
                     ->purchase(self::str($body, 'transactionId'), self::str($body, 'deviceHash'), self::str($body, 'product'), self::str($body, 'machineLabel')),
                 default => throw new Error(404, 'request.unknown', 'Bilinmeyen işlem.'),
             };
             return [200, $result];
         } catch (Error $e) {
             return [$e->status, ['code' => $e->errorCode, 'message' => $e->getMessage()]];
+        } catch (\Throwable $e) {
+            return self::serverError($e, $route);
         }
+    }
+
+    /**
+     * A failure that is not the caller's doing (database down, a bug): the usual error reply instead of a PHP fatal.
+     * The server's log gets where it happened, not the message: that can carry SQL and stored values.
+     * @return array{0:int,1:array}
+     */
+    public static function serverError(\Throwable $e, string $route): array
+    {
+        self::log($e, $route);
+        return [500, ['code' => 'server.error', 'message' => 'Sunucuda geçici bir sorun oluştu. Biraz sonra tekrar deneyin.']];
+    }
+
+    /** Where an unexpected failure happened, for the server's log (never its message; see serverError). */
+    public static function log(\Throwable $e, string $where): void
+    {
+        error_log('Vernuko Lisans: ' . $where . ' — ' . get_class($e) . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+    }
+
+    /** An App Store license is first brought up to date with Apple (at most once a day; AppStoreSales::sync). */
+    private function refresh(?string $activationId, ?string $deviceHash, ?string $product): array
+    {
+        $license = $this->issuer->activationLicense($activationId, $deviceHash);
+        if ($license !== null && $license['source'] === Issuer::SOURCE_APPSTORE) {
+            $this->appStore()?->sync($license);
+        }
+        return $this->issuer->refresh($activationId, $deviceHash, $product);
+    }
+
+    private function appStore(): ?AppStoreSales
+    {
+        if ($this->appStore instanceof \Closure) {
+            $this->appStore = ($this->appStore)();
+        }
+        return $this->appStore;
     }
 
     /** Velopack dosyası: yalnızca düz dosya adı, klasörün içinde. */

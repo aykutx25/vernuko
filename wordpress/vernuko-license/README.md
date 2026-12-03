@@ -13,8 +13,11 @@ Vernuko masaüstü ve iPhone/iPad uygulamasının lisans sunucusu, WordPress sit
 - WooCommerce'te satılan ürün → ödeme tamamlanınca lisans anahtarı (`VRNK-…`). Anahtar müşteriye siparişin e-postasında, sipariş sayfasında ve **Hesabım › Lisanslarım**'da gösterilir.
 - Masaüstü uygulama anahtarla etkinleşir. Haftada bir kendiliğinden yenilenir. İnternet yoksa 14 gün daha çalışır, sonra salt-okunur olur; **veriler asla silinmez**.
 - Cihaz sınırı vardır. Bilgisayar değiştirmek için programda "Bu bilgisayardan kaldır" yapılır; bozulan bilgisayar müşteri tarafından Hesabım'dan, ya da yönetici tarafından kaldırılır.
+  - **Cihaz değişikliği sınırı (1.5.1):** bir lisans 30 gün içinde en çok `max(3, bilgisayar sayısı × 3)` kez yeni bir cihazda etkinleşir. Kaldır/etkinleştir sırasıyla tek koltuk sınırsız cihaza hizmet edemez (kaldırılan cihazdaki belge haftalarca çevrimdışı çalışır). Koltuğu duran cihazın yeniden etkinleşmesi sayılmaz. Sınır dolunca 409 `license.device_limit` döner; mesaj yeniden denenebilecek tarihi söyler. Yönetici, Vernuko Lisans listesindeki **"Cihaz sınırını sıfırla"** düğmesiyle sayımı o lisans için baştan başlatır.
 - Yenileme: Hesabım › Lisanslarım › **Yenile** (ayrı bir "Yenileme" ürünü). Süre, mevcut dönem sonunun üstüne eklenir.
 - İade/iptal edilen sipariş: yeni lisans hemen biter; yenileme siparişinde eklenen süre geri alınır.
+  - **1.5.1:** iade ya da iptal edilmiş lisans, yenileme satın alınarak geri açılamaz (yenileme sayfası ödeme almadan reddeder; dış satışta 409 `grant.cancelled`). Yönetici isterse "+365 gün" ile yeniden açar.
+  - **1.5.1:** iade edilen yenilemeden sonra ödenmiş süre kalmıyorsa lisans hemen biter; eskiden 7 günlük ödeme toleransı kadar daha çalışıyordu.
 - Sunucu tarafında deneme kaydı tutulur; program yeniden kurulsa da 30 günlük deneme baştan başlamaz.
 - Güncelleme dosyaları yalnızca aboneliği süren kurulumlara verilir (isteğe bağlı).
 - iPhone/iPad uygulaması lisansı App Store aboneliğiyle alır: satın alma Apple'a sorulup doğrulanır, uygulama masaüstüyle aynı lisans belgesini alır ([App Store satışları](#app-store-iphoneipad-satışları-150)).
@@ -84,6 +87,7 @@ Eklenti ve tema bunları yapmaz; hepsi WooCommerce'in kendi ayarıdır. Menü ad
    define('VERNUKO_PAYTR_MERCHANT_SALT', '...');
    define('VERNUKO_PAYTR_TEST', true);       // test ödemesi; canlıda false
    ```
+   `'...'` yerine sağlayıcının verdiği gerçek değerleri yazın. Boş bırakılan ya da örnekten kalan değerle (`'...'`, `'xxxx'`, `'your-api-key'`, `'<anahtar>'`; gizli anahtarlarda 8 karakterden kısa değer) sağlayıcı **kapalı** sayılır ve Paketler ve satış sayfası bunu söyler (1.5.1). Yoksa örnek değeri bilen herkes "ödendi" bildirimi imzalayabilirdi.
 2. **PayTR:** Mağaza paneli › Destek & Kurulum › Ayarlar › Bildirim URL'ye eklentinin gösterdiği adresi yazın: `https://siteniz.com/wp-json/vernuko/v1/pay/paytr`. Siteniz SSL'liyse https seçin.
 3. Vernuko Lisans › **Paketler ve satış**: paketleri girin. Her pakette kısa ad, program, fiyat (KDV dahil TL), tür (yeni ya da yenileme), bilgisayar sayısı ve gün olur. Aynı sayfadan şu sayfaların adreslerini de verin:
    - mesafeli satış sözleşmesi ve ön bilgilendirme formu,
@@ -94,19 +98,26 @@ Eklenti ve tema bunları yapmaz; hepsi WooCommerce'in kendi ayarıdır. Menü ad
    - Satın alma, tek paket: `[vernuko_satin_al plan="yillik"]`
    - Satın alma, tüm paketler tek sayfada: `[vernuko_satin_al]`. Adres `?paket=yillik` ile gelirse o paket açılır, gelmezse paket listesi görünür. Bu sayfanın adresini Paketler ve satış'ta "Satın alma sayfası" alanına yazın; Vernuko temasındaki fiyat fişi buraya gönderir.
    - Deneme indirme: `[vernuko_indir]` (başka program: `[vernuko_indir urun="vernuko-stok"]`, adres `/wp-json/vernuko/v1/indir?urun=vernuko-stok`). `wp-config.php`'de `VERNUKO_LICENSE_RELEASES_DIR` (Velopack çıktı klasörü) tanımlıysa en yeni `…-Setup.exe` dosyası `/wp-json/vernuko/v1/indir` adresinden herkese açık indirilir; düğmenin altında sürüm ve boyut yazar. Güncelleme beslemesi lisanslı kurulumlara kapalı kalır.
-   - Yenileme: `[vernuko_satin_al plan="yenileme"]`. Lisanslarım'daki "Yenile" düğmesi bu sayfayı anahtarı doldurulmuş olarak açar.
+   - Yenileme: `[vernuko_satin_al plan="yenileme"]`. Lisanslarım'daki "Yenile" düğmesi bu sayfayı anahtarı doldurulmuş olarak açar. Anahtar adrese yazılmaz, form alanıyla (POST) gönderilir (1.5.1); adresteki anahtar sunucu günlüklerinde ve tarayıcı geçmişinde kalırdı.
    - Lisanslarım: `[vernuko_lisanslarim]`. Müşteri e-postasını yazar, 30 dakika geçerli bir giriş bağlantısı alır (parola yok). Bu sayfada anahtarını, bilgisayarlarını ve bitiş tarihini görür; bozulan bilgisayarı kaldırabilir.
 
 **Akış:** Müşteri formu doldurur ve sözleşme ile KVKK kutularını işaretler. Ardından iyzico'nun ödeme sayfasına gider ya da PayTR ödeme çerçevesi sayfanızda açılır.
-- **Lisansın oluşması:** yalnızca sağlayıcının **imzalı onayı** gelince ve ödenen tutar paketin fiyatına eşit ya da fazlaysa. Taksit farkı nedeniyle fazla olabilir; eksik ödeme kabul edilmez. iyzico'da sonuç iyzico'dan sorulup imzası doğrulanır; PayTR'de bildirimin imzası doğrulanır.
+- **Lisansın oluşması:** yalnızca sağlayıcının **imzalı onayı** gelince ve ödenen tutar paketin fiyatına eşit ya da fazlaysa. Taksit farkı nedeniyle fazla olabilir; eksik ödeme kabul edilmez. iyzico'da sonuç iyzico'dan sorulup imzası doğrulanır; PayTR'de bildirimin imzası doğrulanır. iyzico'da karşılaştırılan tutar müşteriden gerçekten çekilendir (`paidPrice`), isteğin yankısı olan sepet fiyatı (`price`) değil (1.5.1).
 - Anahtar e-postayla gelir. Siparişi veren tarayıcıda ayrıca ekranda görünür.
 - Aynı onay iki kez gelirse tek lisans oluşur ve tek e-posta gider.
 - **iyzico'da müşteri siteye geri dönmezse** (sekmeyi kapattı, bağlantı koptu): sipariş durum sayfası ve Siparişler'deki **"iyzico'ya sor"** düğmesi sonucu iyzico'dan yeniden sorar. iyzico'nun dolandırıcılık incelemesindeki ödeme "bekliyor"da kalır, başarısız sayılmaz; inceleme bitince aynı yolla tamamlanır.
+  - **Günlük iş (1.5.1, WP-Cron `vernuko_license_housekeeping`):** ödemesi başlatılmış ama sonucu gelmemiş iyzico siparişlerini kendiliğinden iyzico'ya sorar; ödenmişse lisans oluşur ve e-posta gider. Sipariş, verildikten bir saat sonra, ilk üç gün günde bir, sonra haftada bir, silinmeden önce de son bir kez sorulur.
+  - iyzico'nun dönüş adresi (`/wp-json/vernuko/v1/pay/iyzico`) herkese açıktır: iyzico'ya yalnızca bu sitenin ödeme bekleyen siparişi için ve bir adresten dakikada en çok 30 kez sorulur (1.5.1).
+- **Bekleyen siparişlerin silinmesi (1.5.1):** ödenmemiş siparişler kişisel veri taşıdığı için günlük işte silinir; ödenmiş sipariş hiç silinmez.
+  - Başarısız siparişler ve ödemesi hiç başlatılmamış olanlar: 3 gün sonra (eskisi gibi).
+  - Ödemesi başlatılmış olanlar (iyzico ödeme sayfası açılmış, PayTR kart formu gösterilmiş): **30 gün** sonra. Böyle bir sipariş, site haberdar olmadan ödenmiş olabilir; eskiden bunlar da 3 günde siliniyor, ödeme sonradan onaylansa bile lisans oluşmuyordu. Silinen sipariş numarası Siparişler sayfasında listelenir.
+- **Sağlayıcı "ödendi" diyor ama sipariş kaydedilemiyorsa** (sipariş bulunamadı ya da silinmiş, tutar eksik, paketi ya da yenilenecek lisans artık yok): lisans oluşmaz. Durum denetim kaydına yazılır (`order.unmatched`: sağlayıcı, sipariş numarası, tutar, neden), Siparişler sayfasının başında gösterilir ve site yöneticisinin e-postasına sipariş başına bir kez bildirilir (1.5.1). PayTR'ye yine "OK" denir, yoksa PayTR aynı bildirimi durmadan yineler. Veritabanı hatası gibi geçici bir sorunda "OK" denmez; PayTR sonra yeniden dener.
 - Sipariş, verildiği andaki paketi (bilgisayar sayısı, gün, paket adı) kendisiyle saklar: ödeme sırasında paketi değiştirmek ya da silmek o siparişi etkilemez.
 - Satın alma, Lisanslarım ve sipariş sonucu sayfaları önbelleğe alınmaz (`DONOTCACHEPAGE` + `no-store`): önbellek eklentisi bir müşterinin anahtarlarını başkasına göstermesin.
 - Görünüm: formlar temanın yazı tipini ve düğme stilini (`wp-element-button`) kullanır; ince ayar için `.vernuko-checkout`, `.vernuko-licenses`, `.vernuko-card` sınıfları.
 
 **Siparişler sayfası:**
+- **Bakılması gereken ödemeler (1.5.1):** sayfanın başında, son 30 günde sağlayıcının onayladığı ama lisansı oluşturulamayan ödemeler (kırmızı kutu) ve sonucu öğrenilemeden silinen siparişler görünür. Sipariş numarasını sağlayıcının panelinde arayın; ödeme gerçekse elle lisans oluşturun ya da parayı iade edin.
 - **İade:** parayı sağlayıcının panelinden iade ettikten sonra "İade edildi"ye basın. Lisans durur; müşterinin bilgisayarındaki veriler silinmez.
 - **Muhasebe dosyası:** "Muhasebe için CSV indir" seçilen ayın satışlarını indirir: fatura bilgileri, tutar, ödeme numarası. Ay ve tarihler sitenin saat dilimindedir (Ayarlar › Genel). `=`, `+`, `-`, `@` ile başlayan müşteri metinleri Excel'de formül olarak çalışmasın diye başına `'` konur.
 - **Fiyat:** `4.990,00`, `4990` veya `49,90` yazılabilir. Tek nokta ve 1–2 hane (`49.90`) ondalık sayılır. Okunamayan fiyat tahmin edilmez; eski fiyat korunur ve uyarı çıkar.
@@ -153,7 +164,7 @@ Apple, iPhone/iPad uygulamasında lisansın uygulamanın içinden satılmasını
    | `vernuko.servis.yillik` | Vernuko Teknik Servis |
 
    - Fiyat, ad ve açıklama App Store Connect'te girilir; eklenti fiyatı bilmez.
-   - Üçü aynı gruptaysa bir Apple hesabı aynı anda tek Vernuko aboneliği taşır. Grup içinde program değiştirilirse yeni programın ayrı lisansı açılır; eskisi kendi dönem sonunda biter. İki programı birlikte kullanacak işletmeler için ürünleri ayrı gruplara koyun; eklenti iki düzende de çalışır.
+   - Üçü aynı gruptaysa bir Apple hesabı aynı anda tek Vernuko aboneliği taşır. Grup içinde program değiştirilirse yeni programın ayrı lisansı açılır; **eski programın lisansı, Apple aboneliğin artık öteki programda olduğunu bildirdiğinde biter** (1.5.1; eskiden kendi dönem sonuna kadar çalışıyor, tek abonelikle iki program kullanılabiliyordu). Abonelik eski programa geri dönerse o programın lisansı yeniden açılır. İki programı birlikte kullanacak işletmeler için ürünleri ayrı gruplara koyun; eklenti iki düzende de çalışır.
    - Başka ürün kimlikleri için `vernuko_license_appstore_products` süzgeci (ürün kimliği → program kimliği).
    - Aile Paylaşımı'nı açmayın: açılırsa paylaşılan satın almalar da lisans alır.
 3. **Anahtar:** Users and Access › Integrations › **In-App Purchase** › yeni anahtar. `.p8` dosyası yalnızca bir kez indirilir. Aynı sayfada **Issuer ID** ve anahtarın **Key ID**'si yazar.
@@ -169,12 +180,15 @@ define('VERNUKO_APPSTORE_BUNDLE_ID', 'com.vernuko.app');
 // define('VERNUKO_APPSTORE_ALLOW_SANDBOX', false);   // isteğe bağlı; varsayılan true
 ```
 - İlk dördü yoksa ya da anahtar okunamıyorsa uç nokta 503 `appstore.not_configured` döner: "App Store satışı bu sunucuda kurulu değil."
-- **Sandbox** (varsayılan açık): App Review ve TestFlight sandbox'ta satın alır.
-  - Sandbox'ta yıllık abonelik yaklaşık 1 saatte biter (en çok 12 kez yenilenir). Lisans da o tarihte biter, artı her lisanstaki 7 günlük tolerans.
-  - Yönetim listesinde müşteri adı "App Store deneme alımı (Sandbox)" olur.
-  - `false` yapılırsa sandbox satın almaları reddedilir; App Review de satın almayı deneyemez.
-- Yalnızca testler için:
-  - `VERNUKO_APPSTORE_API_BASE`: iki Apple sunucusunun yerine geçer. Üretim istekleri `{base}/inApps/v1/…`, sandbox istekleri `{base}/sandbox/inApps/v1/…` adresine gider.
+- **Sandbox** (varsayılan açık): App Review, uygulamayı incelerken **canlı sunucuya karşı sandbox'ta** satın alır; TestFlight da öyle. Bu yüzden sandbox satın alması varsayılan olarak lisans vermeye devam eder.
+  - Sandbox'ta yıllık abonelik yaklaşık 1 saatte biter (en çok 12 kez yenilenir). Lisans da o tarihte biter.
+  - **1.5.1:** sandbox lisansı Apple'ın dönem sonundan sonra 7 gün değil **24 saat** daha çalışır. Sandbox satın alması bedavadır ve istenildiği kadar yinelenebilir; bir inceleme oturumuna yeter, bedava bir haftaya dönüşmez. Lisans veritabanında `sandbox` olarak işaretlenir.
+  - Yönetim listesinde müşteri adı "App Store deneme alımı (Sandbox)", kaynak "App Store **Sandbox**" olur; gerçek satışla karışmaz.
+  - `false` yapılırsa sandbox satın almaları reddedilir; App Review de satın almayı deneyemez. Uygulama incelemeden geçtikten sonra kapatmak, bir sonraki sürüm incelemeye girmeden yeniden açmak en sıkı kullanımdır.
+  - Değer yalnızca `true`/`false` (ya da `1`/`0`, `'on'`/`'off'`, `'yes'`/`'no'`) olarak okunur. Okunamayan değer (ör. `'flase'`) **kapalı** sayılır ve Vernuko Lisans sayfası uyarır (1.5.1; eskiden açık sayılıyordu).
+- Yalnızca testler için, **canlı sitede asla**:
+  - `VERNUKO_APPSTORE_TEST_MODE` (`true`): aşağıdaki iki ayar yalnızca bununla birlikte geçerlidir (1.5.1). Açıkken Vernuko Lisans sayfasında kırmızı uyarı çıkar. Test modu yokken yazılmış `VERNUKO_APPSTORE_API_BASE`/`VERNUKO_APPSTORE_ROOT_CA` yok sayılır (sayfa bunu da söyler) ve istekler Apple'a gider.
+  - `VERNUKO_APPSTORE_API_BASE`: iki Apple sunucusunun yerine geçer. Üretim istekleri `{base}/inApps/v1/…`, sandbox istekleri `{base}/sandbox/inApps/v1/…` adresine gider. O adresi yöneten, neyin satın alma sayıldığına karar verir.
   - `VERNUKO_APPSTORE_ROOT_CA`: sahte zincirin kökü. Yalnızca `VERNUKO_APPSTORE_API_BASE` ile birlikte geçerlidir; gerçek Apple sunucularının yanıtında her zaman Apple'ın kökü aranır.
 
 ### Uç nokta
@@ -201,9 +215,11 @@ POST https://siteniz.com/wp-json/vernuko/v1/appstore
 | 403 | `license.ended` | Lisansın süresi dolmuş (`v1/activate` ile aynı) |
 | 404 | `appstore.not_found` | Apple işlemi bulamadı (üretimde, sandbox açıksa sandbox'ta da) |
 | 409 | `license.wrong_product` | "Bu satın alma Vernuko Stok içindir; Vernuko Randevu için kullanılamaz." |
-| 409 | `license.seats` | İki cihaz dolu |
-| 409 | `appstore.upgraded` | Abonelik başka bir Vernuko aboneliğiyle değiştirilmiş |
+| 409 | `license.seats` | İki cihaz dolu; mesaj, hiç açılmayan cihazın yerinin kendiliğinden boşalacağı tarihi söyler |
+| 409 | `license.device_limit` | 30 günde çok fazla yeni cihaz (1.5.1; `v1/activate` ile aynı) |
+| 409 | `appstore.upgraded` | Abonelik başka bir Vernuko aboneliğiyle değiştirilmiş (eski programın lisansı o anda Apple'a sorulup bitirilir) |
 | 429 | `request.rate_limited` | İstek sınırı |
+| 500 | `server.error` | Sunucuda beklenmeyen hata (ör. veritabanı); ayrıntı yanıtta yer almaz (1.5.1; bütün uç noktalarda) |
 | 502 | `appstore.verify` | Apple'ın yanıtı doğrulanamadı (imza, zincir, içerik) |
 | 502 | `appstore.unavailable` | Apple'a ulaşılamadı ya da Apple 429/5xx döndü |
 | 503 | `appstore.auth` | Apple JWT'yi reddetti (401): Issuer ID, Key ID, `.p8` ya da Bundle ID yanlış |
@@ -213,8 +229,15 @@ POST https://siteniz.com/wp-json/vernuko/v1/appstore
 - **Bir abonelik, bir lisans:** Apple'ın `originalTransactionId`'si ve program başına tek lisans; satış kaydının anahtarı `appstore:<originalTransactionId>:<program>`.
   - 2 cihaz (iPhone ve iPad), paket "App Store". Yönetim listesinde kaynak "App Store" görünür.
   - Müşteri adı "App Store müşterisi". Not alanında `originalTransactionId` yazar; yönetimdeki arama onu da bulur.
-- **Süre:** lisans Apple'ın `expiresDate` anında biter. Belge, öteki lisanslar gibi 7 gün tolerans taşır.
+- **Süre:** lisans Apple'ın `expiresDate` anında biter. Belge, öteki lisanslar gibi 7 gün tolerans taşır (sandbox lisansı 24 saat).
 - **Yenileme:** aynı aboneliğin yeni işlemi lisansı Apple'ın yeni tarihine uzatır. Süre hiç kısalmaz; eski işlem yeniden gelse de.
+- **Apple'a yeniden sorma (1.5.1):** uygulamanın olağan `v1/refresh` isteğinde eklenti, lisans başına **en çok 24 saatte bir**, aboneliğin son durumunu Apple'dan kendisi sorar (Get All Subscription Statuses; son denetim zamanı lisansta `store_checked_at` olarak tutulur). Uygulamanın bir şey göndermesi gerekmez; istek ve yanıt biçimi değişmedi.
+  - Apple iade etmiş ya da iptal etmişse lisans durur; yenilemişse dönem sonu uzar; abonelik başka programa geçmişse eski programın lisansı biter.
+  - Yalnızca Apple'ın imzaladığı alanlara bakılır (`productId`, `expiresDate`, `revocationDate`); yanıttaki imzasız `status` alanı kullanılmaz.
+  - **Apple'a ulaşılamazsa ya da yanıtı doğrulanamazsa hiçbir şey değişmez:** lisans olduğu gibi kalır, bir sonraki `v1/refresh` yeniden sorar. Apple'daki bir kesinti ödeyen müşteriyi kilitlemez. Bu sorgu en çok 8 saniye bekler.
+  - `v1/appstore` de aynı denetimi yapar: uygulama eski bir işlemi göndererek sonraki dönemin iadesini ya da program değişikliğini atlatamaz.
+  - Apple'ın bildirdiği ürün kimliği bu sitede bir programa eşlenmiyorsa hiçbir lisans durdurulmaz.
+- **Kaybolan ya da değiştirilen cihaz (1.5.1):** App Store müşterisinin cihaz kaldırabileceği bir sayfa yoktur. İki cihaz doluyken yeni bir cihaz gelirse, en uzun süredir görülmeyen cihazın yeri, o cihaz **21 gündür** sunucuya hiç uğramadıysa kendiliğinden yeni cihaza verilir (o cihazdaki belgenin çevrimdışı süresi de o zamana kadar dolmuştur). Son 21 günde görülen cihazın yeri alınmaz; mesaj yerin boşalacağı tarihi söyler. Cihaz değişikliği sınırı burada da geçerlidir (2 cihaz: 30 günde 6 yeni cihaz) ve sınır doluysa kimsenin yeri alınmaz. Bu kural yalnızca App Store lisansları içindir.
 - **Tekrar:** aynı işlem tekrar gelirse yeni lisans açılmaz; aynı cihaz aynı etkinleştirmeyi alır. Aynı anda gelen iki istek de tek lisans açar.
 - **İade veya iptal** (`revocationDate`):
   - Lisans hemen durur (`revokeOrder`), istek hata alır. Müşterinin verileri silinmez.
@@ -235,9 +258,9 @@ POST https://siteniz.com/wp-json/vernuko/v1/appstore
 
 **Doğrulanmayan ve henüz yapılmayan:**
 - Sertifika iptal denetimi (OCSP/CRL). Apple'ın kendi kütüphanesinde de isteğe bağlıdır.
-- **App Store Server Notifications** yok: uygulama kapalıyken olan iade ve yenilemeleri Apple siteye bildirmez.
-  - Yenileme, uygulama en son işlemini yeniden gönderince işlenir.
-  - İade, ancak o işlem bir sonraki kez gönderilince görülür. O zamana kadar lisans en çok dönem sonu + 7 gün çalışır.
+- **App Store Server Notifications** yok: Apple iade ve yenilemeleri siteye kendisi bildirmez. Onun yerine eklenti sorar (1.5.1, yukarıda "Apple'a yeniden sorma"):
+  - İade ve yenileme, uygulamanın bir sonraki `v1/refresh` isteğinde görülür; Apple'a lisans başına en çok 24 saatte bir sorulur. Uygulama, açıkken, belgesi bir günlük olunca kendiliğinden yeniler; yani iade yaklaşık bir gün içinde sunucuya ulaşır.
+  - Uygulama hiç açılmıyorsa sunucudaki kayıt eski kalır; cihazdaki belge de en çok kendi çevrimdışı süresi kadar çalışır. İade edilmiş lisansın cihazda hemen kapanması ayrıca uygulama tarafında bir değişiklik ister (bu sürümde yok).
 - Gerçek Apple hesabıyla denenmedi; sahte Apple sunucusu ve sahte sertifika zinciriyle denendi.
 
 Apple sunucuları: `api.storekit.apple.com` ve `api.storekit-sandbox.apple.com`. Apple bunları 2026-05-05'ten beri öneriyor; eski `api.storekit[-sandbox].itunes.apple.com` adresleri de çalışıyor.
@@ -246,8 +269,11 @@ Apple sunucuları: `api.storekit.apple.com` ve `api.storekit-sandbox.apple.com`.
 Vernuko Lisans sayfasından:
 - elle lisans oluşturma (mağaza dışı satış),
 - arama, anahtarı yeniden gösterme (denetim kaydına yazılır),
-- +365 gün, iptal (ödenmiş dönem sonuna kadar çalışır),
-- bilgisayar kaldırma.
+- +365 gün, iptal (ödenmiş dönem sonuna kadar çalışır; iptal edilmiş lisans yenileme satın alınarak geri açılamaz, "+365 gün" yeniden açar),
+- bilgisayar kaldırma,
+- cihaz değişikliği sınırını sıfırlama (1.5.1; cihazı gerçekten bozulan müşteri için).
+
+App Store test ayarları açıksa ya da `VERNUKO_APPSTORE_ALLOW_SANDBOX` okunamıyorsa sayfanın başında uyarı çıkar (1.5.1).
 
 ## Güvenlik
 - Özel imzalama anahtarı yalnızca `wp-config.php` dosyasındadır. "Anahtarları oluştur" onu yalnızca o yanıtta gösterir; veritabanına (geçici kayıt dahil) yazılmaz. Masaüstü uygulamada yalnızca açık anahtar bulunur; sahte lisans üretilemez.
@@ -255,7 +281,9 @@ Vernuko Lisans sayfasından:
 - Aynı anda gelen iki etkinleştirme aynı boş yeri kapamaz: lisans satırı kilitlenerek sırayla işlenir.
 - Güncelleme (zip yükleme, otomatik güncelleme) sonrası tablolar ilk istekte kendiliğinden güncellenir; eklentiyi kapatıp açmak gerekmez.
 - Lisans anahtarı veritabanında saklanmaz, yalnızca SHA-256 özeti tutulur. Anahtar, lisans kimliği ve sırdan yeniden türetilir.
-- Uç noktalar IP başına dakikada 30 istekle sınırlıdır. Yönetim işlemleri WordPress yetkisi (`manage_woocommerce`) ve nonce ister.
+- Uç noktalar IP başına dakikada 30 istekle sınırlıdır; iyzico'nun dönüş adresi de (1.5.1). Yönetim işlemleri WordPress yetkisi (`manage_woocommerce`) ve nonce ister.
+- Beklenmeyen bir hata (ör. veritabanı) uç noktadan PHP hatası olarak taşmaz: yanıt 500 `server.error` ve genel bir mesajdır; sunucu günlüğüne yalnızca hatanın yeri yazılır, SQL ya da kişisel veri yazılmaz (1.5.1).
+- Eklenti lisans anahtarını hiçbir adrese (URL) yazmaz (1.5.1).
 - Hazır "lisans yöneticisi" eklentilerinin aksine, mağazanızın API anahtarı programa konmaz.
 - App Store'un In-App Purchase anahtarı (`.p8`) yalnızca `wp-config.php`'de ya da orada yolu yazılan dosyadadır; veritabanına yazılmaz. Uygulamaya hiçbir Apple anahtarı konmaz.
 
@@ -285,6 +313,12 @@ Gerçek WordPress'te, gerçek HTTP istekleriyle denendi. iyzico ve PayTR yerine,
   - `tests/appstore-test.php` (82 kontrol): JWT ve imzası, Apple'ın gerçek kökü ve ara sertifikası, sahte ya da bozuk yanıtlar, yeni satın alma, tekrar, iki cihaz, yenileme, iade ve yeniden abonelik, sandbox, Apple'ın hataları, ayarlar.
   - HTTP üzerinden uçtan uca: `tests/dev-server.php` ve `tests/fake-apple-server.php` (`php -S`). Yeni satın alma, tekrar, `v1/refresh`, yanlış program, sandbox, iade, Apple hatası, kurulmamış sunucu.
   - Gerçek WordPress'te ve gerçek bir App Store satın almasıyla denenmedi.
+- **1.5.1 (2026-12-03), güvenlik denetimi düzeltmeleri:** her düzeltme için önce başarısız olan bir kontrol yazıldı.
+  - `tests/core-test.php` (73 kontrol): cihaz değişikliği sınırı ve sıfırlanması, iade edilmiş lisansın yenilenememesi, iade edilen yenilemenin süre bırakmaması, veritabanı hatasında 500 `server.error`, 1.5.0 veritabanının yerinde yükseltilmesi.
+  - `tests/sales-test.php` (119 kontrol): iyzico'da ödenen tutar, örnek değerli sağlayıcı ayarları, bekleyen siparişlerin silinme kuralları ve iyzico'ya sorulması, eşleşmeyen ödemeler.
+  - `tests/appstore-test.php` (139 kontrol): `v1/refresh` ile iade, yenileme ve program değişikliği; Apple'a ulaşılamaması; sandbox toleransı; test modu; 21 günde boşalan cihaz yeri.
+  - **WordPress katmanı** (`src/Plugin.php`, `src/Checkout.php`) ilk kez PHP testlerinde: `tests/wp-stubs.php`, WordPress'in yerine geçen en küçük işlevler ve SQLite üzerinde `$wpdb`. iyzico dönüşünde istek sınırı, PayTR yanıtı, günlük iş, "Yenile" formu, uç noktalarda `server.error`, yönetici sayfasındaki uyarılar. Bunlar WordPress'in kendisini doğrulamaz.
+  - Gerçek WordPress'te, MySQL/MariaDB'de (`dbDelta` ile sütun ekleme), gerçek Apple/iyzico/PayTR ile **denenmedi**.
 
 ## Neler denendi (WooCommerce)
 - Çekirdek: `php tests/core-test.php` (33 kontrol).

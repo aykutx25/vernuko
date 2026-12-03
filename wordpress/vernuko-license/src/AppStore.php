@@ -8,6 +8,11 @@
  * Apple belgeleri (okunma 2026-12-02, developer.apple.com/documentation/appstoreserverapi):
  *  - Get Transaction Info: GET /inApps/v1/transactions/{transactionId} → {"signedTransactionInfo": JWS}; 404 = işlem yok
  *    (sandbox işlemleri yalnızca sandbox adresinde bulunur), 400 geçersiz numara, 401 JWT geçersiz, 429/5xx tekrar dene.
+ *  - Get All Subscription Statuses (okunma 2026-12-03): GET /inApps/v1/subscriptions/{transactionId} (müşterinin herhangi
+ *    bir işlemi; originalTransactionId de olur) → {"environment", "bundleId", "data": [{"subscriptionGroupIdentifier",
+ *    "lastTransactions": [{"originalTransactionId", "status", "signedTransactionInfo": JWS, "signedRenewalInfo": JWS}]}]};
+ *    hata kodları yukarıdakiyle aynı. Buradan yalnızca Apple'ın imzaladığı alanlar kullanılır (aboneliğin son işlemi:
+ *    productId, expiresDate, revocationDate); imzasız "status" alanına bakılmaz.
  *  - Sunucular: api.storekit.apple.com ve api.storekit-sandbox.apple.com (2026-05-05'ten beri önerilen; eski
  *    api.storekit[-sandbox].itunes.apple.com da çalışıyor).
  *  - JWT: başlık {alg ES256, kid, typ JWT}; gövde {iss, iat, exp (iat'ten en çok 60 dk sonra), aud "appstoreconnect-v1", bid}.
@@ -26,12 +31,17 @@
  *    kimliği, iade/iptal (revocationDate), yükseltme (isUpgraded), bitiş tarihi.
  * Ne doğrulanmaz: sertifika iptal durumu (OCSP/CRL); Apple'ın kendi kütüphanesi de bunu yalnızca isteğe bağlı yapar.
  *
+ * Uygulama bir daha işlem göndermese de lisans Apple'la aynı kalır: v1/refresh (ve v1/appstore) lisans başına en çok
+ * 24 saatte bir aboneliğin son durumunu sorar (AppStoreSales::sync) — iade/iptal lisansı durdurur, yenileme süreyi
+ * uzatır, abonelik grubun başka bir programına geçtiyse bırakılan programın lisansı biter. Apple'a ulaşılamazsa hiçbir
+ * şey değişmez, sonraki istekte yeniden sorulur.
+ *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
 namespace Vernuko\License;
 
-/** Apple's App Store Server API: asks for a transaction and checks Apple's signature on the answer. */
+/** Apple's App Store Server API: asks for a transaction or a subscription's state and checks Apple's signature on the answer. */
 final class AppStore
 {
     public const PRODUCTION = 'https://api.storekit.apple.com';
@@ -39,6 +49,10 @@ final class AppStore
     public const AUTO_RENEWABLE = 'Auto-Renewable Subscription';
     /** Apple accepts at most 60 minutes; a request needs seconds. */
     public const TOKEN_TTL = 600;
+    /** Seconds one request to Apple may take ($get's third argument). The app waits 20 seconds for its own answer. */
+    public const TIMEOUT = 15;
+    /** The same for the daily re-check: it runs inside v1/refresh, which must still answer when Apple is slow. */
+    public const RECHECK_TIMEOUT = 8;
 
     /** Apple Root CA - G3 (www.apple.com/certificateauthority/AppleRootCA-G3.cer), SHA-256 63:34:3A:BF:…:65:3E:91:79, valid to 2039. */
     public const APPLE_ROOT_CA_G3 = <<<'PEM'
@@ -62,16 +76,17 @@ final class AppStore
     public const LEAF_MARKER = '1.2.840.113635.100.6.11.1';
     public const INTERMEDIATE_MARKER = '1.2.840.113635.100.6.2.1';
 
-    /** @var \Closure(string,array<string,string>):array{0:int,1:string} */
+    /** @var \Closure(string,array<string,string>,int):array{0:int,1:string} */
     private readonly \Closure $get;
     /** @var \Closure():int */
     private readonly \Closure $clock;
     private readonly string $rootDer;
 
     /**
-     * $get: HTTP GET, fn(string $url, array $headers): [status, body] (status 0 = no answer); wp_remote_get on the site,
-     * a fake in tests. $apiBase (tests only) replaces both Apple hosts: production {base}/inApps/…, sandbox
-     * {base}/sandbox/inApps/…. $rootCertificatePem (tests only) replaces Apple's root.
+     * $get: HTTP GET, fn(string $url, array $headers, int $timeoutSeconds): [status, body] (status 0 = no answer);
+     * wp_remote_get on the site, a fake in tests. $apiBase (tests only) replaces both Apple hosts: production
+     * {base}/inApps/…, sandbox {base}/sandbox/inApps/…. $rootCertificatePem (tests only) replaces Apple's root.
+     * fromSettings() passes those two only in test mode.
      */
     public function __construct(
         private readonly string $issuerId,
@@ -103,9 +118,13 @@ final class AppStore
     /**
      * From wp-config constants (the site) or environment variables (tests/dev-server.php). Null when a required value is
      * missing or unusable: the endpoint then answers that App Store sales are not set up. privateKey and rootCertificate
-     * may be the PEM text or the path of a file holding it. A replacement root is only honoured together with a
-     * replacement API base (tests): the real Apple hosts are always checked against Apple's root.
-     * @param array<string,mixed> $c issuerId, keyId, privateKey, bundleId; optional allowSandbox, apiBase, rootCertificate
+     * may be the PEM text or the path of a file holding it.
+     * apiBase and rootCertificate replace Apple's hosts and Apple's root, so whoever answers there decides what counts
+     * as a purchase: they are read only when testMode is true (VERNUKO_APPSTORE_TEST_MODE; never on a live site), and a
+     * replacement root only together with a replacement API base — the real Apple hosts are always checked against
+     * Apple's root. warnings() tells the admin when any of this is set.
+     * allowSandbox: not set = on (App Review buys in the sandbox); a value that is not clearly true or false = off.
+     * @param array<string,mixed> $c issuerId, keyId, privateKey, bundleId; optional allowSandbox, testMode, apiBase, rootCertificate
      */
     public static function fromSettings(array $c, callable $get, ?callable $clock = null): ?self
     {
@@ -118,14 +137,52 @@ final class AppStore
         if ($key === false) {
             return null;
         }
-        $apiBase = is_string($c['apiBase'] ?? null) && trim($c['apiBase']) !== '' ? rtrim(trim($c['apiBase']), '/') : null;
+        $testMode = self::flag($c['testMode'] ?? null) === true;
+        $apiBase = $testMode && is_string($c['apiBase'] ?? null) && trim($c['apiBase']) !== '' ? rtrim(trim($c['apiBase']), '/') : null;
         $root = $apiBase !== null && is_string($c['rootCertificate'] ?? null) && trim($c['rootCertificate']) !== '' ? self::pemOrFile($c['rootCertificate']) : null;
-        $allowSandbox = filter_var($c['allowSandbox'] ?? true, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true;
+        $allowSandbox = ($c['allowSandbox'] ?? null) === null ? true : (self::flag($c['allowSandbox']) ?? false);
         try {
             return new self(trim($c['issuerId']), trim($c['keyId']), $key, trim($c['bundleId']), $get, $allowSandbox, $apiBase, $root, $clock);
         } catch (\InvalidArgumentException) {
             return null;
         }
+    }
+
+    /** A switch from wp-config or the environment, read strictly: true, false, or null when it is not clearly either. */
+    public static function flag(mixed $value): ?bool
+    {
+        return match (true) {
+            is_bool($value) => $value,
+            $value === 1, $value === 0 => $value === 1,
+            is_string($value) && trim($value) !== '' => filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE),
+            default => null,
+        };
+    }
+
+    /**
+     * What the site's admin must be told about these settings (the plugin's settings page prints it): test switches
+     * that are on, test switches that are written but ignored, a sandbox setting that cannot be read.
+     * @param array<string,mixed> $c as fromSettings()
+     * @return string[]
+     */
+    public static function warnings(array $c): array
+    {
+        $text = static fn (string $name): ?string => is_string($c[$name] ?? null) && trim($c[$name]) !== '' ? trim($c[$name]) : null;
+        $apiBase = $text('apiBase');
+        $root = $text('rootCertificate');
+        $out = [];
+        if (self::flag($c['testMode'] ?? null) === true) {
+            $out[] = 'VERNUKO_APPSTORE_TEST_MODE açık' . ($apiBase === null
+                    ? ' (VERNUKO_APPSTORE_API_BASE tanımlı olmadığı için şu an bir etkisi yok)'
+                    : ": App Store satın almaları Apple'a değil $apiBase adresine soruluyor" . ($root === null ? '' : " ve Apple'ın kök sertifikası yerine VERNUKO_APPSTORE_ROOT_CA'daki sertifika geçerli sayılıyor") . '; o adresi yöneten herkes lisans açtırabilir')
+                . '. Bu ayar yalnızca testler içindir: canlı sitede VERNUKO_APPSTORE_TEST_MODE, VERNUKO_APPSTORE_API_BASE ve VERNUKO_APPSTORE_ROOT_CA satırlarını wp-config.php\'den kaldırın.';
+        } elseif ($apiBase !== null || $root !== null) {
+            $out[] = 'VERNUKO_APPSTORE_API_BASE / VERNUKO_APPSTORE_ROOT_CA tanımlı ama VERNUKO_APPSTORE_TEST_MODE açık olmadığı için yok sayılıyor: satın almalar Apple\'ın sunucularına sorulur ve Apple\'ın kök sertifikasıyla doğrulanır. Bu sabitler yalnızca testler içindir; wp-config.php\'den kaldırın.';
+        }
+        if (($c['allowSandbox'] ?? null) !== null && self::flag($c['allowSandbox']) === null) {
+            $out[] = 'VERNUKO_APPSTORE_ALLOW_SANDBOX değeri okunamadı (true ya da false olmalı); sandbox kapalı sayılıyor. App Review ve TestFlight satın almaları sandbox\'ta yapılır: uygulama incelemedeyken bu ayar true olmalı ya da hiç yazılmamalı.';
+        }
+        return $out;
     }
 
     /** The bearer token for one request (ES256, signed with the In-App Purchase key). */
@@ -147,15 +204,64 @@ final class AppStore
      */
     public function transaction(string $transactionId): array
     {
-        if (preg_match('/^[0-9]{1,30}$/', $transactionId) !== 1) {
+        [$environment, $json] = $this->ask('transactions', $transactionId, null, self::TIMEOUT);
+        $tx = $this->verify(is_array($json) && is_string($json['signedTransactionInfo'] ?? null) ? $json['signedTransactionInfo'] : '');
+        // The answer is about the asked transaction and comes from the asked environment (a sandbox purchase never
+        // passes as a production one).
+        if ((string) ($tx['transactionId'] ?? '') !== $transactionId || ($tx['environment'] ?? null) !== $environment) {
+            throw self::unverified();
+        }
+        return $tx;
+    }
+
+    /**
+     * Get All Subscription Statuses: the latest transaction of every subscription of the customer who made
+     * $transactionId (any transaction of theirs, also an originalTransactionId), each with its signature and chain
+     * checked. Asked in $environment only — where the license's purchase was made. Apple's unsigned fields ("status")
+     * are not returned: only what Apple signed decides about a license.
+     * @return array<int,array<string,mixed>> JWSTransactionDecodedPayload fields, one entry per subscription
+     */
+    public function subscriptions(string $transactionId, string $environment): array
+    {
+        if ($environment === 'Sandbox' && !$this->allowSandbox) {
+            throw new Error(404, 'appstore.not_found', "Bu satın alma App Store'da bulunamadı. Satın almayı yeni yaptıysanız biraz sonra tekrar deneyin.");
+        }
+        [, $json] = $this->ask('subscriptions', $transactionId, $environment === 'Sandbox' ? 'Sandbox' : 'Production', self::RECHECK_TIMEOUT);
+        if (!is_array($json) || !is_array($json['data'] ?? null)) {
+            throw self::unverified();
+        }
+        $out = [];
+        foreach ($json['data'] as $group) {
+            if (!is_array($group) || !is_array($group['lastTransactions'] ?? null)) {
+                throw self::unverified();
+            }
+            foreach ($group['lastTransactions'] as $last) {
+                $tx = $this->verify(is_array($last) && is_string($last['signedTransactionInfo'] ?? null) ? $last['signedTransactionInfo'] : '');
+                if (($tx['environment'] ?? null) !== $environment) {
+                    throw self::unverified();
+                }
+                $out[] = $tx;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * GET /inApps/v1/{$resource}/{$id} with our bearer token. $environment null: production first, then — for what
+     * Apple does not know there (404) — the sandbox, unless the sandbox is turned off.
+     * @return array{0:string,1:mixed} the environment that answered, its decoded JSON
+     */
+    private function ask(string $resource, string $id, ?string $environment, int $timeout): array
+    {
+        if (preg_match('/^[0-9]{1,30}$/D', $id) !== 1) {
             throw new Error(400, 'appstore.transaction', 'App Store işlem numarası eksik veya geçersiz.');
         }
         $token = $this->token();
-        $environment = 'Production';
-        [$status, $body] = $this->request($environment, $transactionId, $token);
-        if ($status === 404 && $this->allowSandbox) {
-            $environment = 'Sandbox';
-            [$status, $body] = $this->request($environment, $transactionId, $token);
+        $asked = $environment ?? 'Production';
+        [$status, $body] = $this->request($asked, $resource, $id, $token, $timeout);
+        if ($environment === null && $status === 404 && $this->allowSandbox) {
+            $asked = 'Sandbox';
+            [$status, $body] = $this->request($asked, $resource, $id, $token, $timeout);
         }
         match (true) {
             $status === 200 => null,
@@ -164,14 +270,7 @@ final class AppStore
             $status === 401 => throw new Error(503, 'appstore.auth', 'App Store doğrulaması şu an yapılamıyor (sunucu ayarı). Lütfen destekle iletişime geçin.'),
             default => throw new Error(502, 'appstore.unavailable', "App Store'a şu an ulaşılamıyor. Biraz sonra tekrar deneyin."),
         };
-        $json = json_decode($body, true);
-        $tx = $this->verify(is_array($json) && is_string($json['signedTransactionInfo'] ?? null) ? $json['signedTransactionInfo'] : '');
-        // The answer is about the asked transaction and comes from the asked environment (a sandbox purchase never
-        // passes as a production one).
-        if ((string) ($tx['transactionId'] ?? '') !== $transactionId || ($tx['environment'] ?? null) !== $environment) {
-            throw self::unverified();
-        }
-        return $tx;
+        return [$asked, json_decode($body, true)];
     }
 
     /**
@@ -232,11 +331,11 @@ final class AppStore
     }
 
     /** @return array{0:int,1:string} */
-    private function request(string $environment, string $transactionId, string $token): array
+    private function request(string $environment, string $resource, string $id, string $token, int $timeout): array
     {
         $sandbox = $environment === 'Sandbox';
         $base = $this->apiBase !== null ? $this->apiBase . ($sandbox ? '/sandbox' : '') : ($sandbox ? self::SANDBOX : self::PRODUCTION);
-        $r = ($this->get)($base . '/inApps/v1/transactions/' . $transactionId, ['Authorization' => 'Bearer ' . $token, 'Accept' => 'application/json']);
+        $r = ($this->get)("$base/inApps/v1/$resource/$id", ['Authorization' => 'Bearer ' . $token, 'Accept' => 'application/json'], $timeout);
         return [(int) ($r[0] ?? 0), (string) ($r[1] ?? '')];
     }
 
@@ -297,6 +396,7 @@ final class AppStore
  * App Store purchase → Vernuko license. One license per subscription (Apple's originalTransactionId) and program,
  * 2 devices (an iPhone and an iPad), edition "App Store", source "appstore"; it ends when Apple's subscription period
  * ends. Then this device is activated exactly as v1/activate does (same seat rule, same signed document).
+ * Afterwards the license follows Apple without the app's help (sync()): refund, renewal, a move to another program.
  * Stored: the license, its grant row (key "appstore:<originalTransactionId>:<program>") and audit lines with
  * transaction ids and dates. No Apple account or personal data.
  */
@@ -304,7 +404,9 @@ final class AppStoreSales
 {
     public const DEVICES = 2;
     public const EDITION = 'App Store';
-    public const SOURCE = 'appstore';
+    public const SOURCE = Issuer::SOURCE_APPSTORE;
+    /** Seconds between two questions to Apple about one license's subscription (sync()). */
+    public const CHECK_INTERVAL = 86400;
     public const DEFAULT_PRODUCTS = [
         'vernuko.randevu.yillik' => Products::RANDEVU,
         'vernuko.stok.yillik' => Products::STOK,
@@ -348,7 +450,7 @@ final class AppStoreSales
      */
     public function purchase(?string $transactionId, ?string $deviceHash, ?string $product = null, ?string $machineLabel = null): array
     {
-        if ($transactionId === null || preg_match('/^[0-9]{1,30}$/', $transactionId) !== 1) {
+        if ($transactionId === null || preg_match('/^[0-9]{1,30}$/D', $transactionId) !== 1) {
             throw new Error(400, 'appstore.transaction', 'App Store işlem numarası eksik veya geçersiz.');
         }
         $this->issuer->requireDevice($deviceHash);
@@ -368,7 +470,7 @@ final class AppStoreSales
         $original = (string) ($tx['originalTransactionId'] ?? '');
         $expiresMs = $tx['expiresDate'] ?? null;
         $expires = is_int($expiresMs) || is_float($expiresMs) ? intdiv((int) $expiresMs, 1000) : 0;
-        if (preg_match('/^[0-9]{1,30}$/', $original) !== 1 || $expires <= 0) {
+        if (preg_match('/^[0-9]{1,30}$/D', $original) !== 1 || $expires <= 0) {
             throw new Error(502, 'appstore.verify', "App Store'dan gelen satın alma bilgisi eksik.");
         }
         $ref = 'appstore:' . $original . ':' . $program;
@@ -381,49 +483,150 @@ final class AppStoreSales
         if ($wanted !== null && $wanted !== $program) {
             throw new Error(409, 'license.wrong_product', 'Bu satın alma ' . Products::name($program) . ' içindir; ' . Products::name($wanted) . ' için kullanılamaz.');
         }
+        $grant = $this->grantRow($ref);
         if (($tx['isUpgraded'] ?? false) === true) {
+            // Apple says the subscription went on as another product: where it is now decides what this license is worth.
+            if ($grant !== null && $grant['reverted_at'] === null) {
+                $this->sync($this->issuer->license((string) $grant['license_ids']), true);
+            }
             throw new Error(409, 'appstore.upgraded', 'Bu abonelik başka bir Vernuko aboneliğiyle değiştirildi; yeni aboneliğin satın alma bilgisiyle tekrar deneyin.');
         }
         // An ended period grants nothing; a license a later period already extended is still activated below.
         $licenseId = $expires > $this->issuer->now()
             ? $this->record($ref, $program, $expires, $transactionId, $original, (string) ($tx['environment'] ?? ''))
-            : ($this->grantRow($ref)['license_ids'] ?? null);
+            : ($grant['license_ids'] ?? null);
         if ($licenseId === null) {
             throw new Error(403, 'appstore.expired', 'App Store aboneliğinin süresi ' . gmdate('d.m.Y', $expires) . ' tarihinde doldu. Verileriniz silinmez; aboneliği yeniledikten sonra tekrar deneyin.');
         }
+        $licenseId = (string) $licenseId;
+        // The transaction the app holds need not be the subscription's last word: a later period may be refunded, or
+        // the subscription may be on another program now. Without this an old transaction would get around both.
+        $this->sync($this->issuer->license($licenseId));
 
         try {
             return $this->issuer->activate($this->issuer->keyFor($licenseId), $deviceHash, $machineLabel, $program);
         } catch (Error $e) {
             if ($e->errorCode === 'license.seats') {
-                throw new Error(409, 'license.seats', 'Bu App Store aboneliği ' . self::DEVICES . ' cihazda (ör. iPhone ve iPad) kullanılır ve şu an iki cihazda etkin. Kullanmadığınız cihazda lisansı kaldırın veya destekle iletişime geçin.');
+                $freeAt = $this->issuer->staleSeatFreeAt($licenseId);
+                throw new Error(409, 'license.seats', 'Bu App Store aboneliği ' . self::DEVICES . ' cihazda (ör. iPhone ve iPad) kullanılır ve şu an iki cihazda etkin. Kullanmadığınız cihazda lisansı kaldırın.'
+                    . ($freeAt === null ? '' : ' Cihaz elinizde değilse (kayboldu, değiştirildi): hiç açılmayan cihazın yeri ' . gmdate('d.m.Y', $freeAt) . ' tarihinde kendiliğinden boşalır; o tarihten sonra burada tekrar deneyin.')
+                    . ' Sorun sürerse destekle iletişime geçin.');
             }
             throw $e;
         }
     }
 
     /**
+     * Brings an App Store license up to date with Apple without the app sending anything (v1/refresh and purchase()):
+     * a refund or revocation stops it, a renewal moves its end, and when the subscription went on as another program
+     * of its group the program it left ends. Apple is asked at most once per CHECK_INTERVAL per license ($force: now).
+     * When Apple cannot be asked, or its answer does not verify, nothing changes and the next call asks again: an
+     * outage never locks a paying customer out.
+     */
+    public function sync(array $license, bool $force = false): void
+    {
+        if (($license['source'] ?? null) !== self::SOURCE) {
+            return;
+        }
+        $sandbox = !empty($license['sandbox']);
+        $due = $force || (int) ($license['store_checked_at'] ?? 0) <= $this->issuer->now() - self::CHECK_INTERVAL;
+        // A sandbox license is only known to Apple's sandbox host; with the sandbox turned off it just runs out.
+        $original = $due && ($this->apple->allowSandbox || !$sandbox) ? $this->subscriptionOf((string) $license['id']) : null;
+        if ($original === null) {
+            return;
+        }
+        try {
+            $latest = $this->latest($original, $sandbox ? 'Sandbox' : 'Production');
+        } catch (\RuntimeException) {
+            return;
+        }
+        if ($latest !== null) {
+            $this->apply($original, $latest);
+        }
+    }
+
+    /**
+     * Apple's latest transaction of the subscription, or null when Apple's (verified) answer does not hold a
+     * subscription of this app with that originalTransactionId.
+     * @return array<string,mixed>|null
+     */
+    private function latest(string $original, string $environment): ?array
+    {
+        foreach ($this->apple->subscriptions($original, $environment) as $tx) {
+            if ((string) ($tx['originalTransactionId'] ?? '') === $original && ($tx['bundleId'] ?? null) === $this->apple->bundleId && ($tx['type'] ?? null) === AppStore::AUTO_RENEWABLE) {
+                return $tx;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * $latest (Apple's latest transaction of the subscription) applied to every license the subscription has had: one
+     * per program it was ever on. Only the program of $latest can be paid for now.
+     */
+    private function apply(string $original, array $latest): void
+    {
+        $id = (string) ($latest['transactionId'] ?? '');
+        $transactionId = preg_match('/^[0-9]{1,30}$/D', $id) === 1 ? $id : '?';
+        $expiresMs = $latest['expiresDate'] ?? null;
+        $expires = is_int($expiresMs) || is_float($expiresMs) ? intdiv((int) $expiresMs, 1000) : 0;
+        $program = $this->products[(string) ($latest['productId'] ?? '')] ?? null;
+        $this->db->transaction(function () use ($original, $latest, $transactionId, $expires, $program): void {
+            foreach ($this->subscriptionGrants($original) as $grant) {
+                $ref = (string) $grant['grant_key'];
+                $own = substr($ref, strlen("appstore:$original:"));
+                $live = $grant['reverted_at'] === null;
+                if ($program === null) {
+                    // Not a product this site sells (yet): no reason to stop anything; the license runs out by itself.
+                } elseif ($program !== $own) {
+                    if ($live) {
+                        $this->issuer->revokeOrder($ref, 'App Store: abonelik ' . Products::name($program) . " programına geçti (Apple'daki son işlem $transactionId); bu programın lisansı bitti");
+                    }
+                } elseif (isset($latest['revocationDate'])) {
+                    if ($live) {
+                        $this->issuer->revokeOrder($ref, "App Store: Apple işlemi $transactionId iade etti/iptal etti");
+                    }
+                } elseif ($expires > $this->issuer->now()) {
+                    $this->record($ref, $own, $expires, $transactionId, $original, (string) ($latest['environment'] ?? ''));
+                }
+                $this->db->execute('UPDATE {licenses} SET store_checked_at = ? WHERE id = ?', [$this->issuer->now(), (string) $grant['license_ids']]);
+            }
+        });
+    }
+
+    /**
      * First purchase: a new license ending at Apple's date. Later (a renewal, or the same transaction again): the end
-     * moves to Apple's date if that is later, never earlier. A new paid period after a refund reactivates the license.
+     * moves to Apple's date if that is later, never earlier. A new paid period after a refund, or after the
+     * subscription came back from another program, reactivates the license.
+     * A license that appears or comes back while another program's license of the same subscription is still running
+     * is marked as not yet checked with Apple (store_checked_at NULL): the next sync() asks at once which of the two
+     * the subscription pays for.
      */
     private function record(string $ref, string $program, int $expires, string $transactionId, string $original, string $environment): string
     {
         $work = function () use ($ref, $program, $expires, $transactionId, $original, $environment): string {
             $grant = $this->grantRow($ref);
+            $alone = array_filter($this->subscriptionGrants($original), static fn (array $g) => $g['grant_key'] !== $ref && $g['reverted_at'] === null) === [];
             if ($grant === null) {
                 $days = max(1, (int) ceil(($expires - $this->issuer->now()) / 86400));
-                $name = $environment === 'Sandbox' ? 'App Store deneme alımı (Sandbox)' : 'App Store müşterisi';
+                $sandbox = $environment === 'Sandbox';
+                $name = $sandbox ? 'App Store deneme alımı (Sandbox)' : 'App Store müşterisi';
                 $this->issuer->grant($ref, $ref, null, 'new', self::EDITION, self::DEVICES, $days, 1, null, $name, null, null, self::SOURCE, $program);
                 $licenseId = (string) $this->grantRow($ref)['license_ids'];
-                // Apple's period end to the second (grant() counts whole days).
-                $this->db->execute('UPDATE {licenses} SET paid_until = ?, note = ? WHERE id = ?', [$expires, "App Store originalTransactionId $original ($environment)", $licenseId]);
+                // Apple's period end to the second (grant() counts whole days). The sandbox mark shortens the tolerance
+                // (Issuer::effectiveEnd) and shows in the admin list.
+                $this->db->execute('UPDATE {licenses} SET paid_until = ?, note = ?, sandbox = ?, store_checked_at = ? WHERE id = ?',
+                    [$expires, "App Store originalTransactionId $original ($environment)", $sandbox ? 1 : 0, $alone ? $this->issuer->now() : null, $licenseId]);
                 $this->issuer->audit('appstore.purchase', $licenseId, "App Store $environment: işlem $transactionId, dönem sonu " . gmdate('Y-m-d H:i', $expires) . ' UTC');
                 return $licenseId;
             }
             $licenseId = (string) $grant['license_ids'];
             if ($grant['reverted_at'] !== null) {
                 $this->db->execute('UPDATE {grants} SET reverted_at = NULL WHERE grant_key = ?', [$ref]);
-                $this->issuer->audit('appstore.reactivated', $licenseId, "App Store: iadeden sonra yeni dönem, işlem $transactionId");
+                if (!$alone) {
+                    $this->db->execute('UPDATE {licenses} SET store_checked_at = NULL WHERE id = ?', [$licenseId]);
+                }
+                $this->issuer->audit('appstore.reactivated', $licenseId, "App Store: yeni ödenmiş dönem, lisans yeniden açıldı (işlem $transactionId)");
             }
             $this->issuer->extendUntil($licenseId, $expires, "App Store işlem $transactionId");
             return $licenseId;
@@ -465,5 +668,21 @@ final class AppStoreSales
     private function grantRow(string $ref): ?array
     {
         return $this->db->rows('SELECT license_ids, reverted_at FROM {grants} WHERE grant_key = ?', [$ref])[0] ?? null;
+    }
+
+    /**
+     * The grant rows of one subscription: one per program it has been on.
+     * @return array<int,array{grant_key:string,license_ids:string,reverted_at:mixed}>
+     */
+    private function subscriptionGrants(string $original): array
+    {
+        return $this->db->rows('SELECT grant_key, license_ids, reverted_at FROM {grants} WHERE grant_key LIKE ? ORDER BY grant_key', ["appstore:$original:%"]);
+    }
+
+    /** The subscription (Apple's originalTransactionId) a license belongs to, from its grant key; null when it has none. */
+    private function subscriptionOf(string $licenseId): ?string
+    {
+        $row = $this->db->rows('SELECT grant_key FROM {grants} WHERE license_ids = ? AND grant_key LIKE ?', [$licenseId, 'appstore:%'])[0] ?? null;
+        return $row !== null && preg_match('/^appstore:([0-9]{1,30}):/', (string) $row['grant_key'], $m) === 1 ? $m[1] : null;
     }
 }
