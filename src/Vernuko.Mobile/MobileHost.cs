@@ -97,7 +97,7 @@ public sealed class MobileHost : IAsyncDisposable
             _ => "Data",
         };
         var backups = Path.Combine(platform.DocumentsRoot, options.DataFolder is not null ? options.DataFolder + " yedekleri" : options.IsDemo ? "Demo yedekleri" : "Yedekler");
-        return new AppEnvironment(Path.Combine(platform.DataRoot, AppIdentity.DataFolderName, folder), options.IsDemo, backups);
+        return new AppEnvironment(Path.Combine(platform.DataRoot, AppIdentity.DataFolderName, folder), options.IsDemo, backups) { BackupFolderIsFixed = true };
     }
 
     public static ServiceProvider BuildServices(IMobilePlatform platform, AppEnvironment env, MobileStartOptions options)
@@ -113,7 +113,9 @@ public sealed class MobileHost : IAsyncDisposable
         services.AddSingleton(new LicensingOptions
         {
             PublicKeys = licensing?.PublicKeys ?? new Dictionary<string, byte[]>(),
-            ServerUrl = options.IsDemo ? null : licensing?.ServerUrl,
+            // Also off when the build trusts no license key: Apple would charge for a purchase the app can never
+            // turn into a license (it cannot verify what the server signs).
+            ServerUrl = options.IsDemo || licensing is not { PublicKeys.Count: > 0 } ? null : licensing.ServerUrl,
             Product = licensing?.Product,
             TrialDays = options.AppTrialDays ?? (options.IsDemo ? LicenseEvaluator.TrialDays : 0),
         });

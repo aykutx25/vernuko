@@ -31,7 +31,8 @@ public sealed class LicensingOptions
 
     /// <summary>
     /// From the build's metadata (release pipeline): the license server (HTTPS only) and the trusted public keys as
-    /// "kid:base64-SPKI|kid2:…". Malformed keys are skipped; a missing or non-HTTPS server leaves online licensing off.
+    /// "kid:base64-SPKI|kid2:…". Malformed keys are skipped; a missing or non-HTTPS server, or no usable key at all,
+    /// leaves online licensing off.
     /// </summary>
     public static LicensingOptions FromBuild(string? serverUrl, string? publicKeys)
     {
@@ -56,7 +57,9 @@ public sealed class LicensingOptions
         return new LicensingOptions
         {
             PublicKeys = keys,
-            ServerUrl = Uri.TryCreate(serverUrl, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps ? u : null,
+            // No trusted key, no online licensing either: the program could not verify what the server signs, so an
+            // activation (or an App Store purchase, which is charged first) could never turn into a license.
+            ServerUrl = keys.Count > 0 && Uri.TryCreate(serverUrl, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps ? u : null,
         };
     }
 }

@@ -85,7 +85,7 @@ public sealed partial class MobileDialogService(IMobilePlatform platform, IAppEn
         return null;
     }
 
-    public async Task<string?> PickOpenFileAsync(string title, string filter)
+    public async Task<string?> PickOpenFileAsync(string title, string filter, long? maxBytes = null)
     {
         var storage = TopLevel()?.StorageProvider;
         if (storage is null || !storage.CanOpen)
@@ -94,24 +94,155 @@ public sealed partial class MobileDialogService(IMobilePlatform platform, IAppEn
             return null;
         }
 
-        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = false });
+        IReadOnlyList<IStorageFile> files;
+        try
+        {
+            files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = false });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A file provider (iCloud Drive, another app) can fail in ways only it knows; never a reason to close the app.
+            await ShowMessageAsync(title, "Dosya seçici açılamadı. Yeniden deneyin.");
+            return null;
+        }
+
         if (files.Count == 0)
         {
             return null;
         }
 
-        // The picked file may live in iCloud Drive or another app's storage: work on a private copy.
-        var file = files[0];
-        var folder = Path.Combine(env.TempDirectory, "import-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(folder);
-        var target = Path.Combine(folder, SafeFileName(file.Name));
-        await using (var source = await file.OpenReadAsync())
-        await using (var copy = File.Create(target))
+        try
         {
-            await source.CopyToAsync(copy);
+            var file = files[0];
+            ulong? size = null;
+            try
+            {
+                size = (await file.GetBasicPropertiesAsync()).Size;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Not every provider tells the size: the copy below stops at the limit anyway.
+            }
+
+            return await ImportAsync(title, file.Name, size, file.OpenReadAsync, maxBytes);
+        }
+        finally
+        {
+            foreach (var picked in files)
+            {
+                picked.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The picked file may live in iCloud Drive or another app's storage: the app works on a private copy. The copy
+    /// is not encrypted, so only one is kept at a time and the screen that asked for it gives it back with
+    /// <see cref="ReleasePickedFile"/>. A file that cannot be read or is too large ends with a message, not a crash.
+    /// </summary>
+    public async Task<string?> ImportAsync(string title, string name, ulong? size, Func<Task<Stream>> open, long? maxBytes)
+    {
+        ClearImports();
+        if (maxBytes is { } limit && size > (ulong)limit)
+        {
+            await ShowMessageAsync(title, TooLarge(limit));
+            return null;
         }
 
-        return target;
+        var folder = Path.Combine(env.TempDirectory, "import-" + Guid.NewGuid().ToString("N"));
+        var tooLarge = false;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var target = Path.Combine(folder, SafeFileName(name));
+            await using (var source = await open())
+            await using (var copy = File.Create(target))
+            {
+                var buffer = new byte[81920];
+                long total = 0;
+                int read;
+                while ((read = await source.ReadAsync(buffer)) > 0)
+                {
+                    total += read;
+                    if (total > maxBytes)
+                    {
+                        tooLarge = true;
+                        break;
+                    }
+
+                    await copy.WriteAsync(buffer.AsMemory(0, read));
+                }
+            }
+
+            if (!tooLarge)
+            {
+                return target;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            DeleteFolder(folder);
+            await ShowMessageAsync(title, $"Dosya okunamadı. iCloud Drive'daki bir dosyaysa önce indirildiğinden, bu {platform.DeviceLocative} yeterli boş yer olduğundan emin olup yeniden deneyin.");
+            return null;
+        }
+
+        DeleteFolder(folder);
+        await ShowMessageAsync(title, TooLarge(maxBytes ?? 0));
+        return null;
+    }
+
+    /// <summary>Deletes the private copy of a picked file (see <see cref="ImportAsync"/>); other paths are left alone.</summary>
+    public void ReleasePickedFile(string? path)
+    {
+        if (path is null || Path.GetDirectoryName(Path.GetFullPath(path)) is not { } folder)
+        {
+            return;
+        }
+
+        if (Path.GetFileName(folder).StartsWith("import-", StringComparison.Ordinal)
+            && string.Equals(Path.GetDirectoryName(folder), Path.GetFullPath(env.TempDirectory).TrimEnd(Path.DirectorySeparatorChar), StringComparison.Ordinal))
+        {
+            DeleteFolder(folder);
+        }
+    }
+
+    /// <summary>Removes every private copy of a picked file: before the next pick, and when the app is locked or left.</summary>
+    public void ClearImports()
+    {
+        try
+        {
+            if (!Directory.Exists(env.TempDirectory))
+            {
+                return;
+            }
+
+            foreach (var folder in Directory.EnumerateDirectories(env.TempDirectory, "import-*").ToList())
+            {
+                DeleteFolder(folder);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Tried again at the next pick and at the next start.
+        }
+    }
+
+    private static string TooLarge(long limit) =>
+        $"Seçilen dosya çok büyük: en çok {Math.Max(1, limit / (1024 * 1024))} MB olabilir. Hiçbir şey kaydedilmedi.";
+
+    private static void DeleteFolder(string folder)
+    {
+        try
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Removed at the next pick or the next start.
+        }
     }
 
     /// <summary>Saved into the Files app's Vernuko folder; the share sheet then offers iCloud Drive, Google Drive, mail…</summary>

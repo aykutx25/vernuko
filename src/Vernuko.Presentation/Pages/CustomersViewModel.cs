@@ -386,7 +386,7 @@ public sealed partial class CustomersViewModel : PageViewModel, IShellAware
     private Task NewAppointmentAsync() => Details is null ? Task.CompletedTask : Shell?.NavigateAsync("appointments", new OpenNewAppointment(Details.Id)) ?? Task.CompletedTask;
 
     [RelayCommand]
-    private async Task SellPackageAsync()
+    private Task SellPackageAsync() => RunAsync(async () =>
     {
         if (Details is null || Shell is null)
         {
@@ -406,7 +406,7 @@ public sealed partial class CustomersViewModel : PageViewModel, IShellAware
         };
         await dialog.InitializeAsync(id);
         Shell.ShowOverlay(dialog);
-    }
+    }, clearMessages: false);
 
     [RelayCommand]
     private void TakePayment()

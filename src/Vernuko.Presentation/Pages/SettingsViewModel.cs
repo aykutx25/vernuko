@@ -554,14 +554,23 @@ public sealed partial class SettingsViewModel(
         : RestoreFromAsync(Path.Combine(BackupStatus.Folder, SelectedBackup.FileName), SelectedBackup.KeyMatches);
 
     [RelayCommand]
-    private async Task RestoreFromFileAsync()
+    private Task RestoreFromFileAsync() => RunAsync(async () =>
     {
         var path = await dialogs.PickOpenFileAsync("Yedek dosyası seçin", "Vernuko yedeği|*.vbk");
-        if (path is not null)
+        if (path is null)
+        {
+            return;
+        }
+
+        try
         {
             await RestoreFromAsync(path, keyMatches: false);
         }
-    }
+        finally
+        {
+            dialogs.ReleasePickedFile(path);
+        }
+    });
 
     [RelayCommand]
     private void OpenBackupFolder()
@@ -575,13 +584,23 @@ public sealed partial class SettingsViewModel(
     [RelayCommand]
     private Task ImportLicenseAsync() => RunAsync(async () =>
     {
-        var path = await dialogs.PickOpenFileAsync("Lisans dosyası", "Vernuko lisansı|*.vlic;*.json");
+        var path = await dialogs.PickOpenFileAsync("Lisans dosyası", "Vernuko lisansı|*.vlic;*.json", maxBytes: 1024 * 1024);
         if (path is null)
         {
             return;
         }
 
-        var r = await license.ImportAsync(await platform.ReadTextFileAsync(path));
+        string text;
+        try
+        {
+            text = await platform.ReadTextFileAsync(path);
+        }
+        finally
+        {
+            dialogs.ReleasePickedFile(path);
+        }
+
+        var r = await license.ImportAsync(text);
         if (Check(r))
         {
             LicenseText = r.Value.Message;

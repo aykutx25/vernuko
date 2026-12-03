@@ -24,6 +24,14 @@ public interface IAppEnvironment
 
     string DefaultBackupDirectory { get; }
 
+    /// <summary>
+    /// True on iPhone/iPad: backups always go to <see cref="DefaultBackupDirectory"/> (the app's own folder, shown in
+    /// Files) and there is no cloud sync folder. A folder path stored in the database is never used there: it is an
+    /// absolute path of the installation that wrote it (another phone's app container, or C:\… of a Windows
+    /// backup), and after a restore every backup would fail on it with no way to choose another folder.
+    /// </summary>
+    bool BackupFolderIsFixed => false;
+
     /// <summary>Encrypted customer attachments (photos, signed consent scans).</summary>
     string AttachmentsDirectory { get; }
 

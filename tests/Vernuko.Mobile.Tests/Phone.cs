@@ -78,7 +78,8 @@ public sealed class Phone : IAsyncDisposable
         ?? Path.Combine(AppContext.BaseDirectory, "mobile-screens");
 
     public static async Task<Phone> StartAsync(Device device, BusinessMode? demo, string label,
-        Action<PreviewPlatform>? platformSetup = null, Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? services = null)
+        Action<PreviewPlatform>? platformSetup = null, Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? services = null,
+        TimeProvider? clock = null)
     {
         var folder = Path.Combine(Path.GetTempPath(), "vernuko-mobile-test", Guid.NewGuid().ToString("N"));
         RootView.SimulatedSafeArea = device.SafeArea;
@@ -87,7 +88,7 @@ public sealed class Phone : IAsyncDisposable
         window.Show();
         var platform = new PreviewPlatform(folder, device.Word);
         platformSetup?.Invoke(platform);
-        var host = await MobileHost.StartAsync(platform, new MobileStartOptions(demo, FixedClock.BusinessMorning()) { ConfigureServices = services });
+        var host = await MobileHost.StartAsync(platform, new MobileStartOptions(demo, clock ?? FixedClock.BusinessMorning()) { ConfigureServices = services });
         root.Attach(host);
         var phone = new Phone(device, label, window, root, host, folder);
         await phone.SettleAsync();

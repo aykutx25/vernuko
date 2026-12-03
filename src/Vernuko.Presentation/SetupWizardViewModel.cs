@@ -464,31 +464,38 @@ public sealed partial class SetupWizardViewModel : ViewModelBase
             return;
         }
 
-        var info = await BackupService.DescribeAsync(path, null, CancellationToken.None);
-        if (info.Problem is not null)
+        try
         {
-            ErrorMessage = info.Problem;
-            return;
-        }
+            var info = await BackupService.DescribeAsync(path, null, CancellationToken.None);
+            if (info.Problem is not null)
+            {
+                ErrorMessage = info.Problem;
+                return;
+            }
 
-        var key = await _dialogs.PromptAsync("Kurtarma anahtarı", "Yedeklemeyi açarken size verilen kurtarma anahtarını girin (tireler isteğe bağlı):");
-        if (key is null)
-        {
-            return;
-        }
+            var key = await _dialogs.PromptAsync("Kurtarma anahtarı", "Yedeklemeyi açarken size verilen kurtarma anahtarını girin (tireler isteğe bağlı):");
+            if (key is null)
+            {
+                return;
+            }
 
-        var when = info.CreatedAtUtc is { } c ? $"{Formatting.ShortDate(c.ToLocalTime())} {Formatting.Time(c.ToLocalTime())}" : "bilinmeyen tarih";
-        if (!await _dialogs.ConfirmAsync("Yedekten geri yükle",
-                $"{when} tarihli yedek bu bilgisayara yüklenecek. Ardından eski bilgisayardaki kullanıcı adı ve parolanızla giriş yapacaksınız. Devam edilsin mi?",
-                "Geri yükle"))
-        {
-            return;
-        }
+            var when = info.CreatedAtUtc is { } c ? $"{Formatting.ShortDate(c.ToLocalTime())} {Formatting.Time(c.ToLocalTime())}" : "bilinmeyen tarih";
+            if (!await _dialogs.ConfirmAsync("Yedekten geri yükle",
+                    $"{when} tarihli yedek bu bilgisayara yüklenecek. Ardından eski bilgisayardaki kullanıcı adı ve parolanızla giriş yapacaksınız. Devam edilsin mi?",
+                    "Geri yükle"))
+            {
+                return;
+            }
 
-        if (Check(await _backups.RestoreIntoNewInstallationAsync(path, key)))
+            if (Check(await _backups.RestoreIntoNewInstallationAsync(path, key)))
+            {
+                IsCompleted = true;
+                RestoredFromBackup?.Invoke(this, EventArgs.Empty);
+            }
+        }
+        finally
         {
-            IsCompleted = true;
-            RestoredFromBackup?.Invoke(this, EventArgs.Empty);
+            _dialogs.ReleasePickedFile(path);
         }
     });
 

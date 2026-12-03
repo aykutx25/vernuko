@@ -69,7 +69,7 @@ public sealed partial class PackagesViewModel(IPackageService packages, IService
     });
 
     [RelayCommand]
-    private async Task SellAsync()
+    private Task SellAsync() => RunAsync(async () =>
     {
         if (Shell is null)
         {
@@ -88,7 +88,7 @@ public sealed partial class PackagesViewModel(IPackageService packages, IService
         };
         await dialog.InitializeAsync(null);
         Shell.ShowOverlay(dialog);
-    }
+    }, clearMessages: false);
 
     [RelayCommand]
     private Task AdjustAsync() => RunAsync(async () =>

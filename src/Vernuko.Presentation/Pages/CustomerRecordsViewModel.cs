@@ -157,25 +157,33 @@ public sealed partial class CustomerRecordsViewModel(ICustomerRecordsService rec
             return;
         }
 
-        var path = await dialogs.PickOpenFileAsync("Dosya ekle", "Fotoğraf ve belgeler|*.jpg;*.jpeg;*.png;*.pdf|Tüm dosyalar|*.*");
+        var path = await dialogs.PickOpenFileAsync("Dosya ekle", "Fotoğraf ve belgeler|*.jpg;*.jpeg;*.png;*.pdf|Tüm dosyalar|*.*", MaxFileBytes);
         if (path is null)
         {
             return;
         }
 
-        var info = new FileInfo(path);
-        if (info.Length > MaxFileBytes)
+        try
         {
-            ErrorMessage = "Dosya 15 MB'tan büyük olamaz.";
-            return;
-        }
+            var info = new FileInfo(path);
+            if (info.Length > MaxFileBytes)
+            {
+                ErrorMessage = "Dosya 15 MB'tan büyük olamaz.";
+                return;
+            }
 
-        var note = await dialogs.PromptAsync("Dosya notu", "Açıklama (ör. 3. seans öncesi) — isteğe bağlı:", string.Empty, required: false);
-        var bytes = await platform.ReadFileBytesAsync(path);
-        if (Check(await records.AddFileAsync(id, NewFileKind?.Value ?? CustomerFileKind.Photo, Path.GetFileName(path), bytes, note)))
+            var note = await dialogs.PromptAsync("Dosya notu", "Açıklama (ör. 3. seans öncesi) — isteğe bağlı:", string.Empty, required: false);
+            var bytes = await platform.ReadFileBytesAsync(path);
+            if (Check(await records.AddFileAsync(id, NewFileKind?.Value ?? CustomerFileKind.Photo, Path.GetFileName(path), bytes, note)))
+            {
+                InfoMessage = "Dosya şifrelenerek kaydedildi. Orijinal dosyayı isterseniz silebilirsiniz.";
+                await LoadAsync(id);
+            }
+        }
+        finally
         {
-            InfoMessage = "Dosya şifrelenerek kaydedildi. Orijinal dosyayı bilgisayarınızdan silebilirsiniz.";
-            await LoadAsync(id);
+            // On the phone the picked file is a private, unencrypted copy: it must not outlive this step.
+            dialogs.ReleasePickedFile(path);
         }
     });
 

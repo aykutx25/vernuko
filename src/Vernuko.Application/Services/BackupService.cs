@@ -91,6 +91,12 @@ public sealed class BackupService(
             : status with { Folder = string.Empty, LastFile = null, CloudFolder = null };
     }
 
+    /// <summary>Where backups are written: the chosen folder, or always the app's own one (<see cref="IAppEnvironment.BackupFolderIsFixed"/>).</summary>
+    private async Task<string> BackupFolderAsync(VernukoDbContext db, CancellationToken ct) =>
+        env.BackupFolderIsFixed
+            ? env.DefaultBackupDirectory
+            : await SettingsStore.GetAsync(db, SettingKeys.BackupFolder, ct) ?? env.DefaultBackupDirectory;
+
     private async Task<BackupStatus> ReadStatusAsync(CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
@@ -99,14 +105,14 @@ public sealed class BackupService(
             await SettingsStore.GetAsync(db, SettingKeys.BackupProtectedKek, ct) is not null,
             await SettingsStore.GetAsync(db, SettingKeys.BackupKeyId, ct),
             await SettingsStore.GetAsync(db, SettingKeys.BackupRecoveryKeyConfirmed, ct) == "true",
-            await SettingsStore.GetAsync(db, SettingKeys.BackupFolder, ct) ?? env.DefaultBackupDirectory,
+            await BackupFolderAsync(db, ct),
             Enum.TryParse<BackupSchedule>(await SettingsStore.GetAsync(db, SettingKeys.BackupSchedule, ct), out var s) ? s : BackupSchedule.Off,
             await SettingsStore.GetAsync(db, SettingKeys.BackupOnExit, ct) == "true",
             retention is null ? RetentionPolicy.Default : JsonSerializer.Deserialize<RetentionPolicy>(retention) ?? RetentionPolicy.Default,
             await SettingsStore.GetUtcAsync(db, SettingKeys.BackupLastSuccessUtc, ct),
             await SettingsStore.GetAsync(db, SettingKeys.BackupLastFile, ct),
             await SettingsStore.GetAsync(db, SettingKeys.BackupLastError, ct),
-            NullIfEmpty(await SettingsStore.GetAsync(db, SettingKeys.BackupCloudFolder, ct)),
+            env.BackupFolderIsFixed ? null : NullIfEmpty(await SettingsStore.GetAsync(db, SettingKeys.BackupCloudFolder, ct)),
             Enum.TryParse<CloudProvider>(await SettingsStore.GetAsync(db, SettingKeys.BackupCloudProvider, ct), out var cp) ? cp : null,
             await SettingsStore.GetUtcAsync(db, SettingKeys.BackupCloudLastSuccessUtc, ct),
             NullIfEmpty(await SettingsStore.GetAsync(db, SettingKeys.BackupCloudLastError, ct)));
@@ -201,7 +207,8 @@ public sealed class BackupService(
         string? cloudRoot;
         await using (var db = await factory.CreateDbContextAsync(ct))
         {
-            cloudRoot = NullIfEmpty(await SettingsStore.GetAsync(db, SettingKeys.BackupCloudFolder, ct));
+            // A sync-folder path that came with a restored Windows backup means nothing on a phone.
+            cloudRoot = env.BackupFolderIsFixed ? null : NullIfEmpty(await SettingsStore.GetAsync(db, SettingKeys.BackupCloudFolder, ct));
         }
 
         if (cloudRoot is null || trigger is BackupTrigger.PreRestore or BackupTrigger.PreMigration)
@@ -284,7 +291,11 @@ public sealed class BackupService(
         var now = time.GetUtcNow().UtcDateTime;
         await using var db = await factory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await SettingsStore.SetAsync(db, SettingKeys.BackupFolder, Path.GetFullPath(folder.Trim()), now, ct);
+        if (!env.BackupFolderIsFixed)
+        {
+            await SettingsStore.SetAsync(db, SettingKeys.BackupFolder, Path.GetFullPath(folder.Trim()), now, ct);
+        }
+
         await SettingsStore.SetAsync(db, SettingKeys.BackupSchedule, schedule.ToString(), now, ct);
         await SettingsStore.SetAsync(db, SettingKeys.BackupOnExit, onExit ? "true" : "false", now, ct);
         await SettingsStore.SetAsync(db, SettingKeys.BackupRetention, JsonSerializer.Serialize(retention), now, ct);
@@ -745,7 +756,7 @@ public sealed class BackupService(
                 }
 
                 (kek, salt) = material.Value;
-                folder = await SettingsStore.GetAsync(db, SettingKeys.BackupFolder, ct) ?? env.DefaultBackupDirectory;
+                folder = await BackupFolderAsync(db, ct);
                 businessName = await db.BusinessSettings.AsNoTracking().Select(s => s.BusinessName).FirstOrDefaultAsync(ct);
                 installationId = Guid.TryParse(await SettingsStore.GetAsync(db, SettingKeys.InstallationId, ct), out var iid) ? iid : Guid.Empty;
                 schema = (await db.Database.GetAppliedMigrationsAsync(ct)).LastOrDefault() ?? "none";

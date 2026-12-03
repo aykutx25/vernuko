@@ -427,7 +427,7 @@ public sealed partial class AppointmentsViewModel : PageViewModel, IShellAware
     [RelayCommand]
     private Task NewAppointmentAsync() => OpenEditorAsync(null);
 
-    public async Task OpenEditorAsync(Guid? customerId)
+    public Task OpenEditorAsync(Guid? customerId) => RunAsync(async () =>
     {
         if (!await ConfirmReplaceEditorAsync())
         {
@@ -446,7 +446,7 @@ public sealed partial class AppointmentsViewModel : PageViewModel, IShellAware
         };
         Editor = editor;
         await editor.InitializeForCreateAsync(DateOnly.FromDateTime(SelectedDate), customerId);
-    }
+    }, clearMessages: false);
 
     /// <summary>A half-filled form is not replaced silently (header button, Ctrl+N, "Randevu ver" on a customer card).</summary>
     private async Task<bool> ConfirmReplaceEditorAsync() =>
@@ -454,7 +454,7 @@ public sealed partial class AppointmentsViewModel : PageViewModel, IShellAware
         || await _dialogs.ConfirmAsync("Açık randevu formu", "Açık formdaki bilgiler kaydedilmedi. Form kapatılıp yenisi açılsın mı?", "Yeni form aç", "Açık forma dön");
 
     [RelayCommand]
-    private async Task RescheduleAsync(AppointmentRow row)
+    private Task RescheduleAsync(AppointmentRow row) => RunAsync(async () =>
     {
         if (!await ConfirmReplaceEditorAsync())
         {
@@ -473,7 +473,7 @@ public sealed partial class AppointmentsViewModel : PageViewModel, IShellAware
         };
         Editor = editor;
         await editor.InitializeForRescheduleAsync(row.Item);
-    }
+    }, clearMessages: false);
 
     [RelayCommand]
     private Task ChangeStatusAsync(object? parameter) => RunAsync(async () =>

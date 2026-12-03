@@ -154,6 +154,39 @@ public class AuditRound3Tests
         Assert.Equal(Photo(), (await third.Get<CustomerRecordsService>().ReadFileAsync(fileId)).Value);
     }
 
+    [Fact]
+    public async Task On_a_phone_backups_go_to_its_own_folder_whatever_path_came_with_a_restored_backup()
+    {
+        await using var app = await TestApp.CreateAsync();
+        await app.SetupBeautyAsync();
+        var backups = app.Get<BackupService>();
+
+        // What a restored backup brings along: the other phone's app container (or C:\… of a Windows computer), and
+        // that computer's cloud sync folder. Neither can be created here.
+        var blocker = Path.Combine(app.Root, "baska-cihaz");
+        await File.WriteAllTextAsync(blocker, "bir klasör değil");
+        await using (var db = await app.DbAsync())
+        {
+            await SettingsStore.SetAsync(db, SettingKeys.BackupFolder, Path.Combine(blocker, "Documents", "Yedekler"), app.Time.GetUtcNow().UtcDateTime, CancellationToken.None);
+            await SettingsStore.SetAsync(db, SettingKeys.BackupCloudFolder, Path.Combine(blocker, "OneDrive"), app.Time.GetUtcNow().UtcDateTime, CancellationToken.None);
+            await db.SaveChangesAsync();
+        }
+
+        // A Windows computer uses the stored folder (and its owner can choose another one in Ayarlar).
+        Assert.True((await backups.CreateBackupAsync(BackupTrigger.Manual)).IsFailure);
+
+        // iPhone/iPad: no folder picker exists, so every backup failed from then on, for good.
+        app.Env.BackupFolderIsFixed = true;
+        app.Time.Advance(TimeSpan.FromMinutes(1));
+        var backup = await backups.CreateBackupAsync(BackupTrigger.Manual);
+        Assert.True(backup.IsSuccess, backup.IsFailure ? backup.Error.Message : null);
+        Assert.Null(backup.Value.CloudNote);
+        Assert.True(File.Exists(Path.Combine(app.Env.DefaultBackupDirectory, backup.Value.FileName)));
+        var status = await backups.GetStatusAsync();
+        Assert.Equal(app.Env.DefaultBackupDirectory, status.Folder);
+        Assert.False(status.CloudEnabled);
+    }
+
     // ------------------------------------------------------------------ Teknik Servis
 
     private static TicketIntakeRequest Device(Guid customer, string brand = "Samsung", string model = "İkon A5", string serial = "35-209900-176148-1") =>

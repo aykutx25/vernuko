@@ -64,6 +64,7 @@ public partial class App : System.Windows.Application
         // Faz 7: paired with a main computer → no local data, every call goes to the main computer.
         var endpoint = smoke || demo ? null : RemoteClientStore.Load(env, SecretProtectors.ForCurrentUser(env));
         var isClient = endpoint is not null;
+        var pairingUnreadable = !smoke && !demo && endpoint is null && RemoteClientStore.Exists(env);
         _services = BuildServices(env, smoke, demo, endpoint);
         var logger = _services.GetRequiredService<ILogger<App>>();
         ViewModelBase.UseLogger(logger);
@@ -82,54 +83,92 @@ public partial class App : System.Windows.Application
             args.Handled = true;
         };
 
-        if (!isClient)
+        RootViewModel root;
+        try
         {
-            try
+            if (!isClient)
             {
-                await _services.GetRequiredService<DatabaseInitializer>().InitializeAsync(env.DatabasePath, env.SafetyDirectory, CancellationToken.None);
+                try
+                {
+                    await _services.GetRequiredService<DatabaseInitializer>().InitializeAsync(env.DatabasePath, env.SafetyDirectory, CancellationToken.None);
+                }
+                catch (Exception ex) when (ex is DatabaseTooNewException or DatabaseMigrationFailedException)
+                {
+                    logger.LogError(ex, "Database initialisation failed");
+                    MessageBox.Show(ex.Message, "Vernuko", MessageBoxButton.OK, MessageBoxImage.Error);
+                    Shutdown(1);
+                    return;
+                }
             }
-            catch (Exception ex) when (ex is DatabaseTooNewException or DatabaseMigrationFailedException)
+
+            if (demo || smoke)
             {
-                logger.LogError(ex, "Database initialisation failed");
-                MessageBox.Show(ex.Message, "Vernuko", MessageBoxButton.OK, MessageBoxImage.Error);
-                Shutdown(1);
+                var seeded = demoMode is BusinessMode.Stok or BusinessMode.TeknikServis
+                    ? await _services.GetRequiredService<ModeDemoSeeder>().SeedAsync(demoMode.Value)
+                    : await _services.GetRequiredService<DemoDataSeeder>().SeedAsync();
+                if (seeded.IsFailure)
+                {
+                    logger.LogError("Demo seeding failed: {Code}", seeded.Error.Code);
+                }
+
+                _services.GetRequiredService<IAuthService>().Logout();
+            }
+
+            await _services.GetRequiredService<ILicenseService>().RefreshAsync();
+            if (!isClient && !smoke && !demo)
+            {
+                await _services.GetRequiredService<IMultiComputer>().StartIfEnabledAsync();
+            }
+
+            if (smoke)
+            {
+                var output = smokeIndex + 1 < e.Args.Length ? e.Args[smokeIndex + 1] : Path.Combine(Environment.CurrentDirectory, "smoke-output");
+                var code = await SmokeTest.RunAsync(_services, output, CreateSmokeProgramAsync);
+                Shutdown(code);
                 return;
             }
-        }
 
-        if (demo || smoke)
+            root = _services.GetRequiredService<RootViewModel>();
+            var window = new MainWindow(root);
+            MainWindow = window;
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
+            window.Show();
+        }
+        catch (Exception ex)
         {
-            var seeded = demoMode is BusinessMode.Stok or BusinessMode.TeknikServis
-                ? await _services.GetRequiredService<ModeDemoSeeder>().SeedAsync(demoMode.Value)
-                : await _services.GetRequiredService<DemoDataSeeder>().SeedAsync();
-            if (seeded.IsFailure)
+            // Anything else that fails before a window exists: the database file damaged or held by another program,
+            // the disk full while the pre-update copy is written… Left to the handler above, the user saw a generic
+            // message and then nothing — a process with no window that kept the single-instance lock, so every later
+            // start only said "Vernuko zaten açık." until it was ended in Task Manager.
+            logger.LogError(ex, "Startup failed");
+            if (smoke)
             {
-                logger.LogError("Demo seeding failed: {Code}", seeded.Error.Code);
+                SmokeTest.RecordUnhandled(ex);
+            }
+            else
+            {
+                MessageBox.Show(
+                    "Vernuko başlatılamadı.\n\n" + ex.Message + "\n\n"
+                    + "Veritabanı dosyası başka bir programca kullanılıyor ya da zarar görmüş olabilir; disk de dolmuş olabilir. Bilgisayarı yeniden başlatıp tekrar deneyin. "
+                    + "Sorun sürerse verilerinize dokunmadan destek alın; son çare olarak en son yedeğinizden geri yükleyebilirsiniz.\n\n"
+                    + "Veri klasörü: " + env.DataDirectory + "\nGünlük dosyaları: " + env.LogDirectory,
+                    "Vernuko", MessageBoxButton.OK, MessageBoxImage.Error);
             }
 
-            _services.GetRequiredService<IAuthService>().Logout();
-        }
-
-        await _services.GetRequiredService<ILicenseService>().RefreshAsync();
-        if (!isClient && !smoke && !demo)
-        {
-            await _services.GetRequiredService<IMultiComputer>().StartIfEnabledAsync();
-        }
-
-        if (smoke)
-        {
-            var output = smokeIndex + 1 < e.Args.Length ? e.Args[smokeIndex + 1] : Path.Combine(Environment.CurrentDirectory, "smoke-output");
-            var code = await SmokeTest.RunAsync(_services, output, CreateSmokeProgramAsync);
-            Shutdown(code);
+            Shutdown(1);
             return;
         }
 
-        var root = _services.GetRequiredService<RootViewModel>();
-        var window = new MainWindow(root);
-        MainWindow = window;
-        ShutdownMode = ShutdownMode.OnMainWindowClose;
-        window.Show();
         await root.StartAsync();
+        if (pairingUnreadable)
+        {
+            // Was: straight to "first setup", where staff could create a second business whose records never
+            // reach the main computer.
+            MessageBox.Show(MainWindow!,
+                "Bu bilgisayar bir ana bilgisayara bağlıydı, ancak bağlantı bilgisi okunamadı (Windows hesabının parolası sıfırlanmış ya da veri klasörü başka bir hesaptan kopyalanmış olabilir).\n\n"
+                + "Kurulum ekranındaki \"Ana bilgisayara bağlan…\" düğmesiyle yeniden eşleştirin. Burada yeni bir işletme kurarsanız kayıtlar ana bilgisayara ulaşmaz.",
+                "Vernuko", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private static AppEnvironment SmokeEnvironment() =>

@@ -394,4 +394,38 @@ public class AuditRound3ViewModelTests
         Assert.Equal(7, await StockAsync());
         Assert.Equal(string.Empty, Assert.Single(tools.Rows).Counted); // posted: the sheet is empty again
     }
+
+    [Fact]
+    public async Task A_picked_file_is_given_back_whether_it_was_saved_or_refused()
+    {
+        // On the phone the picked file is a private, unencrypted copy of the customer's document: the screen must hand
+        // it back for deletion in every outcome. (Was: it stayed in the temp folder until the app was started again.)
+        await using var app = await TestApp.CreateAsync();
+        await app.SetupBeautyAsync();
+        var customerId = await app.AddCustomerAsync();
+        var dialogs = app.Get<FakeDialogs>();
+        var records = app.Get<CustomerRecordsViewModel>();
+        await records.LoadAsync(customerId);
+
+        var scan = Path.Combine(app.Root, "onam.png");
+        await File.WriteAllBytesAsync(scan, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3]);
+        dialogs.OpenFileAnswers.Enqueue(scan);
+        dialogs.PromptAnswers.Enqueue("İmzalı onam");
+        await records.AddFileCommand.ExecuteAsync(null);
+        Assert.Null(records.ErrorMessage);
+        Assert.Single(records.Files);
+        Assert.Equal([scan], dialogs.ReleasedFiles);
+
+        var huge = Path.Combine(app.Root, "video.mov");
+        await using (var file = File.Create(huge))
+        {
+            file.SetLength(16 * 1024 * 1024);
+        }
+
+        dialogs.OpenFileAnswers.Enqueue(huge);
+        await records.AddFileCommand.ExecuteAsync(null);
+        Assert.Equal("Dosya 15 MB'tan büyük olamaz.", records.ErrorMessage);
+        Assert.Single(records.Files);
+        Assert.Equal([scan, huge], dialogs.ReleasedFiles);
+    }
 }

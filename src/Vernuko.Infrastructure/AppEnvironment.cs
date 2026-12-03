@@ -42,6 +42,9 @@ public sealed class AppEnvironment : IAppEnvironment
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments, Environment.SpecialFolderOption.DoNotVerify) is { Length: > 0 } docs ? docs : DataDirectory,
         IsDemo ? "Vernuko Demo Yedekler" : "Vernuko Yedekler");
 
+    /// <inheritdoc />
+    public bool BackupFolderIsFixed { get; init; }
+
     public string AppVersion => typeof(AppEnvironment).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
 
     /// <summary>The demo of Vernuko Stok or Vernuko Teknik Servis: its own folder next to Randevu's "Demo".</summary>

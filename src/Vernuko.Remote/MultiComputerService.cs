@@ -35,6 +35,13 @@ public static class RemoteClientStore
         }
     }
 
+    /// <summary>
+    /// True when this computer was paired (the file is there) — also when <see cref="Load"/> cannot read it any more
+    /// (Windows password reset by an administrator, profile copied, file damaged). The start-up says so instead of
+    /// silently offering "first setup" on a computer that belongs to a main computer.
+    /// </summary>
+    public static bool Exists(IAppEnvironment env) => File.Exists(Path.Combine(env.DataDirectory, FileName));
+
     public static void Save(IAppEnvironment env, ISecretProtector protector, RemoteEndpoint endpoint) =>
         AtomicFile.WriteAllBytes(Path.Combine(env.DataDirectory, FileName), protector.Protect(JsonSerializer.SerializeToUtf8Bytes(endpoint, RpcJson.Options)));
 

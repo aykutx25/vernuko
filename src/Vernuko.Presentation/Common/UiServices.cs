@@ -12,7 +12,19 @@ public interface IDialogService
 
     Task<string?> PickFolderAsync(string title, string? initialFolder);
 
-    Task<string?> PickOpenFileAsync(string title, string filter);
+    /// <summary>
+    /// Null when nothing was picked. <paramref name="maxBytes"/>: a larger file is refused with a message before it is
+    /// read (the phone copies the picked file into the app's own folder first).
+    /// </summary>
+    Task<string?> PickOpenFileAsync(string title, string filter, long? maxBytes = null);
+
+    /// <summary>
+    /// The picked file is no longer needed. Windows reads the original, so nothing happens there; the phone deletes
+    /// its private, unencrypted copy.
+    /// </summary>
+    void ReleasePickedFile(string? path)
+    {
+    }
 
     Task<string?> PickSaveFileAsync(string title, string defaultFileName, string filter);
 }

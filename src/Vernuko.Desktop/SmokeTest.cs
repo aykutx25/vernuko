@@ -69,7 +69,7 @@ internal static class SmokeTest
 
         public Task<string?> PickFolderAsync(string title, string? initialFolder) => Task.FromResult(initialFolder);
 
-        public Task<string?> PickOpenFileAsync(string title, string filter) => Task.FromResult<string?>(null);
+        public Task<string?> PickOpenFileAsync(string title, string filter, long? maxBytes = null) => Task.FromResult<string?>(null);
 
         public Task<string?> PickSaveFileAsync(string title, string defaultFileName, string filter) => Task.FromResult<string?>(null);
     }

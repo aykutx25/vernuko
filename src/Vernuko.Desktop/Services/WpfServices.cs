@@ -34,7 +34,8 @@ public sealed class WpfDialogService : IDialogService
         return Task.FromResult(Show(dlg) ? dlg.FolderName : null);
     }
 
-    public Task<string?> PickOpenFileAsync(string title, string filter)
+    /// <summary>The original file is read in place, so the caller checks <paramref name="maxBytes"/> itself.</summary>
+    public Task<string?> PickOpenFileAsync(string title, string filter, long? maxBytes = null)
     {
         var dlg = new OpenFileDialog { Title = title, Filter = filter, CheckFileExists = true };
         return Task.FromResult(Show(dlg) ? dlg.FileName : null);

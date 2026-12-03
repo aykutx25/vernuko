@@ -39,6 +39,9 @@ public sealed class TestEnvironment(string root) : IAppEnvironment
     public string AppVersion => "0.1.0-test";
 
     public bool IsDemo => false;
+
+    /// <summary>As on iPhone/iPad: backups always go to <see cref="DefaultBackupDirectory"/>.</summary>
+    public bool BackupFolderIsFixed { get; set; }
 }
 
 /// <summary>Simulates DPAPI: keys are bound to an "account" key; a different account cannot unprotect.</summary>
@@ -254,7 +257,18 @@ public sealed class FakeDialogs : Vernuko.Presentation.Common.IDialogService
 
     public Task<string?> PickFolderAsync(string title, string? initialFolder) => Task.FromResult(initialFolder);
 
-    public Task<string?> PickOpenFileAsync(string title, string filter) => Task.FromResult(OpenFileAnswers.Count > 0 ? OpenFileAnswers.Dequeue() : null);
+    public Task<string?> PickOpenFileAsync(string title, string filter, long? maxBytes = null) => Task.FromResult(OpenFileAnswers.Count > 0 ? OpenFileAnswers.Dequeue() : null);
+
+    /// <summary>Picked files the screen said it no longer needs.</summary>
+    public List<string> ReleasedFiles { get; } = [];
+
+    public void ReleasePickedFile(string? path)
+    {
+        if (path is not null)
+        {
+            ReleasedFiles.Add(path);
+        }
+    }
 
     public Task<string?> PickSaveFileAsync(string title, string defaultFileName, string filter) => Task.FromResult(SaveFileAnswers.Count > 0 ? SaveFileAnswers.Dequeue() : null);
 }
