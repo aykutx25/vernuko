@@ -19,11 +19,20 @@ found = [d for runtime, items in sorted(devices.items()) if ".iOS-" in runtime f
 print(found[-1]["udid"] if found else "")' "$1"
 }
 
+# After a failure: the app and its simulator are not left running under the next device's run.
+stop_device() {
+  xcrun simctl terminate "$1" "$BUNDLE" || true
+  xcrun simctl shutdown "$1" || true
+}
+
 run_device() {
   local udid="$1" name="$2"
   echo "== $name ($udid)"
   xcrun simctl boot "$udid" 2>/dev/null || true
   xcrun simctl bootstatus "$udid" -b
+  # The app is light only; with the simulator in light appearance too, a frame the app has not drawn is not mistaken
+  # for anything else (the system's launch screen follows the appearance).
+  xcrun simctl ui "$udid" appearance light || true
   xcrun simctl install "$udid" "$APP"
 
   # 1. Self-check, then the Randevu demo login screen. The app's console goes to a file (diagnostics on failure).
@@ -66,10 +75,13 @@ run_device() {
     set -- $spec
     if ! launch_ready "$udid" "$2" --auto-login "--page=$3"; then
       xcrun simctl io "$udid" screenshot "$OUT/$name-$1-$3-not-ready.png" || true
-      xcrun simctl terminate "$udid" "$BUNDLE" || true
+      stop_device "$udid"
       return 1
     fi
-    shot "$udid" "$OUT/$name-$1-$3.png" || return 1
+    if ! shot "$udid" "$OUT/$name-$1-$3.png"; then
+      stop_device "$udid"
+      return 1
+    fi
     xcrun simctl terminate "$udid" "$BUNDLE" || true
   done
   xcrun simctl shutdown "$udid" || true
