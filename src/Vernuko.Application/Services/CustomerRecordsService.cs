@@ -163,7 +163,7 @@ public sealed class CustomerRecordsService(AppServiceDeps deps, AttachmentKeySto
             var key = await keys.TryLoadAsync(db, ct);
             if (key is null)
             {
-                return new Error("file.key", "Dosya anahtarı bu bilgisayarda açılamıyor. Yedeği kurtarma anahtarıyla geri yükleyin.");
+                return new Error("file.key", "Dosya anahtarı bu hesapta açılamıyor. Ayarlar > Yedekleme bölümünde \"Kurtarma anahtarını doğrula\" ile kurtarma anahtarınızı girin.");
             }
 
             var plain = AttachmentCrypto.Decrypt(key, file.Id, await File.ReadAllBytesAsync(path, ct));

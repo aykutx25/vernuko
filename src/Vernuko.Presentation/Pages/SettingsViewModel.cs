@@ -417,11 +417,21 @@ public sealed partial class SettingsViewModel(
     private Task ConfirmRecoveryKeyAsync() => RunAsync(async () =>
     {
         var typed = await dialogs.PromptAsync("Kurtarma anahtarını doğrula", "Yazdığınız kurtarma anahtarını girin (tireler isteğe bağlı):");
-        if (typed is not null && Check(await backups.ConfirmRecoveryKeyAsync(typed)))
+        if (typed is null)
+        {
+            return;
+        }
+
+        var confirmed = await backups.ConfirmRecoveryKeyAsync(typed);
+        if (Check(confirmed) && confirmed.Value)
         {
             ShownRecoveryKey = null;
             await LoadBackupAsync();
             InfoMessage = "Kurtarma anahtarı doğrulandı.";
+        }
+        else if (confirmed.IsSuccess)
+        {
+            InfoMessage = "Bu, önceki kurtarma anahtarınız: müşteri dosyaları ve gizli notlar yeniden açıldı. Yeni yedekler için güncel anahtarınız geçerlidir.";
         }
     });
 
@@ -432,6 +442,10 @@ public sealed partial class SettingsViewModel(
         if (Check(r))
         {
             InfoMessage = $"Şifreli yedek oluşturuldu: {r.Value.FileName} ({r.Value.SizeBytes / 1024:N0} KB, {r.Value.Duration.TotalSeconds:0.0} sn){(r.Value.CloudNote is { } note ? "; " + note : string.Empty)}.";
+            if (r.Value.MissingAttachments > 0)
+            {
+                ErrorMessage = $"Dikkat: {r.Value.MissingAttachments} müşteri dosyası (fotoğraf, onam) diskte bulunamadığı için bu yedeğe alınamadı. Eski yedeklerinizi silmeyin.";
+            }
             await LoadBackupAsync();
             if (Shell is not null)
             {

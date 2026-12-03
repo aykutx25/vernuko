@@ -294,6 +294,15 @@ public sealed class ServiceDeskService(AppServiceDeps deps, ISecretProtector pro
                 return delivered.Error;
             }
 
+            // Unrepaired: the parts put on the ticket are not charged, so they must not stay out of stock either.
+            foreach (var part in delivered.Value)
+            {
+                if (part.StockMovementId is { } mid && await db.StockMovements.FirstOrDefaultAsync(m => m.Id == mid, ct) is { } original)
+                {
+                    db.StockMovements.Add(StockMovement.Reverse(original, $"Servis {t.Number}: onarılmadan teslim, parça stoğa geri alındı", UserId, UtcNow));
+                }
+            }
+
             var (settings, _) = await BusinessContext.LoadAsync(db, ct);
             var money = (long a) => new Money(a, settings.Currency);
             if (t.TotalChargedMinor > 0)
@@ -309,7 +318,8 @@ public sealed class ServiceDeskService(AppServiceDeps deps, ISecretProtector pro
                 }
             }
 
-            Log(db, t, TicketEventKind.Delivered, "Teslim edildi. " + (t.Repaired ? "Onarıldı." : "Onarılmadan iade.") + $" Tutar {money(t.TotalChargedMinor)}." + (t.UnlockCodeProtected is null ? " Cihaz şifresi silindi." : string.Empty));
+            Log(db, t, TicketEventKind.Delivered, "Teslim edildi. " + (t.Repaired ? "Onarıldı." : "Onarılmadan iade.") + $" Tutar {money(t.TotalChargedMinor)}." + (t.UnlockCodeProtected is null ? " Cihaz şifresi silindi." : string.Empty)
+                + (delivered.Value.Count > 0 ? $" Kullanılmayan {delivered.Value.Sum(l => l.Quantity)} parça stoğa geri alındı." : string.Empty));
             await Audit.AppendAsync(db, "ticket.delivered", "ServiceTicket", t.Id, $"{t.Number}: {money(t.TotalChargedMinor)}", ct);
             await db.SaveChangesAsync(ct);
             return await LoadAsync(db, t.Id, ct);
@@ -368,7 +378,22 @@ public sealed class ServiceDeskService(AppServiceDeps deps, ISecretProtector pro
                 }
 
                 var customerIds = matching.Select(c => c.Id);
-                q = q.Where(t => t.Number.Contains(s) || (t.SerialNumber != null && t.SerialNumber.Contains(serial)) || t.Brand.Contains(s) || (t.Model != null && t.Model.Contains(s)) || customerIds.Contains(t.CustomerId));
+                // Number, brand and model are compared here, not in SQL: SQLite matches text case-sensitively and
+                // knows no Turkish letters ("samsung" did not find "Samsung", "iphone" did not find "İPHONE").
+                var folded = TurkishText.ToSearchKey(s);
+                var candidates = await q
+                    .Select(t => new { t.Id, t.Number, t.SerialNumber, t.Brand, t.Model, t.ReceivedAtUtc, ByCustomer = customerIds.Contains(t.CustomerId) })
+                    .ToListAsync(ct);
+                var ids = candidates
+                    .Where(c => c.ByCustomer
+                        || TurkishText.ToSearchKey(c.Number).Contains(folded, StringComparison.Ordinal)
+                        || (c.SerialNumber is not null && c.SerialNumber.Contains(serial, StringComparison.OrdinalIgnoreCase))
+                        || TurkishText.ToSearchKey(c.Brand + " " + c.Model).Contains(folded, StringComparison.Ordinal))
+                    .OrderByDescending(c => c.ReceivedAtUtc)
+                    .Take(500)
+                    .Select(c => c.Id)
+                    .ToList();
+                q = db.ServiceTickets.AsNoTracking().Where(t => ids.Contains(t.Id));
             }
 
             var tickets = await q.OrderByDescending(t => t.ReceivedAtUtc).Take(500).ToListAsync(ct);
@@ -471,7 +496,10 @@ public sealed class ServiceDeskService(AppServiceDeps deps, ISecretProtector pro
     }
 
     private static async Task<long> DepositsAsync(VernukoDbContext db, ServiceTicket t, CancellationToken ct) =>
-        await db.Transactions.AsNoTracking().Where(x => x.IdempotencyKey.StartsWith("ticket-deposit:") && x.CustomerId == t.CustomerId && x.Description == $"Servis {t.Number} kaporası").SumAsync(x => (long?)x.AmountMinor, ct) ?? 0;
+        await db.Transactions.AsNoTracking()
+            .Where(x => x.IdempotencyKey.StartsWith("ticket-deposit:") && x.CustomerId == t.CustomerId && x.Description == $"Servis {t.Number} kaporası")
+            .Where(x => !db.Transactions.Any(r => r.ReversesTransactionId == x.Id)) // a deposit given back (reversed) no longer counts
+            .SumAsync(x => (long?)x.AmountMinor, ct) ?? 0;
 
     private const string LineKey = "IdempotencyKey";
 

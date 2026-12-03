@@ -69,7 +69,8 @@ public sealed partial class LockViewModel(IAuthService auth, UserSession session
 
     public string UserName => session.DisplayName ?? string.Empty;
 
-    public event EventHandler? SwitchUserRequested;
+    /// <summary>The user chose "sign in as someone else": the login screen then needs no explanation.</summary>
+    public bool SwitchingUser { get; private set; }
 
     public void Refresh() => OnPropertyChanged(nameof(UserName));
 
@@ -84,7 +85,7 @@ public sealed partial class LockViewModel(IAuthService auth, UserSession session
     [RelayCommand]
     private void SwitchUser()
     {
+        SwitchingUser = true;
         auth.Logout();
-        SwitchUserRequested?.Invoke(this, EventArgs.Empty);
     }
 }

@@ -36,7 +36,7 @@ public sealed class PrivateNotesService(AppServiceDeps deps, AttachmentKeyStore 
                 var key = await keys.TryLoadAsync(db, ct);
                 if (key is null)
                 {
-                    return new Error("note.key", "Not anahtarı bu bilgisayarda açılamıyor. Yedeği kurtarma anahtarıyla geri yükleyin.");
+                    return new Error("note.key", "Not anahtarı bu hesapta açılamıyor. Ayarlar > Yedekleme bölümünde \"Kurtarma anahtarını doğrula\" ile kurtarma anahtarınızı girin.");
                 }
 
                 try

@@ -510,7 +510,11 @@ public sealed class ServiceTicket : Entity
         ? _lines.Where(l => !l.IsRemoved && !(WarrantyOfTicketId is not null && l.Kind == TicketLineKind.Labor)).Sum(l => l.TotalMinor)
         : DiagnosticFeeMinor;
 
-    public Result Deliver(string deliveredTo, DateTime nowUtc)
+    /// <returns>
+    /// Part lines taken off the ticket because the device goes back unrepaired: those parts were not fitted (or came
+    /// out again), are not charged, and return to stock.
+    /// </returns>
+    public Result<IReadOnlyList<ServiceTicketLine>> Deliver(string deliveredTo, DateTime nowUtc)
     {
         if (!IsOpen)
         {
@@ -528,12 +532,18 @@ public sealed class ServiceTicket : Entity
         }
 
         Repaired = Status == TicketStatus.Ready;
+        var unusedParts = Repaired ? [] : _lines.Where(l => !l.IsRemoved && l.Kind == TicketLineKind.Part).ToList();
+        foreach (var part in unusedParts)
+        {
+            part.MarkRemoved();
+        }
+
         TotalChargedMinor = AmountDue(Repaired);
         DeliveredTo = deliveredTo.Trim();
         DeliveredAtUtc = Guard.Utc(nowUtc);
         UnlockCodeProtected = null; // no longer needed: erased (KVKK m.7)
         Move(TicketStatus.Delivered, nowUtc);
-        return Result.Success();
+        return unusedParts;
     }
 
     public void SetUnlockCode(byte[]? protectedCode) => UnlockCodeProtected = IsOpen ? protectedCode : null;

@@ -37,7 +37,9 @@ public static class AppointmentStatusRules
         ],
         [AppointmentStatus.Arrived] = [AppointmentStatus.Waiting, AppointmentStatus.InProgress, AppointmentStatus.Completed, AppointmentStatus.Cancelled],
         [AppointmentStatus.Waiting] = [AppointmentStatus.InProgress, AppointmentStatus.Completed, AppointmentStatus.Cancelled],
-        [AppointmentStatus.InProgress] = [AppointmentStatus.Completed],
+        // Cancelled: started by mistake, or the customer left before the treatment was done. Nothing is charged
+        // before "Completed", so there is nothing to undo.
+        [AppointmentStatus.InProgress] = [AppointmentStatus.Completed, AppointmentStatus.Cancelled],
 
         // Re-opening a completed appointment is a correction: it requires a reason and restores any consumed session.
         [AppointmentStatus.Completed] = [AppointmentStatus.InProgress],

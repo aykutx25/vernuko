@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Vernuko.Application.Common;
 using Vernuko.BusinessProfiles;
 using Vernuko.Core;
+using Vernuko.Inventory;
 using Vernuko.Payments;
 using Vernuko.Persistence;
 using Vernuko.Security;
@@ -75,8 +76,14 @@ public sealed class PaymentService(AppServiceDeps deps) : AppServiceBase(deps), 
                 return reversal.Error;
             }
 
+            var document = await UndoDocumentAsync(db, original, reason.Trim(), ct);
+            if (document.IsFailure)
+            {
+                return document.Error;
+            }
+
             db.Transactions.Add(reversal.Value);
-            var note = string.Empty;
+            var note = document.Value;
             if (original.Method == PaymentMethod.GiftCard && original.Kind == TransactionKind.Payment)
             {
                 // The wrong gift card payment is undone: the amount goes back onto the card — unless the card has been
@@ -99,6 +106,71 @@ public sealed class PaymentService(AppServiceDeps deps) : AppServiceBase(deps), 
             await Audit.AppendAsync(db, "transaction.reversed", "CustomerTransaction", original.Id, $"Ters kayıt oluşturuldu. Gerekçe: {reason.Trim()}{note}", ct);
             return reversal.Value.Id;
         }, ct);
+
+    /// <summary>
+    /// A charge that stands for something handed over (goods, a gift card, a package): taking only the money back would
+    /// leave the goods as sold, the card usable and the package running. What can be undone with it is undone here;
+    /// what has its own flow is refused with a pointer to that flow.
+    /// </summary>
+    /// <returns>A sentence for the audit entry (empty when the row belongs to no document).</returns>
+    private async Task<Result<string>> UndoDocumentAsync(VernukoDbContext db, CustomerTransaction original, string reason, CancellationToken ct)
+    {
+        var key = original.IdempotencyKey;
+        if (key.StartsWith("sale:", StringComparison.Ordinal) && key.EndsWith(":charge", StringComparison.Ordinal))
+        {
+            return Error.Validation("transaction.sale_document", "Bu kayıt bir satış belgesine ait. Düzeltmek için Satış ekranında belgeyi açıp iade alın; stok ve tutar birlikte düzelir.");
+        }
+
+        if (key.StartsWith("return:", StringComparison.Ordinal) && key.EndsWith(":return", StringComparison.Ordinal))
+        {
+            return Error.Validation("transaction.return_document", "Bu kayıt bir iade belgesine ait ve ters çevrilemez: iade edilen ürünler stoğa girmiştir. Ürün yeniden verildiyse yeni bir satış kaydedin.");
+        }
+
+        if (original.Kind != TransactionKind.Charge)
+        {
+            return string.Empty;
+        }
+
+        if (key.StartsWith("package-sale:", StringComparison.Ordinal) && original.CustomerPackageId is { } packageId
+            && await db.CustomerPackages.AsNoTracking().AnyAsync(p => p.Id == packageId && p.Status != Packages.PackageStatus.Cancelled, ct))
+        {
+            return Error.Validation("transaction.package_active", "Bu kayıt geçerli bir paketin satış bedeli. Önce Paket & Seanslar ekranından paketi iptal edin; fiyat farkı için bunun yerine İndirim kaydı girebilirsiniz.");
+        }
+
+        if (key.StartsWith("product-sale:", StringComparison.Ordinal))
+        {
+            // The sale is undone as a whole: the goods come back into stock and the seller's commission is taken back.
+            var movement = await db.StockMovements.AsNoTracking().FirstOrDefaultAsync(m => EF.Property<string?>(m, PersistenceNames.SaleKey) == key, ct);
+            if (movement is not null && !await db.StockMovements.AnyAsync(m => m.ReversesMovementId == movement.Id, ct))
+            {
+                db.StockMovements.Add(StockMovement.Reverse(movement, $"Satış ters kaydı: {reason}", UserId, UtcNow));
+            }
+
+            await OperationsPosting.ReverseCommissionsAsync(db, original.Id, CommissionBasis.ProductSold, "Satış ters kaydı", UtcNow, ct);
+            return " Ürün stoğa geri alındı.";
+        }
+
+        if (key.EndsWith(":charge", StringComparison.Ordinal))
+        {
+            var cardKey = key[..^":charge".Length];
+            var card = await db.GiftCards.FirstOrDefaultAsync(c => c.IdempotencyKey == cardKey, ct);
+            if (card is not null && card.VoidedAtUtc is null)
+            {
+                var entries = await db.GiftCardEntries.AsNoTracking().Where(e => e.GiftCardId == card.Id).ToListAsync(ct);
+                var balance = entries.Sum(e => e.AmountMinor);
+                if (balance < card.InitialMinor)
+                {
+                    return Error.Validation("transaction.giftcard_used", $"Hediye kartı {card.Code} kullanılmış; satış bedeli ters çevrilemez. Kalan bakiyeyi kapatmak için kartı Hediye Kartları ekranından iptal edin.");
+                }
+
+                card.MarkVoided(UtcNow);
+                db.GiftCardEntries.Add(GiftCardEntry.Of(card.Id, GiftCardEntryKind.Void, -balance, null, null, UserId, UtcNow, reason));
+                return $" Hediye kartı {card.Code} iptal edildi.";
+            }
+        }
+
+        return string.Empty;
+    }
 
     public Task<Result<long>> GetBalanceAsync(Guid customerId, CancellationToken ct = default) =>
         ReadAsync<long>(Permission.PaymentsView, async db => await db.Transactions.Where(t => t.CustomerId == customerId).SumAsync(t => t.BalanceEffectMinor, ct), ct);

@@ -26,10 +26,46 @@ public sealed partial class RootViewModel : ViewModelBase
     {
         _services = services;
         _computer = computer;
-        _computer.SessionEnded += (_, _) => RunSafely(() => ShowLoginAsync("Ana bilgisayardaki oturumunuz sona erdi. Lütfen yeniden giriş yapın."));
         _session = session;
         _backups = backups;
-        _session.Changed += (_, _) => LockScreen = _session.IsAuthenticated && _session.IsLocked ? CreateLock() : null;
+        _computer.SessionEnded += (_, _) => EndSession("Ana bilgisayardaki oturumunuz sona erdi. Lütfen yeniden giriş yapın.");
+        _session.Changed += (_, _) => OnSessionChanged();
+    }
+
+    private string? _signedOutInfo;
+
+    /// <summary>
+    /// The session can end without the shell asking for it: too many wrong passwords on the lock screen, an account
+    /// switched off meanwhile, the main computer ending it. The lock goes away with the session, so the signed-in
+    /// pages must leave the screen in the same step.
+    /// </summary>
+    private void OnSessionChanged()
+    {
+        var endedOnLockScreen = LockScreen is { SwitchingUser: false };
+        LockScreen = _session.IsAuthenticated && _session.IsLocked ? CreateLock() : null;
+        if (!_session.IsAuthenticated && Screen is ShellViewModel)
+        {
+            var info = _signedOutInfo ?? (endedOnLockScreen ? "Oturumunuz kapatıldı. Lütfen yeniden giriş yapın." : null);
+            RunSafely(() => ShowLoginAsync(info));
+        }
+    }
+
+    private void EndSession(string info)
+    {
+        _signedOutInfo = info;
+        try
+        {
+            _session.SignOut();
+        }
+        finally
+        {
+            _signedOutInfo = null;
+        }
+
+        if (Screen is not LoginViewModel)
+        {
+            RunSafely(() => ShowLoginAsync(info));
+        }
     }
 
     public ShellViewModel? Shell => Screen as ShellViewModel;
@@ -90,6 +126,13 @@ public sealed partial class RootViewModel : ViewModelBase
     {
         var login = _services.GetRequiredService<LoginViewModel>();
         login.LoggedIn += (_, _) => RunSafely(ShowShellAsync);
+        login.InfoMessage = info;
+        if (Screen is ShellViewModel)
+        {
+            // Never leave the signed-out pages on screen while the login screen loads (a network call on a connected computer).
+            Screen = login;
+        }
+
         await login.LoadAsync();
         login.InfoMessage = info;
         Screen = login;
@@ -98,8 +141,7 @@ public sealed partial class RootViewModel : ViewModelBase
     public async Task ShowShellAsync()
     {
         var shell = _services.GetRequiredService<ShellViewModel>();
-        shell.LoggedOut += (_, _) => RunSafely(ShowLoginAsync);
-        Screen = shell;
+        Screen = shell; // signing out is seen through the session (OnSessionChanged)
         await shell.InitializeAsync();
         await RunScheduledBackupIfDueAsync();
     }
@@ -243,11 +285,6 @@ public sealed partial class RootViewModel : ViewModelBase
     {
         var vm = _services.GetRequiredService<LockViewModel>();
         vm.Refresh();
-        vm.SwitchUserRequested += (_, _) =>
-        {
-            LockScreen = null;
-            RunSafely(ShowLoginAsync);
-        };
         return vm;
     }
 }

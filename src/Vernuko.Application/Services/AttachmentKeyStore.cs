@@ -19,7 +19,12 @@ public sealed class AttachmentKeyStore(ISecretProtector protector)
 
     public static readonly Error KeyUnavailable = new("attachments.key_unavailable",
         "Dosya ve not şifreleme anahtarı bu Windows hesabında açılamıyor (parola sıfırlama veya veri klasörü başka hesaba taşınmış olabilir). " +
-        "Mevcut kayıtlarınız korunuyor; erişimi geri almak için kurtarma anahtarıyla yedekten geri yükleyin.");
+        "Mevcut kayıtlarınız korunuyor; erişimi geri almak için Ayarlar > Yedekleme bölümünde \"Kurtarma anahtarını doğrula\" ile kurtarma anahtarınızı girin " +
+        "(anahtarı sonradan yenilediyseniz, bu hesapta sorun başlamadan önceki anahtarı).");
+
+    /// <summary>Salt of the recovery key that still wraps the attachment key, kept when a newer recovery key was created while this account could not open the attachment key.</summary>
+    public const string WrapSaltSetting = "attachments.key_wrap_kdf_salt";
+
     private static readonly byte[] WrapAad = Encoding.ASCII.GetBytes("vernuko/attachments/key/v1");
 
     /// <summary>
@@ -69,14 +74,73 @@ public sealed class AttachmentKeyStore(ISecretProtector protector)
         }
     }
 
-    /// <summary>Called when a new backup recovery key is created: re-wraps the attachment key for it.</summary>
-    public async Task RewrapAsync(VernukoDbContext db, byte[] newKek, DateTime nowUtc, CancellationToken ct)
+    /// <summary>The attachment key gets its recovery copy when it was created while the backup key could not be opened.</summary>
+    public async Task EnsureWrappedAsync(VernukoDbContext db, byte[] kek, DateTime nowUtc, CancellationToken ct)
+    {
+        if (await SettingsStore.GetAsync(db, WrappedKeySetting, ct) is null && await TryLoadAsync(db, ct) is { } key)
+        {
+            await SettingsStore.SetAsync(db, WrappedKeySetting, Wrap(key, kek), nowUtc, ct);
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    /// <summary>True when an attachment key exists but this account cannot open it.</summary>
+    public async Task<bool> IsLockedAsync(VernukoDbContext db, CancellationToken ct) =>
+        await SettingsStore.GetAsync(db, ProtectedKeySetting, ct) is not null && await TryLoadAsync(db, ct) is null;
+
+    /// <summary>
+    /// Called when a new backup recovery key is created: re-wraps the attachment key for it. When this account cannot
+    /// open the attachment key, the copy wrapped for the previous recovery key is the only way back to the files and
+    /// notes: it stays, together with that key's salt, so the previous recovery key can still open it later.
+    /// </summary>
+    public async Task RewrapAsync(VernukoDbContext db, byte[] newKek, string? previousSalt, DateTime nowUtc, CancellationToken ct)
     {
         if (await TryLoadAsync(db, ct) is { } key)
         {
             await SettingsStore.SetAsync(db, WrappedKeySetting, Wrap(key, newKek), nowUtc, ct);
+            await SettingsStore.SetAsync(db, WrapSaltSetting, string.Empty, nowUtc, ct);
             CryptographicOperations.ZeroMemory(key);
         }
+        else if (previousSalt is not null
+            && await SettingsStore.GetAsync(db, WrappedKeySetting, ct) is not null
+            && string.IsNullOrEmpty(await SettingsStore.GetAsync(db, WrapSaltSetting, ct)))
+        {
+            await SettingsStore.SetAsync(db, WrapSaltSetting, previousSalt, nowUtc, ct);
+        }
+    }
+
+    /// <summary>
+    /// The user typed a recovery key that is not the current one while the attachment key is locked: when it is the
+    /// earlier key that still wraps the attachment key, the files and notes open again (and are wrapped for the
+    /// current key when this account can open that).
+    /// </summary>
+    public async Task<bool> RecoverWithEarlierKeyAsync(VernukoDbContext db, RecoveryKey typed, DateTime nowUtc, CancellationToken ct)
+    {
+        var wrapped = await SettingsStore.GetAsync(db, WrappedKeySetting, ct);
+        var salt = await SettingsStore.GetAsync(db, WrapSaltSetting, ct);
+        if (wrapped is null || string.IsNullOrEmpty(salt))
+        {
+            return false;
+        }
+
+        var earlierKek = typed.DeriveKek(Convert.FromBase64String(salt));
+        var key = Unwrap(wrapped, earlierKek);
+        CryptographicOperations.ZeroMemory(earlierKek);
+        if (key is null)
+        {
+            return false;
+        }
+
+        await SettingsStore.SetAsync(db, ProtectedKeySetting, Convert.ToBase64String(protector.Protect(key)), nowUtc, ct);
+        if (await TryLoadBackupKekAsync(db, ct) is { } currentKek)
+        {
+            await SettingsStore.SetAsync(db, WrappedKeySetting, Wrap(key, currentKek), nowUtc, ct);
+            await SettingsStore.SetAsync(db, WrapSaltSetting, string.Empty, nowUtc, ct);
+            CryptographicOperations.ZeroMemory(currentKek);
+        }
+
+        CryptographicOperations.ZeroMemory(key);
+        return true;
     }
 
     /// <summary>After a restore with the recovery key: recover the attachment key and protect it for this Windows account.</summary>

@@ -45,7 +45,15 @@ public sealed record BackupStatus(
 
 public sealed record BackupListItem(string FileName, DateTime? CreatedAtUtc, BackupTrigger? Trigger, long SizeBytes, string? AppVersion, string? SchemaVersion, bool KeyMatches, string? Problem);
 
-public sealed record BackupRunResult(string FileName, long SizeBytes, TimeSpan Duration, int DeletedOldBackups, string? CloudNote = null);
+/// <param name="MissingAttachments">Customer files listed in the database but not found on disk (so not in this backup).</param>
+public sealed record BackupRunResult(string FileName, long SizeBytes, TimeSpan Duration, int DeletedOldBackups, string? CloudNote = null, int MissingAttachments = 0);
+
+/// <summary>A failed attachment restore could not put the previous files back; they are in <see cref="SafetyPath"/>.</summary>
+public sealed class AttachmentsLeftInSafetyException(string safetyPath, Exception inner)
+    : IOException("The previous attachments could not be moved back from the safety folder.", inner)
+{
+    public string SafetyPath => safetyPath;
+}
 
 public sealed record BackupVerifyResult(Guid BackupId, DateTime CreatedAtUtc, string AppVersion, string SchemaVersion, long DatabaseBytes, bool AttachmentsIncluded);
 
@@ -304,7 +312,13 @@ public sealed class BackupService(
         return key;
     }
 
-    /// <summary>The user types the recovery key back once, proving it was written down correctly.</summary>
+    /// <summary>
+    /// The user types a recovery key. Normally this proves the current key was written down correctly. It is also the
+    /// way back when this account can no longer open the stored keys (account password reset, data moved): the
+    /// current recovery key re-opens backups, files and private notes; an earlier one re-opens files and notes that
+    /// are still wrapped for it.
+    /// </summary>
+    /// <returns>True: the current recovery key. False: an earlier recovery key that re-opened the files and notes.</returns>
     public async Task<Result<bool>> ConfirmRecoveryKeyAsync(string typedKey, CancellationToken ct = default)
     {
         var parsed = RecoveryKey.Parse(typedKey);
@@ -313,23 +327,58 @@ public sealed class BackupService(
             return parsed.Error;
         }
 
+        var now = time.GetUtcNow().UtcDateTime;
         await using var db = await factory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var material = await keys.LoadAsync(db, ct);
-        if (material is null)
+        if (!await BackupKeyStore.ExistsAsync(db, ct))
         {
             return BackupErrors.NoKeyConfigured;
         }
 
-        var kek = parsed.Value.DeriveKek(material.Value.Salt);
-        var matches = CryptographicOperations.FixedTimeEquals(kek, material.Value.Kek);
-        CryptographicOperations.ZeroMemory(kek);
-        if (!matches)
+        var filesLocked = await attachmentKeys.IsLockedAsync(db, ct);
+        var material = await keys.LoadAsync(db, ct);
+        byte[]? kek;
+        if (material is not null)
         {
+            kek = parsed.Value.DeriveKek(material.Value.Salt);
+            if (!CryptographicOperations.FixedTimeEquals(kek, material.Value.Kek))
+            {
+                CryptographicOperations.ZeroMemory(kek);
+                kek = null;
+            }
+
+            CryptographicOperations.ZeroMemory(material.Value.Kek);
+        }
+        else
+        {
+            kek = session.Has(Permission.BackupsManage) ? await keys.ReopenAsync(db, parsed.Value, now, ct) : null;
+            if (kek is not null)
+            {
+                await audit.AppendAsync(db, "backup.key_reopened", "Backup", null, "Yedekleme anahtarı kurtarma anahtarıyla bu hesap için yeniden açıldı", ct);
+            }
+        }
+
+        if (kek is null)
+        {
+            if (filesLocked && session.Has(Permission.BackupsManage) && await attachmentKeys.RecoverWithEarlierKeyAsync(db, parsed.Value, now, ct))
+            {
+                await audit.AppendAsync(db, "backup.files_reopened", "Backup", null, "Dosya ve not şifreleme anahtarı önceki kurtarma anahtarıyla yeniden açıldı", ct);
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                return false;
+            }
+
             return BackupErrors.WrongKey;
         }
 
-        await SettingsStore.SetAsync(db, SettingKeys.BackupRecoveryKeyConfirmed, "true", time.GetUtcNow().UtcDateTime, ct);
+        if (filesLocked && session.Has(Permission.BackupsManage))
+        {
+            await attachmentKeys.RecoverWithKekAsync(db, kek, now, ct);
+        }
+
+        await attachmentKeys.EnsureWrappedAsync(db, kek, now, ct);
+        CryptographicOperations.ZeroMemory(kek);
+        await SettingsStore.SetAsync(db, SettingKeys.BackupRecoveryKeyConfirmed, "true", now, ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return true;
@@ -546,6 +595,12 @@ public sealed class BackupService(
                 attachmentsSafety = RestoreAttachments(Path.GetDirectoryName(extractedDb)!);
                 await initializer.InitializeAsync(env.DatabasePath, env.SafetyDirectory, ct);
             }
+            catch (AttachmentsLeftInSafetyException ex)
+            {
+                logger.LogError(ex, "Restore failed while copying attachments and the previous ones could not be moved back.");
+                return PutPreviousDataBack(safetyCopy, null, new Error("backup.restore_attachments_manual",
+                    $"Yedek geri yüklenemedi. Veritabanınız eski hâline getirildi; ancak müşteri dosyalarınız (fotoğraf, onam) şu klasörde kaldı: {ex.SafetyPath}. Klasörü silmeyin; uygulamayı kapatıp destek ile iletişime geçin."));
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DatabaseMigrationFailedException or DatabaseTooNewException)
             {
                 logger.LogError(ex, "Restore could not be completed; putting the previous data back.");
@@ -584,20 +639,54 @@ public sealed class BackupService(
     }
 
     /// <returns>Where the current attachments were moved (null when there were none).</returns>
-    private string? RestoreAttachments(string extractDirectory)
+    private string? RestoreAttachments(string extractDirectory) => ReplaceAttachments(
+        env.AttachmentsDirectory,
+        Path.Combine(env.SafetyDirectory, $"prerestore-attachments-{time.GetUtcNow().UtcDateTime:yyyyMMdd-HHmmss}"),
+        Directory.EnumerateFiles(extractDirectory, AttachmentEntryPrefix + "*").Select(f => (f, Path.GetFileName(f)[AttachmentEntryPrefix.Length..])).ToList());
+
+    /// <summary>
+    /// Replaces the attachments folder with the given files; the current folder is kept at <paramref name="safetyPath"/>.
+    /// When a copy fails (disk full) the previous folder is put back before the exception leaves: the caller learns the
+    /// safety path only on success, so it could not do that itself.
+    /// </summary>
+    /// <returns>Where the current attachments were moved (null when there were none).</returns>
+    internal static string? ReplaceAttachments(string attachmentsDirectory, string safetyPath, IReadOnlyList<(string Source, string Name)> files)
     {
-        var restored = Directory.EnumerateFiles(extractDirectory, AttachmentEntryPrefix + "*").ToList();
         string? safety = null;
-        if (Directory.Exists(env.AttachmentsDirectory) && Directory.EnumerateFileSystemEntries(env.AttachmentsDirectory).Any())
+        if (Directory.Exists(attachmentsDirectory) && Directory.EnumerateFileSystemEntries(attachmentsDirectory).Any())
         {
-            safety = Path.Combine(env.SafetyDirectory, $"prerestore-attachments-{time.GetUtcNow().UtcDateTime:yyyyMMdd-HHmmss}");
-            Directory.Move(env.AttachmentsDirectory, safety);
+            Directory.Move(attachmentsDirectory, safetyPath);
+            safety = safetyPath;
         }
 
-        Directory.CreateDirectory(env.AttachmentsDirectory);
-        foreach (var file in restored)
+        try
         {
-            File.Copy(file, Path.Combine(env.AttachmentsDirectory, Path.GetFileName(file)[AttachmentEntryPrefix.Length..]), overwrite: true);
+            Directory.CreateDirectory(attachmentsDirectory);
+            foreach (var (source, name) in files)
+            {
+                File.Copy(source, Path.Combine(attachmentsDirectory, name), overwrite: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            try
+            {
+                if (Directory.Exists(attachmentsDirectory))
+                {
+                    Directory.Delete(attachmentsDirectory, recursive: true);
+                }
+
+                if (safety is not null)
+                {
+                    Directory.Move(safety, attachmentsDirectory);
+                }
+            }
+            catch (Exception undo) when (safety is not null && undo is IOException or UnauthorizedAccessException)
+            {
+                throw new AttachmentsLeftInSafetyException(safety!, ex);
+            }
+
+            throw;
         }
 
         return safety;
@@ -652,7 +741,7 @@ public sealed class BackupService(
                 var material = await keys.LoadAsync(db, ct);
                 if (material is null)
                 {
-                    return BackupErrors.NoKeyConfigured;
+                    return await BackupKeyStore.ExistsAsync(db, ct) ? BackupErrors.KeyUnreadable : BackupErrors.NoKeyConfigured;
                 }
 
                 (kek, salt) = material.Value;
@@ -666,15 +755,25 @@ public sealed class BackupService(
 
             var snapshot = Path.Combine(work, BackupArchive.DatabaseEntryName);
             await SqliteSetup.SnapshotAsync(env.DatabasePath, snapshot, ct);
+            var missingAttachments = 0;
 
             // Encrypted attachments (photos, consent scans) travel with the database snapshot.
             var entries = new List<(string EntryName, string SourcePath)> { (BackupArchive.DatabaseEntryName, snapshot) };
             await using (var db = await factory.CreateDbContextAsync(ct))
             {
                 var stored = await db.CustomerFiles.AsNoTracking().Where(f => f.DeletedAtUtc == null).Select(f => f.StoredName).ToListAsync(ct);
-                entries.AddRange(stored
+                var present = stored
                     .Select(name => (AttachmentEntryPrefix + name, Path.Combine(env.AttachmentsDirectory, name)))
-                    .Where(x => File.Exists(x.Item2)));
+                    .Where(x => File.Exists(x.Item2))
+                    .ToList();
+                entries.AddRange(present);
+                missingAttachments = stored.Count - present.Count;
+            }
+
+            if (missingAttachments > 0)
+            {
+                // The backup is still worth having, but it must not look complete: reported to the user and in the log.
+                logger.LogWarning("Backup ({Trigger}): {Count} customer file(s) listed in the database are missing on disk.", trigger, missingAttachments);
             }
 
             var zip = Path.Combine(work, "inner.zip");
@@ -724,12 +823,12 @@ public sealed class BackupService(
                 await SettingsStore.SetUtcAsync(db, SettingKeys.BackupLastSuccessUtc, now, now, ct);
                 await SettingsStore.SetAsync(db, SettingKeys.BackupLastFile, fileName, now, ct);
                 await SettingsStore.SetAsync(db, SettingKeys.BackupLastError, string.Empty, now, ct);
-                await audit.AppendAsync(db, "backup.created", "Backup", backupId, $"Şifreli yedek oluşturuldu ({trigger}, {size / 1024} KB, {deleted} eski yedek silindi)", ct);
+                await audit.AppendAsync(db, "backup.created", "Backup", backupId, $"Şifreli yedek oluşturuldu ({trigger}, {size / 1024} KB, {deleted} eski yedek silindi{(missingAttachments > 0 ? $", {missingAttachments} müşteri dosyası diskte bulunamadı" : string.Empty)})", ct);
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
             }
 
-            return new BackupRunResult(fileName, size, sw.Elapsed, deleted, cloudNote);
+            return new BackupRunResult(fileName, size, sw.Elapsed, deleted, cloudNote, missingAttachments);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or Microsoft.Data.Sqlite.SqliteException)
         {
