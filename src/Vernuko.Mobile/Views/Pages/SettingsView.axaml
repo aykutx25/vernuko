@@ -656,12 +656,19 @@
                         <Border Classes="card">
                             <StackPanel Spacing="8">
                                 <TextBlock Text="Açık kaynak" Classes="section" />
-                                <TextBlock Classes="subtle" Text="Vernuko özgür yazılımdır: GNU Affero Genel Kamu Lisansı sürüm 3 (AGPL-3.0) koşullarıyla dağıtılır. Kaynak kodunu inceleyebilir, bu lisansın koşullarına uyarak değiştirip paylaşabilirsiniz." />
-                                <TextBlock Classes="muted" Text="Program HİÇBİR GARANTİ olmaksızın sunulur; ayrıntılar lisans metnindedir. Kullanılan açık kaynak bileşenlerin bildirimleri kaynak kodundaki THIRD-PARTY-NOTICES.md dosyasındadır." />
+                                <!-- The source is AGPL; the app from the App Store comes under Apple's standard terms (the owner's own distribution). -->
+                                <TextBlock Classes="subtle" Text="Vernuko'nun kaynak kodu açıktır: GNU Affero Genel Kamu Lisansı sürüm 3 (AGPL-3.0) ile yayımlanır. Kodu inceleyebilir, o lisansın koşullarına uyarak değiştirip paylaşabilirsiniz." />
+                                <TextBlock Classes="muted" Text="App Store'dan indirdiğiniz bu uygulamanın kullanımı Apple'ın standart kullanım koşullarına (EULA) bağlıdır. Kaynak kodu hiçbir garanti verilmeden sunulur; ayrıntılar lisans metnindedir." />
                                 <TextBlock Text="Kaynak kodu" Classes="label" Margin="2,6,0,0" />
                                 <Button Classes="ghost" Command="{Binding OpenSourceCodeCommand}" HorizontalAlignment="Left" HorizontalContentAlignment="Left" Padding="2,10" ToolTip.Tip="Kaynak kodunu tarayıcıda aç">
                                     <TextBlock Text="{Binding SourceCodeText}" TextWrapping="Wrap" />
                                 </Button>
+                                <TextBlock Text="Uygulamanın içindeki açık kaynak bileşenler" Classes="label" Margin="2,6,0,0" />
+                                <TextBlock Classes="muted" Text="Bileşenlerin adları, telif satırları ve lisans metinleri." />
+                                <Button x:Name="NoticesButton" Classes="ghost" Content="Bileşen bildirimlerini göster" Click="OnToggleNotices" HorizontalAlignment="Left" Padding="2,10" />
+                                <Border x:Name="NoticesBox" Classes="keybox" Padding="12,9" IsVisible="False">
+                                    <SelectableTextBlock x:Name="NoticesText" FontSize="12.5" TextWrapping="Wrap" />
+                                </Border>
                             </StackPanel>
                         </Border>
                     </StackPanel>

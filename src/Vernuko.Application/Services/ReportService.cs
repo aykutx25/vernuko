@@ -44,7 +44,10 @@ public sealed class ReportService(AppServiceDeps deps) : AppServiceBase(deps), I
             {
                 var tx = await db.Transactions.AsNoTracking().Where(t => t.OccurredAtUtc >= start && t.OccurredAtUtc < end).ToListAsync(ct);
                 collected = AccountMath.CashByMethod(tx).Values.Sum();
-                outstanding = await db.Transactions.SumAsync(t => t.BalanceEffectMinor, ct);
+                // What customers owe: one customer's credit (a kapora, an overpayment) does not make another's debt
+                // smaller. The same customers and amounts as the debtor list.
+                outstanding = (await db.Transactions.AsNoTracking().GroupBy(t => t.CustomerId).Select(g => g.Sum(t => t.BalanceEffectMinor)).ToListAsync(ct))
+                    .Where(balance => balance > 0).Sum();
             }
 
             return new PeriodReport(from, toInclusive, appts.Count, delivered.Count,

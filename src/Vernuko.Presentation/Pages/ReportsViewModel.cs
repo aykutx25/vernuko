@@ -59,16 +59,30 @@ public sealed partial class ReportsViewModel(IReportService reports, ICommission
     [RelayCommand]
     private Task RangeAsync(string range)
     {
-        var today = time.GetLocalNow().Date;
-        (From, To) = range switch
-        {
-            "today" => (today, today),
-            "week" => (today.AddDays(-(((int)today.DayOfWeek + 6) % 7)), today),
-            "lastMonth" => (new DateTime(today.Year, today.Month, 1).AddMonths(-1), new DateTime(today.Year, today.Month, 1).AddDays(-1)),
-            _ => (new DateTime(today.Year, today.Month, 1), today),
-        };
+        (From, To) = Period(range, time.GetLocalNow().Date);
         return LoadAsync();
     }
+
+    /// <summary>
+    /// The quick period the two dates are right now ("month", "today", "week", "lastMonth"), or empty for other dates.
+    /// The page keeps its dates while the app is open; a screen that shows the quick choices marks this one.
+    /// </summary>
+    public string QuickRange
+    {
+        get
+        {
+            var today = time.GetLocalNow().Date;
+            return new[] { "month", "today", "week", "lastMonth" }.FirstOrDefault(r => Period(r, today) == (From.Date, To.Date)) ?? string.Empty;
+        }
+    }
+
+    private static (DateTime From, DateTime To) Period(string range, DateTime today) => range switch
+    {
+        "today" => (today, today),
+        "week" => (today.AddDays(-(((int)today.DayOfWeek + 6) % 7)), today),
+        "lastMonth" => (new DateTime(today.Year, today.Month, 1).AddMonths(-1), new DateTime(today.Year, today.Month, 1).AddDays(-1)),
+        _ => (new DateTime(today.Year, today.Month, 1), today),
+    };
 
     [RelayCommand]
     private Task LoadAsync() => RunAsync(async () =>

@@ -11,8 +11,9 @@ Vernuko'nun kaynak kodu **AGPL-3.0-only** ile açılır (`LICENSE`). Sahibin kar
 | Rakip ürünler | AGPL gereği, kodu değiştirip dağıtan ya da ağ üzerinden sunan herkes kendi kaynak kodunu da aynı lisansla açmak zorundadır; kapalı rakip ürün çıkaramaz. |
 | Lisans kontrolü | Kodda görünür ve değiştirilebilir. Gerçek koruma sunucu tarafındadır: etkinleştirme, güncelleme izni ve ücretli hizmetler geçerli lisans ister (Faz 4–6). Uygulamadaki imzalı lisans belgesi sahte lisans üretilmesini engellemeye devam eder. |
 | Ad ve logo | "Vernuko" adı/logosu AGPL kapsamında değildir; marka tescili (TÜRKPATENT) önerilir. |
-| Çift lisans | Yapılmıyor (AGPL dışında ticari kod lisansı satılmıyor). Bu, ücretsiz açık kaynak imza programlarının (SignPath Foundation) koşuludur. |
-| Bileşenler | Hepsi MIT/Apache-2.0, AGPL-3.0 ile uyumlu (`THIRD-PARTY-NOTICES.md`). |
+| Çift lisans | Kaynak kodu için yapılmıyor (AGPL dışında ticari kod lisansı satılmıyor). Bu, ücretsiz açık kaynak imza programlarının (SignPath Foundation) koşuludur. |
+| App Store sürümü | App Store'daki iPhone/iPad uygulaması Apple'ın standart kullanım koşullarıyla (EULA) dağıtılır; Yaygın görüşe göre (Free Software Foundation'ın değerlendirmesi) App Store'un kullanım kuralları GPL/AGPL'nin tanıdığı haklarla bağdaşmaz; bu yüzden uygulamanın kendisi AGPL ile değil, telif sahibinin ayrıca verdiği izinle dağıtılır. Bunu yalnızca kodun telif sahibi yapabilir: Vernuko'nun kendi kodu için sahip bu izni kendisi verir, kaynak kodu AGPL ile açık kalır. İki sonucu var: (1) dışarıdan katkı kabul edilirse katkı sahibinden bu dağıtım için yazılı izin alınmalıdır; (2) AGPL/GPL lisanslı başka bir bileşen uygulamaya eklenemez. ⚖️ Avukatla ve — Windows imzası için SignPath Foundation'a başvurulacaksa — onların "çift lisans yok" koşulu açısından teyit edilmelidir; bu belge o teyidin yerine geçmez. |
+| Bileşenler | Windows programında hepsi MIT/Apache-2.0; iPhone/iPad uygulamasında ayrıca BSD-3-Clause (Skia), HarfBuzz lisansı ve SIL OFL 1.1 (Inter yazı tipi). Hepsi AGPL-3.0 ile ve App Store dağıtımıyla uyumlu, izin verici lisanslardır (`THIRD-PARTY-NOTICES.md`). Bildirimler Windows'ta program klasöründe, telefonda Ayarlar › Uygulama hakkında'da okunur. |
 | Hukuki kontrol | ⚖️ Lisans seçimi, marka kullanım politikası ve kullanıcı sözleşmesi bir avukatla gözden geçirilmelidir. |
 
 ## Karar özeti

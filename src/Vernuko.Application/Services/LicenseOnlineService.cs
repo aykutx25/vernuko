@@ -26,8 +26,11 @@ public interface ILicenseOnlineService
     /// <summary>
     /// iPhone/iPad: the license of an App Store purchase. The server checks the transaction with Apple and answers
     /// with the same signed document as <see cref="ActivateAsync"/>; only the transaction id is sent.
+    /// <paramref name="arrivedByItself"/>: a renewal (or an approved or interrupted purchase) the App Store handed
+    /// over on its own. Nobody is choosing anything, so it does not wait for a user who may manage the license —
+    /// otherwise a paid subscription would lapse on a device only staff sign in to.
     /// </summary>
-    Task<Result<LicenseStatus>> ActivateAppStoreAsync(string transactionId, CancellationToken ct = default);
+    Task<Result<LicenseStatus>> ActivateAppStoreAsync(string transactionId, bool arrivedByItself = false, CancellationToken ct = default);
 
     Task<Result<LicenseStatus>> RefreshAsync(CancellationToken ct = default);
 
@@ -49,7 +52,7 @@ public sealed class HostManagedLicenseOnline : ILicenseOnlineService
 
     public Task<Result<LicenseStatus>> ActivateAsync(string licenseKey, CancellationToken ct = default) => Task.FromResult<Result<LicenseStatus>>(OnHost);
 
-    public Task<Result<LicenseStatus>> ActivateAppStoreAsync(string transactionId, CancellationToken ct = default) => Task.FromResult<Result<LicenseStatus>>(OnHost);
+    public Task<Result<LicenseStatus>> ActivateAppStoreAsync(string transactionId, bool arrivedByItself = false, CancellationToken ct = default) => Task.FromResult<Result<LicenseStatus>>(OnHost);
 
     public Task<Result<LicenseStatus>> RefreshAsync(CancellationToken ct = default) => Task.FromResult<Result<LicenseStatus>>(OnHost);
 
@@ -97,9 +100,9 @@ public sealed class LicenseOnlineService(LicenseService license, LicensingOption
         return await StoreReplyAsync(response, activation: true, ct);
     }
 
-    public async Task<Result<LicenseStatus>> ActivateAppStoreAsync(string transactionId, CancellationToken ct = default)
+    public async Task<Result<LicenseStatus>> ActivateAppStoreAsync(string transactionId, bool arrivedByItself = false, CancellationToken ct = default)
     {
-        if (!session.Has(Permission.LicenseManage))
+        if (!arrivedByItself && !session.Has(Permission.LicenseManage))
         {
             return Error.Forbidden;
         }

@@ -524,4 +524,201 @@ public class AuditRound3Tests
         Assert.Equal(LicenseState.Trial, (await app.Get<LicenseService>().RefreshAsync()).State);
         Assert.Equal("license.server", (await online.ActivateAsync("VRNK-AAAA-BBBB-CCCC-DDDD")).Error.Code); // was: ArgumentNullException
     }
+
+    // ------------------------------------------------------------------ küçük bulgular
+
+    [Fact]
+    public async Task Sales_are_found_by_number_whatever_the_letter_case()
+    {
+        await using var app = await TestApp.CreateAsync();
+        await app.SetupModeAsync(BusinessProfileId.HardwareStore);
+        var inventory = app.Get<InventoryService>();
+        var commerce = app.Get<CommerceService>();
+        var drill = (await inventory.SaveProductAsync(new ProductDto(Guid.Empty, "Matkap ucu seti", "M-13", "adet", 45_000, 0, 5, true, 0, "8690000000017", 20, "El aletleri", "A-03", null))).Value;
+        await inventory.ReceiveAsync(drill, 10, 20_000, "İlk stok");
+        var sale = (await commerce.CreateSaleAsync(new CreateSaleRequest(null, [new SaleLineRequest(drill, 2, 45_000)], 0, 90_000, 0, 0, null, "s-1"))).Value;
+        Assert.True((await commerce.CreateReturnAsync(new CreateReturnRequest(sale.Id, [new ReturnLineRequest(sale.Lines[0].Id, 1)], 45_000, 0, 0, null, "r-1"))).IsSuccess);
+
+        var day = new DateOnly(2026, 11, 12);
+        async Task<string[]> FindAsync(string text) => (await commerce.GetSalesAsync(day, day, text)).Value.Select(x => x.Number).Order().ToArray();
+        Assert.Equal(["S-2026-000001"], await FindAsync("s-2026")); // was: nothing (SQLite compares case-sensitively)
+        Assert.Equal(["SI-2026-000001"], await FindAsync("si-2026"));
+        Assert.Equal(["S-2026-000001", "SI-2026-000001"], await FindAsync("000001"));
+        Assert.Empty(await FindAsync("s-2025"));
+    }
+
+    [Fact]
+    public async Task Customers_products_and_suppliers_are_listed_in_Turkish_alphabetical_order()
+    {
+        await using var app = await TestApp.CreateAsync();
+        await app.SetupModeAsync(BusinessProfileId.HardwareStore);
+        foreach (var (first, phone) in new[] { ("Zeynep", "0532 000 00 01"), ("Çiğdem", "0532 000 00 02"), ("Ali", "0532 000 00 03"), ("Şule", "0532 000 00 04"), ("Ömer", "0532 000 00 05"), ("Mehmet", "0532 000 00 06") })
+        {
+            await app.AddCustomerAsync(first, "Kaya", phone);
+        }
+
+        var customers = app.Get<CustomerService>();
+        Assert.Equal(["Ali Kaya", "Çiğdem Kaya", "Mehmet Kaya", "Ömer Kaya", "Şule Kaya", "Zeynep Kaya"], (await customers.SearchAsync(null)).Value.Select(c => c.FullName).ToArray()); // was: Çiğdem, Ömer and Şule after Zeynep
+
+        // Only the first page: Çiğdem is on it (was: never listed once there were more customers than the page holds).
+        Assert.Equal(["Ali Kaya", "Çiğdem Kaya", "Mehmet Kaya"], (await customers.SearchAsync(null, take: 3)).Value.Select(c => c.FullName).ToArray());
+
+        var inventory = app.Get<InventoryService>();
+        foreach (var name in new[] { "Zımba", "Çekiç", "anahtar", "İp", "Şerit metre" })
+        {
+            Assert.True((await inventory.SaveProductAsync(new ProductDto(Guid.Empty, name, null, "adet", 10_000, 0, 0, true, 0))).IsSuccess);
+        }
+
+        Assert.Equal(["anahtar", "Çekiç", "İp", "Şerit metre", "Zımba"], (await inventory.GetProductsAsync()).Value.Select(p => p.Name).ToArray());
+
+        var commerce = app.Get<CommerceService>();
+        foreach (var name in new[] { "Zirve Hırdavat", "Çelik Ticaret", "Akın Boya", "Öztürk Nalbur" })
+        {
+            Assert.True((await commerce.SaveSupplierAsync(new SupplierDto(Guid.Empty, name, null, null, null, null, null, null, null, true, 0))).IsSuccess);
+        }
+
+        Assert.Equal(["Akın Boya", "Çelik Ticaret", "Öztürk Nalbur", "Zirve Hırdavat"], (await commerce.GetSuppliersAsync()).Value.Select(x => x.Name).ToArray());
+    }
+
+    [Fact]
+    public async Task The_open_balance_on_the_report_is_what_customers_owe_not_less_by_another_customers_credit()
+    {
+        await using var app = await TestApp.CreateAsync();
+        await app.SetupBeautyAsync();
+        var owes = await app.AddCustomerAsync();
+        var paidAhead = await app.AddCustomerAsync("Mehmet", "Öz", "0533 111 22 33");
+        var payments = app.Get<PaymentService>();
+        Assert.True((await payments.RecordAsync(new RecordTransactionRequest(owes, TransactionKind.Charge, 30_000, null, false, null, null, "Bakım", "c-1"))).IsSuccess);
+        Assert.True((await payments.RecordAsync(new RecordTransactionRequest(paidAhead, TransactionKind.Payment, 20_000, PaymentMethod.Cash, true, null, null, "Kapora", "p-1"))).IsSuccess);
+
+        var day = new DateOnly(2026, 11, 12);
+        var report = (await app.Get<ReportService>().GetPeriodReportAsync(day, day)).Value;
+        Assert.Equal(30_000, report.OutstandingMinor); // was: 10.000 — the other customer's kapora taken off this customer's debt
+        Assert.Equal(report.OutstandingMinor, (await payments.GetDebtorsAsync()).Value.Sum(d => d.BalanceMinor));
+    }
+
+    [Fact]
+    public async Task A_device_made_ready_a_second_time_tells_the_customer_again()
+    {
+        var (app, desk, customer, _) = await RepairShopAsync();
+        await using var __ = app;
+        Assert.True((await app.Get<AutoMessagingService>().SaveSettingsAsync(new MessagingSettingsUpdate(true, Vernuko.Messaging.MessageChannel.Sms, 24, "21:00", "09:00", 10, 30, "SINYAL", "KEY", "HASH", null, null, null, "tr", null))).IsSuccess);
+        var t = (await desk.OpenTicketAsync(new OpenTicketRequest(Device(customer), null, "t-1"))).Value;
+        Assert.True((await desk.ChangeStatusAsync(t.Summary.Id, TicketStatus.Ready, null, notifyCustomer: true)).IsSuccess);
+
+        // The customer came, the fault showed again on the counter: back to the bench, then ready once more.
+        Assert.True((await desk.ChangeStatusAsync(t.Summary.Id, TicketStatus.Repairing, null, false)).IsSuccess);
+        var again = await desk.ChangeStatusAsync(t.Summary.Id, TicketStatus.Ready, null, notifyCustomer: true);
+        Assert.True(again.IsSuccess, again.IsFailure ? again.Error.ToString() : null);
+
+        await using var db = await app.DbAsync();
+        Assert.Equal(2, await db.Outbox.AsNoTracking().CountAsync()); // was: 1 — the second message dropped, yet logged as queued
+        Assert.Equal(2, again.Value.History.Count(e => e.Kind == TicketEventKind.MessageQueued));
+    }
+
+    [Fact]
+    public async Task At_delivery_more_than_the_remaining_amount_is_refused_instead_of_becoming_a_hidden_credit()
+    {
+        var (app, desk, customer, screen) = await RepairShopAsync();
+        await using var __ = app;
+        var t = (await desk.OpenTicketAsync(new OpenTicketRequest(Device(customer), null, "t-1"))).Value;
+        await desk.AddPartAsync(t.Summary.Id, screen, 1, null);
+        Assert.True((await desk.TakeDepositAsync(t.Summary.Id, 100_000, PaymentMethod.Cash, "d-1")).IsSuccess);
+        Assert.True((await desk.ChangeStatusAsync(t.Summary.Id, TicketStatus.Ready, null, false)).IsSuccess);
+
+        // The full price typed, the kapora forgotten.
+        var tooMuch = await desk.DeliverAsync(new DeliverTicketRequest(t.Summary.Id, "Ayşe Kara", 250_000, 0, 0, "dl-1"));
+        Assert.Equal("validation.ticket.overpaid", tooMuch.Error.Code); // was: delivered, 1.000 TL left as credit nobody noticed
+        Assert.Contains("kapora", tooMuch.Error.Message, StringComparison.Ordinal);
+        Assert.Equal(TicketStatus.Ready, (await desk.GetTicketAsync(t.Summary.Id)).Value.Summary.Status);
+
+        var delivered = await desk.DeliverAsync(new DeliverTicketRequest(t.Summary.Id, "Ayşe Kara", 100_000, 50_000, 0, "dl-1"));
+        Assert.True(delivered.IsSuccess, delivered.IsFailure ? delivered.Error.ToString() : null);
+        Assert.Equal(0, (await app.Get<PaymentService>().GetBalanceAsync(customer)).Value);
+
+        // Paying less stays possible: the rest is the customer's debt (veresiye).
+        var second = (await desk.OpenTicketAsync(new OpenTicketRequest(Device(customer, serial: "X2"), null, "t-2"))).Value;
+        await desk.AddLaborAsync(second.Summary.Id, "Yazılım yükleme", 40_000, null);
+        await desk.ChangeStatusAsync(second.Summary.Id, TicketStatus.Ready, null, false);
+        Assert.True((await desk.DeliverAsync(new DeliverTicketRequest(second.Summary.Id, "Ayşe Kara", 10_000, 0, 0, "dl-2"))).IsSuccess);
+        Assert.Equal(30_000, (await app.Get<PaymentService>().GetBalanceAsync(customer)).Value);
+    }
+
+    [Fact]
+    public void An_amount_far_too_large_is_refused_with_a_message()
+    {
+        // A barcode scanned into a price field: was an OverflowException out of Money.Parse.
+        Assert.Equal("validation.money.too_large", Vernuko.Core.Money.Parse("869000000001786900000000179").Error.Code);
+        Assert.Equal("validation.money.too_large", Vernuko.Core.Money.Parse("92233720368547758,08").Error.Code);
+        Assert.Equal(9_223_372_036_854_775_807, Vernuko.Core.Money.Parse("92233720368547758,07").Value.Minor);
+    }
+
+    private static async Task<string> DamageHeaderAsync(string backupPath, string property)
+    {
+        var bytes = await File.ReadAllBytesAsync(backupPath);
+        var magic = BackupHeader.Magic.Length;
+        var length = BitConverter.ToInt32(bytes, magic);
+        var header = System.Text.Json.Nodes.JsonNode.Parse(bytes.AsSpan(magic + 4, length))!;
+        header[property] = "bu*base64*değil";
+        var changed = System.Text.Encoding.UTF8.GetBytes(header.ToJsonString());
+        var damaged = Path.Combine(Path.GetDirectoryName(backupPath)!, $"hasarli-{property}.vbk");
+        await File.WriteAllBytesAsync(damaged, [.. bytes.AsSpan(0, magic), .. BitConverter.GetBytes(changed.Length), .. changed, .. bytes.AsSpan(magic + 4 + length)]);
+        return damaged;
+    }
+
+    [Fact]
+    public async Task A_backup_with_a_damaged_header_is_called_damaged_instead_of_crashing_the_restore()
+    {
+        await using var app = await TestApp.CreateAsync();
+        await app.SetupBeautyAsync();
+        var backups = app.Get<BackupService>();
+        var key = (await backups.CreateRecoveryKeyAsync()).Value;
+        Assert.True((await backups.ConfirmRecoveryKeyAsync(key)).Value);
+        var file = Path.Combine(app.Root, "backups", (await backups.CreateBackupAsync(BackupTrigger.Manual)).Value.FileName);
+
+        // The key salt is unreadable: whatever recovery key is typed, the file is damaged. (Was: FormatException.)
+        Assert.Equal(BackupErrors.Corrupted, (await backups.VerifyAsync(await DamageHeaderAsync(file, "kdfSalt"), key)).Error);
+
+        // The key still opens, the nonce prefix is unreadable. (Was: FormatException.)
+        Assert.Equal(BackupErrors.Corrupted, (await backups.VerifyAsync(await DamageHeaderAsync(file, "noncePrefix"), null)).Error);
+        Assert.True((await backups.VerifyAsync(file, null)).IsSuccess);
+    }
+
+    [Fact]
+    public void Clean_up_in_a_shared_backup_folder_leaves_another_installations_unfinished_backup()
+    {
+        var folder = NewRoot();
+        Directory.CreateDirectory(folder);
+        var mine = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var at = new DateTime(2026, 11, 12, 9, 0, 0, DateTimeKind.Utc);
+        var myPartial = Path.Combine(folder, BackupNaming.FileName(at, BackupTrigger.Manual, Guid.NewGuid(), mine) + ".partial");
+        var theirPartial = Path.Combine(folder, BackupNaming.FileName(at, BackupTrigger.Scheduled, Guid.NewGuid(), other) + ".partial");
+        File.WriteAllText(myPartial, "yarım");
+        File.WriteAllText(theirPartial, "öteki şubenin şu anda yazdığı yedek");
+
+        Assert.Equal(1, new LocalFolderBackupTarget(folder).CleanupPartialFiles(mine));
+        Assert.False(File.Exists(myPartial));
+        Assert.True(File.Exists(theirPartial)); // was: deleted while the other branch was still writing it
+        Directory.Delete(folder, true);
+    }
+
+    [Fact]
+    public async Task A_private_note_cannot_be_erased_in_read_only_license_mode()
+    {
+        await using var app = await TestApp.CreateAsync();
+        await app.SetupBeautyAsync();
+        Assert.True((await app.Get<UserAdminService>().CreateAsync("psikolog1", "Dr. Ada", "Uzman-Parola-2026", Vernuko.Security.SystemRole.Specialist)).IsSuccess);
+        var customer = await app.AddCustomerAsync("Danışan", "Bir", "0532 444 44 44");
+        var auth = app.Get<AuthService>();
+        var notes = app.Get<PrivateNotesService>();
+        auth.Logout();
+        Assert.True((await auth.LoginAsync("psikolog1", "Uzman-Parola-2026")).IsSuccess);
+        var note = (await notes.AddAsync(customer, "Seans notu")).Value;
+
+        app.Time.Advance(TimeSpan.FromDays(LicenseEvaluator.TrialDays + 5));
+        Assert.False((await app.Get<LicenseService>().RefreshAsync()).CanWrite);
+        Assert.Equal(Vernuko.Core.Error.ReadOnlyMode, (await notes.DeleteAsync(note)).Error); // was: erased for good while "records stay as they are"
+        Assert.Equal("Seans notu", Assert.Single((await notes.GetAsync(customer)).Value.Mine).Text);
+    }
 }

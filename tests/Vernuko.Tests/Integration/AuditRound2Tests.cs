@@ -184,6 +184,7 @@ public class AuditRound2Tests
         var t = (await desk.OpenTicketAsync(new OpenTicketRequest(Phone(customer, "444444444444444") with { BroughtBy = "Mehmet Getiren" }, null, "t-1"))).Value;
         await desk.SetEstimateAsync(t.Summary.Id, 1_000, 0);
         await desk.RecordApprovalAsync(t.Summary.Id, true, ApprovalChannel.Phone, "Onaylayan Kişi");
+        await desk.AddLaborAsync(t.Summary.Id, "İşçilik", 1_000, null, "labor-1"); // what is paid at delivery is what is on the ticket
         await desk.ChangeStatusAsync(t.Summary.Id, TicketStatus.Ready, null, false);
         var done = (await desk.DeliverAsync(new DeliverTicketRequest(t.Summary.Id, "Teslim Alan", 1_000, 0, 0, "d-1"))).Value;
 

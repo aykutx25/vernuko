@@ -32,7 +32,10 @@ public sealed class FakeStore : IStorePurchases
 
     public Task<StorePurchaseResult> PurchaseAsync(string productId, CancellationToken ct = default) => Task.FromResult(NextPurchase);
 
-    public Task<IReadOnlyList<StoreTransaction>> RestoreAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<StoreTransaction>>(Restorable.ToList());
+    /// <summary>Set: the App Store could not be asked (no network, Apple Account sign-in failed).</summary>
+    public string? RestoreError { get; set; }
+
+    public Task<StoreRestoreResult> RestoreAsync(CancellationToken ct = default) => Task.FromResult(new StoreRestoreResult(Restorable.ToList(), RestoreError));
 
     public void Finish(StoreTransaction transaction) => Finished.Add(transaction);
 
@@ -46,12 +49,15 @@ public sealed class FakeStore : IStorePurchases
     };
 }
 
-/// <summary>A license server that accepts or refuses App Store transactions.</summary>
-public sealed class FakeLicenseServer(ILicenseService license) : ILicenseOnlineService
+/// <summary>A license server that accepts or refuses App Store transactions; who may ask is checked as the real client does.</summary>
+public sealed class FakeLicenseServer(ILicenseService license, Vernuko.Application.Common.UserSession? session = null) : ILicenseOnlineService
 {
     public List<string> AppStoreTransactions { get; } = [];
 
     public bool Refuse { get; set; }
+
+    /// <summary>The server's answer for single transactions (an ended period, a refund…).</summary>
+    public Dictionary<string, Error> Refusals { get; } = [];
 
     public string? UnavailableReason => null;
 
@@ -60,10 +66,17 @@ public sealed class FakeLicenseServer(ILicenseService license) : ILicenseOnlineS
     public Task<Result<LicenseStatus>> ActivateAsync(string licenseKey, CancellationToken ct = default) =>
         Task.FromResult<Result<LicenseStatus>>(new Error("license.invalid_key", "Lisans anahtarı geçersiz."));
 
-    public async Task<Result<LicenseStatus>> ActivateAppStoreAsync(string transactionId, CancellationToken ct = default)
+    public async Task<Result<LicenseStatus>> ActivateAppStoreAsync(string transactionId, bool arrivedByItself = false, CancellationToken ct = default)
     {
+        if (!arrivedByItself && session is not null && !session.Has(Vernuko.Security.Permission.LicenseManage))
+        {
+            return Error.Forbidden;
+        }
+
         AppStoreTransactions.Add(transactionId);
-        return Refuse ? new Error("license.offline", "Lisans sunucusuna ulaşılamadı.") : await license.RefreshAsync(ct);
+        return Refuse ? new Error("license.offline", "Lisans sunucusuna ulaşılamadı.")
+            : Refusals.TryGetValue(transactionId, out var refusal) ? refusal
+            : await license.RefreshAsync(ct);
     }
 
     public Task<Result<LicenseStatus>> RefreshAsync(CancellationToken ct = default) => Task.FromResult<Result<LicenseStatus>>(license.Current);
@@ -85,7 +98,7 @@ public class AppStoreLicensingTests
         {
             if (withServer)
             {
-                services.AddSingleton<ILicenseOnlineService>(sp => server = new FakeLicenseServer(sp.GetRequiredService<ILicenseService>()));
+                services.AddSingleton<ILicenseOnlineService>(sp => server = new FakeLicenseServer(sp.GetRequiredService<ILicenseService>(), sp.GetRequiredService<Vernuko.Application.Common.UserSession>()));
             }
         });
         await phone.LoginDemoAsync(mode);
@@ -178,26 +191,139 @@ public class AppStoreLicensingTests
     }
 
     [AvaloniaFact]
-    public async Task A_renewal_delivered_at_start_waits_for_the_owner_to_sign_in()
+    public async Task A_renewal_becomes_the_license_without_waiting_for_the_owner()
     {
         var store = new FakeStore();
         FakeLicenseServer? server = null;
+        var clock = new MutableClock(new DateTimeOffset(2026, 12, 2, 7, 30, 0, TimeSpan.Zero));
         await using var phone = await Phone.StartAsync(Device.IPhone, BusinessMode.Randevu, "lisans-yenileme", p => p.Store = store,
-            services => services.AddSingleton<ILicenseOnlineService>(sp => server = new FakeLicenseServer(sp.GetRequiredService<ILicenseService>())));
+            services => services.AddSingleton<ILicenseOnlineService>(sp => server = new FakeLicenseServer(sp.GetRequiredService<ILicenseService>(), sp.GetRequiredService<Vernuko.Application.Common.UserSession>())),
+            clock);
+        var pending = phone.Host.Services.GetRequiredService<AppStorePending>();
 
-        // The App Store hands over the renewal right after launch: nobody is signed in yet.
+        // The App Store hands over the renewal right after launch: nobody is signed in, and on a counter iPad the owner
+        // may not sign in for months. (Was: it waited for an account that may manage the license, so a paid
+        // subscription went read-only on a device only staff use.)
         var renewal = new StoreTransaction(AppStoreProducts.Randevu, "3000", "1000", Restored: false);
         store.Deliver(renewal);
         await phone.SettleAsync();
-        var pending = phone.Host.Services.GetRequiredService<AppStorePending>();
-        Assert.Single(pending.Waiting);
-        Assert.Empty(store.Finished);
-
-        await phone.LoginDemoAsync(BusinessMode.Randevu);
-        await pending.DeliverWaitingAsync();
-        Assert.Contains("3000", server!.AppStoreTransactions);
+        Assert.Equal(["3000"], server!.AppStoreTransactions);
         Assert.Contains(renewal, store.Finished);
         Assert.Empty(pending.Waiting);
+
+        // No network when the next one arrives: it waits, and the open app asks again — not at every five-minute
+        // tick, but every half hour — until the server answers.
+        server.Refuse = true;
+        var next = new StoreTransaction(AppStoreProducts.Randevu, "4000", "1000", Restored: false);
+        store.Deliver(next);
+        await phone.SettleAsync();
+        Assert.Single(pending.Waiting);
+        Assert.DoesNotContain(next, store.Finished);
+        Assert.Equal(2, server.AppStoreTransactions.Count);
+
+        await phone.Host.RunPeriodicWorkAsync();
+        Assert.Equal(3, server.AppStoreTransactions.Count);
+        clock.Advance(TimeSpan.FromMinutes(5));
+        await phone.Host.RunPeriodicWorkAsync();
+        Assert.Equal(3, server.AppStoreTransactions.Count);
+
+        server.Refuse = false;
+        clock.Advance(AppStorePending.RetryEvery);
+        await phone.Host.RunPeriodicWorkAsync();
+        Assert.Equal(4, server.AppStoreTransactions.Count);
+        Assert.Contains(next, store.Finished);
+        Assert.Empty(pending.Waiting);
+
+        // Buying and restoring stay the owner's: a signed-in member of staff is refused.
+        Assert.Equal("forbidden", (await server.ActivateAppStoreAsync("5000")).Error.Code);
+    }
+
+    [AvaloniaFact]
+    public async Task A_purchase_the_server_refuses_for_good_is_finished_and_no_retry_is_promised()
+    {
+        var (phone, store, server) = await StartAsync(Device.IPhone, BusinessMode.Randevu, "lisans-kesin-ret");
+        await using var _ = phone;
+        var vm = await OpenLicenseAsync(phone);
+        var pending = phone.Host.Services.GetRequiredService<AppStorePending>();
+
+        // A device that was off for two periods gets both renewals; the older one can never become a license.
+        // (Was: it stayed unfinished, and was sent to the server again at every start, sign-in and unlock.)
+        server.Refusals["6000"] = new Error("appstore.expired", "App Store aboneliğinin süresi 01.06.2026 tarihinde doldu.");
+        var ended = new StoreTransaction(AppStoreProducts.Randevu, "6000", "1000", Restored: false);
+        store.Deliver(ended);
+        await phone.SettleAsync();
+        Assert.Contains(ended, store.Finished);
+        Assert.Empty(pending.Waiting);
+        await pending.DeliverWaitingAsync();
+        Assert.Equal(["6000"], server.AppStoreTransactions);
+
+        // The same answer to a purchase made just now: said as it is.
+        server.Refusals["6100"] = new Error("license.wrong_product", "Bu satın alma Vernuko Stok içindir; Vernuko Randevu için kullanılamaz.");
+        var wrong = new StoreTransaction(AppStoreProducts.Randevu, "6100", "6100", Restored: false);
+        store.NextPurchase = new StorePurchaseResult(StorePurchaseState.Purchased, wrong);
+        await vm.BuyCommand.ExecuteAsync(vm.Products.Single());
+        Assert.Equal("Bu satın alma Vernuko Stok içindir; Vernuko Randevu için kullanılamaz.", vm.ErrorMessage);
+        Assert.Contains(wrong, store.Finished);
+        Assert.Empty(pending.Waiting);
+
+        // A refusal the user can clear (both devices in use) keeps the purchase, and is asked once — not twice in a row.
+        server.Refusals["6200"] = new Error("license.seats", "Bu App Store aboneliği 2 cihazda kullanılır ve şu an iki cihazda etkin.");
+        var seats = new StoreTransaction(AppStoreProducts.Randevu, "6200", "6200", Restored: false);
+        store.NextPurchase = new StorePurchaseResult(StorePurchaseState.Purchased, seats);
+        await vm.BuyCommand.ExecuteAsync(vm.Products.Single());
+        await phone.SettleAsync();
+        Assert.Contains("bir sonraki açılışta", vm.ErrorMessage, StringComparison.Ordinal);
+        Assert.DoesNotContain(seats, store.Finished);
+        Assert.Single(pending.Waiting);
+        Assert.Equal(1, server.AppStoreTransactions.Count(t => t == "6200"));
+    }
+
+    [AvaloniaFact]
+    public async Task Restoring_tries_every_period_newest_first_and_tells_an_app_store_error_from_no_purchase()
+    {
+        var (phone, store, server) = await StartAsync(Device.IPhone, BusinessMode.Randevu, "lisans-geri-yukle");
+        await using var _ = phone;
+        var vm = await OpenLicenseAsync(phone);
+
+        // The App Store could not be asked: that is not "nothing was ever bought".
+        store.RestoreError = "İnternet bağlantısı yok.";
+        await vm.RestoreCommand.ExecuteAsync(null);
+        Assert.Contains("App Store'dan alınamadı: İnternet bağlantısı yok.", vm.ErrorMessage, StringComparison.Ordinal);
+        Assert.Null(vm.InfoMessage);
+        store.RestoreError = null;
+        await vm.RestoreCommand.ExecuteAsync(null);
+        Assert.Contains("bulunamadı", vm.InfoMessage, StringComparison.Ordinal);
+
+        // Purchases are switched off in Screen Time: restoring needs no payment and still works.
+        store.CanPurchase = false;
+        await vm.LoadAsync();
+        Assert.False(vm.CanBuy);
+        Assert.True(vm.CanRestore);
+
+        // The current period is not the last one in the list, and the newest by date is a refunded one: every period
+        // is tried, newest first, until one is licensed. (Was: only the last in the list was tried.)
+        var current = new StoreTransaction(AppStoreProducts.Randevu, "7200", "7000", Restored: true, new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc));
+        var refunded = new StoreTransaction(AppStoreProducts.Randevu, "7300", "7000", Restored: true, new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc));
+        var first = new StoreTransaction(AppStoreProducts.Randevu, "7000", "7000", Restored: true, new DateTime(2025, 6, 1, 0, 0, 0, DateTimeKind.Utc));
+        server.Refusals["7300"] = new Error("appstore.revoked", "Bu App Store satın alması Apple tarafından iade edildi.");
+        server.Refusals["7000"] = new Error("appstore.expired", "App Store aboneliğinin süresi 01.06.2026 tarihinde doldu.");
+        store.Restorable.AddRange([current, refunded, first]);
+        await vm.RestoreCommand.ExecuteAsync(null);
+        Assert.Equal(["7300", "7200"], server.AppStoreTransactions);
+        Assert.Equal("Teşekkürler, lisansınız etkin.", vm.InfoMessage);
+        Assert.Equal(3, store.Finished.Count);
+
+        // Every period has ended: said as it is, nothing left waiting, no retry promised.
+        store.Restorable.Clear();
+        store.Finished.Clear();
+        server.AppStoreTransactions.Clear();
+        server.Refusals["7200"] = new Error("appstore.expired", "App Store aboneliğinin süresi 01.06.2027 tarihinde doldu.");
+        store.Restorable.AddRange([first, current]);
+        await vm.RestoreCommand.ExecuteAsync(null);
+        Assert.Equal(["7200", "7000"], server.AppStoreTransactions);
+        Assert.Equal("App Store aboneliğinin süresi 01.06.2027 tarihinde doldu.", vm.ErrorMessage);
+        Assert.Equal(2, store.Finished.Count);
+        Assert.Empty(phone.Host.Services.GetRequiredService<AppStorePending>().Waiting);
     }
 
     [AvaloniaFact]

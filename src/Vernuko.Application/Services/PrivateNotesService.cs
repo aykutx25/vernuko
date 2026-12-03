@@ -94,9 +94,12 @@ public sealed class PrivateNotesService(AppServiceDeps deps, AttachmentKeyStore 
             }
         }, ct);
 
-    /// <summary>Only the author can delete; the encrypted text is wiped.</summary>
+    /// <summary>
+    /// Only the author can delete; the encrypted text is wiped. Like every other erasure (a customer file, anonymising
+    /// a customer) it is not possible in read-only license mode: "your records stay as they are" includes these.
+    /// </summary>
     public Task<Result<bool>> DeleteAsync(Guid noteId, CancellationToken ct = default) =>
-        WriteAlwaysAsync<bool>(Permission.PrivateNotesViewOwn, async db =>
+        WriteAsync<bool>(Permission.PrivateNotesViewOwn, async db =>
         {
             var note = await db.PrivateNotes.FirstOrDefaultAsync(n => n.Id == noteId && n.DeletedAtUtc == null, ct);
             if (note is null || note.AuthorUserId != UserId)

@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using Avalonia.Threading;
 using Vernuko.Presentation.Pages;
 
 namespace Vernuko.Mobile.Views.Pages;
@@ -33,6 +34,8 @@ public partial class StockToolsView : StokPage
         set => SetValue(CountSummaryProperty, value);
     }
 
+    private bool _hookQueued;
+
     protected override void OnViewModelAttached(object viewModel)
     {
         if (viewModel is StockToolsViewModel vm)
@@ -54,7 +57,21 @@ public partial class StockToolsView : StokPage
         _vm = null;
     }
 
-    private void OnRowsChanged(object? sender, NotifyCollectionChangedEventArgs e) => HookRows();
+    /// <summary>A reload adds the rows one by one: listen to them once when it is done, not once per row.</summary>
+    private void OnRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (_hookQueued)
+        {
+            return;
+        }
+
+        _hookQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _hookQueued = false;
+            HookRows();
+        });
+    }
 
     private void HookRows()
     {

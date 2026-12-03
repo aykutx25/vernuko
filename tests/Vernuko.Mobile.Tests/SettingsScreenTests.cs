@@ -205,6 +205,41 @@ public class SettingsScreenTests
     }
 
     [AvaloniaFact]
+    public async Task The_about_page_names_the_app_store_terms_and_shows_the_component_notices()
+    {
+        BindingErrors.Sink.Take();
+        await using var phone = await Phone.StartAsync(Device.IPhone, BusinessMode.Randevu, "ayarlar-hakkinda");
+        await phone.LoginDemoAsync(BusinessMode.Randevu);
+        await phone.GoAsync("settings");
+        var view = SettingsOnScreen(phone);
+        await OpenAsync(phone, view, "about");
+
+        // The source is AGPL; the app from the App Store is under Apple's terms. (Was: "AGPL koşullarıyla dağıtılır".)
+        var texts = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? string.Empty).ToList();
+        Assert.Contains(texts, t => t.Contains("kaynak kodu açıktır", StringComparison.Ordinal) && t.Contains("AGPL-3.0", StringComparison.Ordinal));
+        Assert.Contains(texts, t => t.Contains("Apple'ın standart kullanım koşullarına", StringComparison.Ordinal));
+        Assert.DoesNotContain(texts, t => t.Contains("koşullarıyla dağıtılır", StringComparison.Ordinal));
+
+        // The notices of the components inside the app can be read in the app. (Was: only a file name in the source code.)
+        var box = Named<Border>(view, "NoticesBox");
+        Assert.False(box.IsVisible);
+        await TapAsync(phone, ButtonWithText(view, "Bileşen bildirimlerini göster"));
+        Assert.True(box.IsEffectivelyVisible);
+        var notices = Named<SelectableTextBlock>(view, "NoticesText").Text ?? string.Empty;
+        foreach (var expected in new[] { "Avalonia 12", "SkiaSharp", "CommunityToolkit.Mvvm", "MIT License", "Apache License", "SIL Open Font License", "HarfBuzz", "Copyright (c) 2011 Google" })
+        {
+            Assert.Contains(expected, notices, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain("|---", notices, StringComparison.Ordinal); // tables are lines on a phone
+        Assert.DoesNotContain("```", notices, StringComparison.Ordinal);
+        phone.Shot("01-bildirimler");
+        await TapAsync(phone, ButtonWithText(view, "Bileşen bildirimlerini gizle"));
+        Assert.False(box.IsVisible);
+        Expect.NoBindingErrors("hakkında");
+    }
+
+    [AvaloniaFact]
     public async Task Section_actions_work_on_the_phone()
     {
         BindingErrors.Sink.Take();
@@ -222,11 +257,13 @@ public class SettingsScreenTests
         sunday.Start = "10:00";
         sunday.End = "16:00";
         await TapAsync(phone, ButtonWithText(view, "Kaydet"));
-        await UntilAsync(phone, () => vm.InfoMessage == "İşletme ayarları kaydedildi.");
+        // The demo business has a lunch break on its working days: saving the hours says they were kept.
+        const string saved = "İşletme ayarları kaydedildi. Gün içindeki aralar (ör. öğle arası) korundu.";
+        await UntilAsync(phone, () => vm.InfoMessage == saved);
 
         // The "Kaydet" button is at the bottom: the result shows in the fixed header, not off-screen at the top.
         Assert.True(Named<Control>(view, "StatusBar").IsEffectivelyVisible);
-        Assert.Equal("İşletme ayarları kaydedildi.", view.StatusText);
+        Assert.Equal(saved, view.StatusText);
         Assert.False(view.StatusIsError);
         phone.Shot("01-saatler-kaydedildi");
         Assert.Equal("Haftada 7 gün · 09:00–19:00", view.Sections.First(s => s.Key == "hours").Detail);

@@ -428,4 +428,22 @@ public class AuditRound3ViewModelTests
         Assert.Single(records.Files);
         Assert.Equal([scan, huge], dialogs.ReleasedFiles);
     }
+
+    [Fact]
+    public async Task The_report_page_says_which_quick_period_its_dates_are()
+    {
+        // The phone marks one of "Bugün / Bu hafta / Bu ay / Geçen ay". The page keeps its dates while the app is open,
+        // so the mark comes from the dates. (Was: always "Bu ay" on coming back, whatever period was shown.)
+        await using var app = await TestApp.CreateAsync();
+        await SignedInAsync(app);
+        var reports = app.Get<ReportsViewModel>();
+        await reports.OnNavigatedToAsync(null);
+        Assert.Equal("month", reports.QuickRange);
+
+        await reports.RangeCommand.ExecuteAsync("lastMonth");
+        Assert.Equal("lastMonth", reports.QuickRange);
+
+        reports.From = reports.From.AddDays(3);
+        Assert.Equal(string.Empty, reports.QuickRange);
+    }
 }

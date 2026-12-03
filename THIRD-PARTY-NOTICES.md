@@ -1,6 +1,6 @@
 # Üçüncü Taraf Bileşen Bildirimleri (Third-Party Notices)
 
-Vernuko, AGPL-3.0 lisansıyla dağıtılır (bkz. `LICENSE`). Program aşağıdaki açık kaynak bileşenleri içerir. Bu bileşenler kendi lisanslarına tabidir; lisansları AGPL-3.0 ile uyumludur (MIT ve Apache-2.0; iPhone ve iPad uygulamasında ayrıca BSD-3-Clause, HarfBuzz lisansı ve SIL Open Font License 1.1).
+Vernuko'nun kaynak kodu AGPL-3.0 lisansıyla yayımlanır (bkz. `LICENSE`); App Store'daki iPhone ve iPad uygulaması Apple'ın standart kullanım koşullarıyla (EULA) dağıtılır. Program aşağıdaki açık kaynak bileşenleri içerir. Bu bileşenler kendi lisanslarına tabidir; lisansları AGPL-3.0 ile uyumludur (MIT ve Apache-2.0; iPhone ve iPad uygulamasında ayrıca BSD-3-Clause, HarfBuzz lisansı ve SIL Open Font License 1.1).
 
 Bu liste `dotnet list src/Vernuko.Desktop package --include-transitive` çıktısından ve paketlerin NuGet bildirimlerinden (`.nuspec`) üretilmiştir. Bağımlılık değiştiğinde yeniden üretilmelidir.
 

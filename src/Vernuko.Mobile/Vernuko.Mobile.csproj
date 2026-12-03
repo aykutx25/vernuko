@@ -14,6 +14,10 @@
     <PackageReference Include="CommunityToolkit.Mvvm" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Shown under Ayarlar › Uygulama hakkında: the components' licenses ask for their notices to come with the app. -->
+    <EmbeddedResource Include="..\..\THIRD-PARTY-NOTICES.md" LogicalName="THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Vernuko.Presentation\Vernuko.Presentation.csproj" />
     <ProjectReference Include="..\Vernuko.Infrastructure\Vernuko.Infrastructure.csproj" />
   </ItemGroup>

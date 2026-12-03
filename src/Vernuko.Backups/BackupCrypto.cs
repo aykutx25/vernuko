@@ -171,7 +171,17 @@ public static class BackupCrypto
             return BackupErrors.WrongKey;
         }
 
-        var noncePrefix = Convert.FromBase64String(header.NoncePrefix);
+        byte[] noncePrefix;
+        try
+        {
+            noncePrefix = Convert.FromBase64String(header.NoncePrefix);
+        }
+        catch (FormatException)
+        {
+            // A damaged header: the same answer as any other damage, not an exception.
+            return BackupErrors.Corrupted;
+        }
+
         if (noncePrefix.Length != NoncePrefixSize || header.ChunkSize is <= 0 or > 16 * 1024 * 1024)
         {
             return BackupErrors.Corrupted;

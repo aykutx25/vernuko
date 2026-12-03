@@ -231,8 +231,10 @@ public partial class AppointmentsView : MobilePage
             _pendingId = null;
             SelectedRow = match;
         }
-        else if (final && _pendingId is null && _vm.Rows.Count > 0)
+        else if (final && _pendingId is null)
         {
+            // Not in the refreshed list any more (moved to another day, filtered out) — also when the list is empty
+            // now: the detail must not keep showing the old time and its buttons.
             ClearSelection();
         }
     }

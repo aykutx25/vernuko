@@ -193,6 +193,8 @@ public sealed class MobileHost : IAsyncDisposable
         await Root.RunMessagingAsync();
         await Root.RunScheduledBackupIfDueAsync();
         await Root.RunLicenseCheckInAsync();
+        // A renewal that could not reach the license server when it arrived (no network): tried again while the app is open.
+        await Services.GetRequiredService<Store.AppStorePending>().DeliverWaitingAsync(timed: true);
     }
 
     public async ValueTask DisposeAsync()

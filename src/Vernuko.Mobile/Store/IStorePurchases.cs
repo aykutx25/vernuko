@@ -16,8 +16,18 @@ public sealed record StoreProduct(string Id, string Title, string Description, s
     public string BuyText => HasFreeTrial ? "Ücretsiz denemeyi başlat" : "Abone ol";
 }
 
-/// <summary>A completed App Store purchase (new, renewed or restored) that still has to be turned into a license.</summary>
-public sealed record StoreTransaction(string ProductId, string TransactionId, string? OriginalTransactionId, bool Restored);
+/// <summary>
+/// A completed App Store purchase (new, renewed or restored) that still has to be turned into a license.
+/// <paramref name="PurchasedAtUtc"/>: when the App Store says it was made (a subscription has one per period).
+/// </summary>
+public sealed record StoreTransaction(string ProductId, string TransactionId, string? OriginalTransactionId, bool Restored, DateTime? PurchasedAtUtc = null);
+
+/// <summary>
+/// What "restore purchases" brought back. <paramref name="Error"/>: the App Store could not be asked (no network, the
+/// Apple Account sign-in failed) — not the same as "nothing was ever bought". <paramref name="Cancelled"/>: the user
+/// closed Apple's sign-in.
+/// </summary>
+public sealed record StoreRestoreResult(IReadOnlyList<StoreTransaction> Transactions, string? Error = null, bool Cancelled = false);
 
 public enum StorePurchaseState
 {
@@ -45,10 +55,10 @@ public interface IStorePurchases
 
     Task<StorePurchaseResult> PurchaseAsync(string productId, CancellationToken ct = default);
 
-    /// <summary>The user's earlier purchases of this app (another device, a reinstall).</summary>
-    Task<IReadOnlyList<StoreTransaction>> RestoreAsync(CancellationToken ct = default);
+    /// <summary>The user's earlier purchases of this app (another device, a reinstall). Needs no payment, so it works with purchases switched off too.</summary>
+    Task<StoreRestoreResult> RestoreAsync(CancellationToken ct = default);
 
-    /// <summary>Tells the App Store the purchase was delivered (the license is on this device).</summary>
+    /// <summary>Tells the App Store this purchase is dealt with: the license is on this device, or it can never become one.</summary>
     void Finish(StoreTransaction transaction);
 
     /// <summary>Purchases delivered outside a purchase call: renewals, approved Ask to Buy, ones interrupted earlier.</summary>

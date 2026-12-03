@@ -137,7 +137,14 @@ public sealed class CustomerRecordsService(AppServiceDeps deps, AttachmentKeySto
             Directory.CreateDirectory(env.AttachmentsDirectory);
             var path = Path.Combine(env.AttachmentsDirectory, file.StoredName);
             var partial = path + ".partial";
-            await File.WriteAllBytesAsync(partial, encrypted, ct);
+            // On disk before the record that points at it is committed: a power cut must not leave a saved record
+            // with an empty file behind it.
+            await using (var stream = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                await stream.WriteAsync(encrypted, ct);
+                stream.Flush(flushToDisk: true);
+            }
+
             File.Move(partial, path);
             db.CustomerFiles.Add(file);
             await Audit.AppendAsync(db, "file.added", "Customer", customerId, $"{CustomerFile.KindName(kind)} eklendi ({file.SizeBytes / 1024} KB)", ct);

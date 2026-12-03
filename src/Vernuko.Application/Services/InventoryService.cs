@@ -226,7 +226,8 @@ public sealed class InventoryService(AppServiceDeps deps) : AppServiceBase(deps)
 
     internal static async Task<IReadOnlyList<ProductDto>> LoadProductsAsync(VernukoDbContext db, bool includeInactive, CancellationToken ct)
     {
-        var products = await db.Products.AsNoTracking().Where(p => includeInactive || p.IsActive).OrderBy(p => p.Name).ToListAsync(ct);
+        // Sorted here, not in SQL: SQLite orders text by bytes, which puts "Çay", "İp" and "Şampuan" after Z.
+        var products = (await db.Products.AsNoTracking().Where(p => includeInactive || p.IsActive).ToListAsync(ct)).OrderBy(p => p.Name, TurkishText.NameOrder).ToList();
         var stock = await db.StockMovements.AsNoTracking().GroupBy(m => m.ProductId).Select(g => new { g.Key, Qty = g.Sum(m => m.QuantityDelta) })
             .ToDictionaryAsync(x => x.Key, x => x.Qty, ct);
         return products.Select(p => ToDto(p, stock.GetValueOrDefault(p.Id))).ToList();

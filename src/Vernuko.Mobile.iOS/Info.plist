@@ -26,6 +26,9 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<!-- "Görüntüyü Kaydet" in the share sheet of an exported photo: without this text iOS closes the app. -->
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Dışa aktardığınız bir fotoğrafı Fotoğraflar'a kaydetmeyi seçtiğinizde kullanılır. Vernuko fotoğraflarınızı okumaz.</string>
 	<key>UIStatusBarStyle</key>
 	<string>UIStatusBarStyleDarkContent</string>
 	<key>UISupportedInterfaceOrientations</key>

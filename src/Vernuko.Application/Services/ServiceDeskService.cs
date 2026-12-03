@@ -126,7 +126,11 @@ public sealed class ServiceDeskService(AppServiceDeps deps, ISecretProtector pro
             var text = $"{ServiceRules.StatusName(from)} → {ServiceRules.StatusName(status)}" + (status == TicketStatus.Unrepairable ? $": {t.UnrepairableReason}" : string.Empty);
             if (notifyCustomer && status is TicketStatus.Ready or TicketStatus.Unrepairable)
             {
-                var why = await messaging.QueueServiceReadyAsync(db, t.CustomerId, t.Number, $"service-ready:{t.Id}:{status}", ct);
+                // One message per time the ticket reaches this state: back to "Onarımda" and ready again tells the
+                // customer again. (With one key per ticket the second was silently dropped and still logged as queued.)
+                var prefix = $"service-ready:{t.Id}:{status}";
+                var earlier = await db.Outbox.AsNoTracking().CountAsync(m => m.IdempotencyKey.StartsWith(prefix), ct);
+                var why = await messaging.QueueServiceReadyAsync(db, t.CustomerId, t.Number, earlier == 0 ? prefix : $"{prefix}:{earlier + 1}", ct);
                 Log(db, t, TicketEventKind.MessageQueued, why is null ? "Müşteriye \"teslime hazır\" SMS'i sıraya alındı." : $"SMS gönderilmedi: {why}");
             }
 
@@ -291,9 +295,25 @@ public sealed class ServiceDeskService(AppServiceDeps deps, ISecretProtector pro
                 return Error.Validation("ticket.payment", "Ödeme tutarı negatif olamaz.");
             }
 
-            if (r.CashMinor + r.CardMinor + r.TransferMinor > 0 && !Session.Has(Permission.PaymentsRecord))
+            var paid = checked(r.CashMinor + r.CardMinor + r.TransferMinor);
+            if (paid > 0 && !Session.Has(Permission.PaymentsRecord))
             {
                 return Error.Forbidden; // the device may be handed over, the money is taken by someone with the cash-desk right
+            }
+
+            if (paid > 0 && t.Status is TicketStatus.Ready or TicketStatus.Unrepairable)
+            {
+                // What the screen shows as "kalan": the amount minus the kapora already taken. More than that would
+                // silently become a credit on the customer's account (typing the full amount and forgetting the kapora).
+                var due = t.AmountDue(t.Status == TicketStatus.Ready);
+                var deposits = await DepositsAsync(db, t, ct);
+                var remaining = Math.Max(0, due - deposits);
+                if (paid > remaining)
+                {
+                    return Error.Validation("ticket.overpaid", $"Alınan ödeme ({new Money(paid)}) kalan tutardan ({new Money(remaining)}) fazla."
+                        + (deposits > 0 ? $" Bu fişe {new Money(deposits)} kapora alınmıştı." : string.Empty)
+                        + " Kalan tutarı girin; müşterinin başka bir borcu için ödeme Kasa sayfasından alınır.");
+                }
             }
 
             var delivered = t.Deliver(r.DeliveredTo, UtcNow);

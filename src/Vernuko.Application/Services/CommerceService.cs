@@ -42,7 +42,8 @@ public sealed class CommerceService(AppServiceDeps deps) : AppServiceBase(deps),
     public Task<Result<IReadOnlyList<SupplierDto>>> GetSuppliersAsync(bool includeInactive = false, CancellationToken ct = default) =>
         ReadAsync<IReadOnlyList<SupplierDto>>(Permission.InventoryView, async db =>
         {
-            var suppliers = await db.Suppliers.AsNoTracking().Where(s => includeInactive || s.IsActive).OrderBy(s => s.Name).ToListAsync(ct);
+            // Sorted here, not in SQL: SQLite orders text by bytes, which puts Çelik, Öztürk and Şahin after Z.
+            var suppliers = (await db.Suppliers.AsNoTracking().Where(s => includeInactive || s.IsActive).ToListAsync(ct)).OrderBy(s => s.Name, TurkishText.NameOrder).ToList();
             // Names for product forms are for everyone with stock access; what is owed to suppliers only for purchasing.
             var balances = SeesSupplierMoney
                 ? await db.SupplierTransactions.AsNoTracking().GroupBy(t => t.SupplierId).Select(g => new { g.Key, Sum = g.Sum(t => t.BalanceEffectMinor) }).ToDictionaryAsync(x => x.Key, x => x.Sum, ct)
@@ -311,8 +312,9 @@ public sealed class CommerceService(AppServiceDeps deps) : AppServiceBase(deps),
             var q = db.Sales.AsNoTracking().Where(s => s.OccurredAtUtc >= start && s.OccurredAtUtc < end);
             if (!string.IsNullOrWhiteSpace(search))
             {
-                var t = search.Trim();
-                q = q.Where(s => s.Number.Contains(t));
+                // LIKE, not Contains: SQLite's instr() is case-sensitive, so "sf-2026" did not find "SF-2026-000012".
+                var pattern = "%" + search.Trim() + "%";
+                q = q.Where(s => EF.Functions.Like(s.Number, pattern));
             }
 
             var sales = await q.OrderByDescending(s => s.OccurredAtUtc).Take(1000).Select(s => new { s.Id, s.Number, s.Kind, s.OccurredAtUtc, s.CustomerId, s.TotalMinor, s.OnAccountMinor, Items = s.Lines.Sum(l => l.Quantity) }).ToListAsync(ct);

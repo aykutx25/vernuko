@@ -11,6 +11,12 @@ public static class TurkishText
 {
     public static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("tr-TR");
 
+    /// <summary>
+    /// Alphabetical order as a Turkish reader expects it (Ç after C, İ after I, Ş after S…), ignoring case. The
+    /// database sorts text by bytes, which puts every name that starts with Ç, İ, Ö, Ş or Ü after Z.
+    /// </summary>
+    public static readonly StringComparer NameOrder = StringComparer.Create(Culture, ignoreCase: true);
+
     public static string ToSearchKey(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))

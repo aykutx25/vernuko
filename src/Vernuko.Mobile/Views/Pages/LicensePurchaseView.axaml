@@ -38,7 +38,7 @@
                     <Button Classes="ghost" Content="Gizlilik politikası" Command="{Binding OpenPrivacyPolicyCommand}" Padding="0,8" Margin="0,0,16,0" IsVisible="{Binding HasPrivacyPolicy}" />
                     <Button Classes="ghost" Content="Aboneliği yönet" Command="{Binding ManageSubscriptionCommand}" Padding="0,8" />
                 </WrapPanel>
-                <Button Content="Satın alımları geri yükle" Command="{Binding RestoreCommand}" HorizontalAlignment="Stretch" IsVisible="{Binding CanBuy}" />
+                <Button Content="Satın alımları geri yükle" Command="{Binding RestoreCommand}" HorizontalAlignment="Stretch" IsVisible="{Binding CanRestore}" />
             </StackPanel>
         </Border>
 

@@ -122,6 +122,32 @@ public class AuditRound3PhoneTests
         Assert.Empty(phone.MissingScreens());
     }
 
+    [AvaloniaFact]
+    public async Task The_product_list_is_filtered_once_per_reload_and_exports_stay_out_of_the_device_backup()
+    {
+        await using var phone = await Phone.StartAsync(Device.IPhone, BusinessMode.Stok, "denetim-stok");
+        await phone.LoginDemoAsync(BusinessMode.Stok);
+        await phone.GoAsync("inventory");
+        var vm = Assert.IsType<Presentation.Pages.InventoryViewModel>(phone.Shell.CurrentPage);
+        var view = Screen.Page<Views.Pages.InventoryView>(phone);
+        Assert.True(vm.Products.Count >= 5);
+        Assert.Equal(vm.Products.Count, view.VisibleProducts.Count);
+
+        // A reload adds the products one by one. (Was: the visible list was emptied and rebuilt after each of them —
+        // n·(n+1)/2 rows for n products, a frozen screen after every save in a shop with a few thousand.)
+        var changes = 0;
+        view.VisibleProducts.CollectionChanged += (_, _) => changes++;
+        await vm.OnNavigatedToAsync(null);
+        await phone.SettleAsync();
+        Assert.Equal(vm.Products.Count, view.VisibleProducts.Count);
+        Assert.InRange(changes, 0, vm.Products.Count + 1);
+
+        // An export is a plain file in the Files app's Vernuko folder: that folder is kept out of the iCloud device backup.
+        var path = await phone.Host.Dialogs.PickSaveFileAsync("Dışa aktar", "urunler.csv", "CSV dosyası|*.csv");
+        Assert.NotNull(path);
+        Assert.Contains(phone.Host.Dialogs.ExportDirectory, phone.Platform.ExcludedFromBackup);
+    }
+
     private static List<string> Imports(string temp) =>
         Directory.Exists(temp) ? Directory.EnumerateDirectories(temp, "import-*").ToList() : [];
 

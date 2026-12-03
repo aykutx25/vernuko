@@ -132,8 +132,11 @@ public sealed class LocalFolderBackupTarget : IBackupTarget
         }
     }
 
-    /// <summary>Removes leftovers of interrupted writes.</summary>
-    public int CleanupPartialFiles()
+    /// <summary>
+    /// Removes leftovers of this installation's interrupted writes. Another installation's file is left alone: in a
+    /// folder two branches share (one OneDrive account, a NAS) it may be a backup that is being written right now.
+    /// </summary>
+    public int CleanupPartialFiles(Guid installationId)
     {
         if (!Directory.Exists(Folder))
         {
@@ -143,6 +146,11 @@ public sealed class LocalFolderBackupTarget : IBackupTarget
         var count = 0;
         foreach (var f in Directory.EnumerateFiles(Folder, "*" + Extension + PartialSuffix))
         {
+            if (!BackupNaming.BelongsTo(Path.GetFileName(f)[..^PartialSuffix.Length], installationId))
+            {
+                continue;
+            }
+
             File.Delete(f);
             count++;
         }

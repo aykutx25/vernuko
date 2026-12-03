@@ -245,10 +245,23 @@ public sealed partial class MobileDialogService(IMobilePlatform platform, IAppEn
         }
     }
 
-    /// <summary>Saved into the Files app's Vernuko folder; the share sheet then offers iCloud Drive, Google Drive, mail…</summary>
+    /// <summary>
+    /// Saved into the Files app's Vernuko folder; the share sheet then offers iCloud Drive, Google Drive, mail…
+    /// Exports are not encrypted (a customer list, a customer's photo): the folder stays out of the device's iCloud
+    /// backup, so such a file leaves the device only where the user sends it.
+    /// </summary>
     public Task<string?> PickSaveFileAsync(string title, string defaultFileName, string filter)
     {
         Directory.CreateDirectory(ExportDirectory);
+        try
+        {
+            platform.ExcludeFromDeviceBackup(ExportDirectory);
+        }
+        catch (IOException)
+        {
+            // The export itself is what the user asked for; it goes on.
+        }
+
         var name = SafeFileName(defaultFileName);
         var path = Path.Combine(ExportDirectory, name);
         for (var i = 2; File.Exists(path); i++)

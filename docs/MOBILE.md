@@ -2,7 +2,7 @@
 
 Tek uygulama iPhone'da ve iPad'de çalışır. Windows'taki gibi üç programdır; hangisinin açılacağını kurulumda seçilen işletme türü belirler: Vernuko Randevu, Vernuko Stok, Vernuko Teknik Servis.
 
-> **Durum (0.17.0):** iOS simülatöründe (iPhone ve iPad) çalışıyor. App Store içi satın alma yazıldı; sahte bir mağaza ve Apple'ın yerine geçen bir test sunucusuyla denendi. Gerçek bir cihazda, gerçek bir satın almayla ve App Store'da henüz yok. Ayrıntı: "App Store'a çıkmadan önce".
+> **Durum (0.17.1):** iOS simülatöründe (iPhone ve iPad) çalışıyor. App Store içi satın alma yazıldı; sahte bir mağaza ve Apple'ın yerine geçen bir test sunucusuyla denendi. Gerçek bir cihazda, gerçek bir satın almayla ve App Store'da henüz yok. Ayrıntı: "App Store'a çıkmadan önce".
 
 ## Veriler nerede?
 
@@ -14,6 +14,9 @@ Tek uygulama iPhone'da ve iPad'de çalışır. Windows'taki gibi üç programdı
   - Yeni cihazda kurulum sihirbazının ilk adımında **Yedekten geri yükle** seçilir.
   - Var olan kurulumda Ayarlar › Yedekleme'den yapılır.
   - Dosya, iOS belge seçicisiyle iCloud Drive'dan, Google Drive'dan ya da cihazdan seçilir. Kurtarma anahtarı gerekir.
+- **Uygulama hakkında (0.17.1).** Ayarlar › Uygulama hakkında, kaynak kodunun AGPL-3.0 ile yayımlandığını, App Store'dan inen uygulamanın Apple'ın standart kullanım koşullarına bağlı olduğunu söyler ve uygulamanın içindeki açık kaynak bileşenlerin telif ve lisans bildirimlerini gösterir (`THIRD-PARTY-NOTICES.md` uygulamaya gömülüdür). Ayrıntı: [LICENSING.md](LICENSING.md).
+- **Boşta kilit (0.17.1).** İşletme ayarındaki "otomatik kilit" süresi telefonda da geçerlidir: süre boyunca dokunulmazsa ya da uygulama arka plandan o süreden sonra dönerse kilit ekranı gelir.
+- **Dışa aktarılan dosyalar ve seçilen dosyalar.** Dışa aktarılan dosyalar (CSV, fotoğraf) Dosyalar'da *Vernuko › Dışa aktarılanlar* altında durur ve cihazın iCloud yedeğine girmez. Belge seçiciyle seçilen dosyanın geçici kopyası iş biter bitmez silinir.
 - **Anahtarlar Keychain'de.** Yedek anahtarını koruyan anahtar ve SMS/WhatsApp sağlayıcı anahtarları iOS Keychain'de tutulur ("yalnızca bu cihaz, ilk kilit açıldıktan sonra"). Windows'ta aynı işi DPAPI yapar.
 - **KVKK:** Yedeğin iCloud Drive'a ya da Google Drive'a kopyalanması, şifreli de olsa verinin yurt dışındaki bir sunucuya gitmesi demektir. Bu karar işletmenindir ve aydınlatma metninde yer almalıdır; hukuki değerlendirme için avukata danışın. Uygulama bunu kendiliğinden yapmaz; kullanıcı paylaş düğmesine basar.
 
@@ -48,7 +51,7 @@ Windows'taki ekran mantığı (view model'ler) aynen kullanılır; yalnızca gö
 - **Fotoğraf yalnızca dosya olarak eklenir.** Belge seçiciyle eklenir; kamera ve Fotoğraflar arşivinden doğrudan ekleme yok.
 - **Otomatik hatırlatma yalnızca uygulama açıkken gönderilir.** iOS uygulamaları arka planda sürekli çalıştırmaz. Hatırlatmalar ve günlük yedek uygulama açıkken 5 dakikada bir denetlenir.
 - **Cihazlar arası eşitleme yok.** Her cihazın verisi kendinedir. Bir cihazdan ötekine geçmek için yedek alınır ve geri yüklenir. iPad'in dükkândaki Windows ana bilgisayarına Wi-Fi ile bağlanması sonraki adımdır.
-- **Aboneliğin iadesi ve uygulama kapalıyken yenilenmesi sunucuya hemen bildirilmez.** App Store Server Notifications henüz yok. Yenileme, uygulama bir sonraki açılışta yeni işlemi gönderince işlenir. İade de ancak o işlem yeniden gönderilince görülür.
+- **App Store Server Notifications yok.** Onun yerine lisans sunucusu (eklenti 1.5.1), lisans yenilenirken Apple'a aboneliğin son durumunu sorar (lisans başına en çok günde bir kez): iade lisansı durdurur, uygulama kapalıyken olan yenileme süreyi uzatır. İade edilen lisansın cihazdaki son belgesi, yenileme süresi ve çevrimdışı pay dolana kadar (en çok yaklaşık 21 gün) çalışabilir.
 
 ## Satın alma (App Store)
 
@@ -60,8 +63,10 @@ Apple, iPhone/iPad'de lisansın uygulama içinden satılmasını şart koşar (k
    - Lisans Apple'daki dönem sonunda biter; her lisanstaki 7 günlük çevrimdışı payı da vardır.
    - Bir abonelik iki cihazda kullanılabilir: bir iPhone ve bir iPad.
 4. **Satın almanın kapanması:** Uygulama satın almayı App Store'da ancak lisans gelince kapatır. Ağ yoksa ya da sunucuya ulaşılamazsa Apple satın almayı bir sonraki açılışta yeniden verir; ödenmiş bir satın alma kaybolmaz.
-5. **Yenileme:** Apple yıllık yenilemeyi uygulama açılırken teslim eder. Henüz kimse giriş yapmamışsa yenileme bekletilir. Lisansı yönetme yetkisi olan kullanıcı (işletme sahibi) girince işlenir ve aynı lisans uzar.
-6. **Satın alımları geri yükle:** Yeni cihazda ya da yeniden kurulumda kullanılır. Bu programın en son satın alması alınır.
+5. **Yenileme:** Apple yıllık yenilemeyi uygulama açılırken teslim eder. Yenileme, kimin oturum açtığına bakılmadan (hiç kimse girmemiş olsa da) hemen işlenir ve aynı lisans uzar: para zaten ödenmiştir (0.17.1; önceden işletme sahibinin girmesi beklenirdi). Sunucuya ulaşılamazsa uygulama açıkken 30 dakikada bir yeniden denenir.
+   - Sunucunun kesin olarak reddettiği işlem (süresi dolmuş, iade edilmiş, başka programa ya da başka uygulamaya ait, lisansı sona ermiş) App Store'da kapatılır; her açılışta yeniden sorulmaz.
+   - Kullanıcının kendi başlattığı satın alma ve geri yükleme için lisansı yönetme yetkisi yine gerekir.
+6. **Satın alımları geri yükle:** Yeni cihazda ya da yeniden kurulumda kullanılır. Bu programın dönemleri en yeniden eskiye denenir. "Satın alma bulunamadı" ile "App Store'dan alınamadı" (ağ, Apple Hesabı oturumu) ayrı mesajlardır. Düğme, satın alma kapalı olsa da (ör. ürünler App Store'dan gelmediğinde) görünür.
 7. **Lisans anahtarı:** Windows için ya da sitemizden alınmış bir lisansın anahtarı da girilebilir. Apple, aynı lisans uygulama içinde de satıldığı sürece buna izin verir (kural 3.1.3(b)). Uygulamada dış satın alma bağlantısı yoktur.
 
 **Deneme: 7 gün, App Store'un ücretsiz deneme teklifiyle.** Apple, abonelikli uygulamalarda ücretsiz denemenin uygulamanın kendi sayacıyla değil, aboneliğin "introductory offer"ıyla verilmesini istiyor (kural 3.1.1, 3.1.2). Bu yüzden:
@@ -148,10 +153,10 @@ Rapor `Documents/vernuko-self-check.json` dosyasına yazılır. CI'da `vernuko-i
 ## Ne denendi (2026-12-02)
 
 - **App Store satın alması:**
-  - Uygulama tarafı sahte bir mağazayla denendi (7 test; abonelik yokken salt-okunur açılış ve ücretsiz denemenin gösterimi dahil): satın alma, sunucu hatasında satın almanın açık kalması, onay bekleyen, vazgeçilen, geri yükleme, girişten önce gelen yenileme, mağazası olmayan cihaz.
+  - Uygulama tarafı sahte bir mağazayla denendi (9 test; abonelik yokken salt-okunur açılış ve ücretsiz denemenin gösterimi dahil): satın alma, sunucu hatasında satın almanın açık kalması, onay bekleyen, vazgeçilen, geri yükleme (bütün dönemler, App Store hatası), sahibi beklemeden işlenen yenileme, sunucunun kesin reddi, mağazası olmayan cihaz.
   - Uçtan uca test: uygulamanın lisans istemcisi, eklentinin PHP sunucusu ve Apple gibi imzalayan sahte bir Apple sunucusuyla çalıştırıldı. Satın alma, aynı işlemin yeniden gönderilmesi, yıllık yenileme, başka programın satın alması, başka uygulamanın satın alması ve bilinmeyen işlem beklendiği gibi sonuçlandı.
-  - Eklentinin PHP testleri: 82 kontrol.
-- **Linux, ekran testleri:** 78 test geçti. Sayfaların hepsi, randevu oluşturma ve taşıma, satış ve iade, alış, sayım, servis fişi işlemleri, müşteri kartı, ödeme ve paket satışı pencereleri, ayarların her bölümü ve yedek alıp paylaşma iPhone ve iPad boyutunda çalıştırıldı. Ekran görüntülerine tek tek bakıldı.
+  - Eklentinin PHP testleri: 139 kontrol (1.5.1).
+- **Linux, ekran testleri:** 85 test geçti (0.17.1). Sayfaların hepsi, randevu oluşturma ve taşıma, satış ve iade, alış, sayım, servis fişi işlemleri, müşteri kartı, ödeme ve paket satışı pencereleri, ayarların her bölümü ve yedek alıp paylaşma iPhone ve iPad boyutunda çalıştırıldı. Ekran görüntülerine tek tek bakıldı.
 - **iOS simülatörü** (GitHub macOS, Xcode 26.6, iOS 26.5; iPhone 17 ve iPad Air 11 inç):
   - Öz-denetim iki cihazda da 8/8 adım geçti.
   - Üç demonun giriş ekranı ve sayfaları gerçek iOS çiziminde açıldı: randevular, müşteriler, satış, ürünler, servis fişleri, ayarlar.
@@ -228,7 +233,7 @@ Her çalıştırmada derleme numarası kendiliğinden artar.
 - App Store Connect'te abonelik ürünleri oluşturulmuş olmalı ("Satın alma (App Store)").
 - In-App Purchase anahtarı lisans sunucusunun `wp-config.php` dosyasına girilmiş olmalı.
 
-TestFlight'taki satın almalar ücretsizdir (sandbox). Lisans kısa sürer; bu beklenen davranış.
+TestFlight'taki satın almalar ücretsizdir (sandbox). Lisans kısa sürer (Apple'ın sandbox dönemi + 24 saat; eklenti 1.5.1) ve yönetim listesinde "Sandbox" olarak görünür; bu beklenen davranış.
 
 ## App Store'a çıkmadan önce
 

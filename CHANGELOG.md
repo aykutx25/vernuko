@@ -2,6 +2,94 @@
 
 Biçim: [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/). Sürümleme: [SemVer](https://semver.org/lang/tr/).
 
+## [0.17.1] — 2026-12-03 — Genel denetim: hata ve güvenlik düzeltmeleri
+
+Projenin tamamı (Windows programı, iPhone/iPad uygulaması, lisans eklentisi, derleme işleri) altı ayrı denetimle tarandı. Bulguların her biri kodda doğrulandı; düzeltilenlerin çoğuna, düzeltme olmadan başarısız olan bir regresyon testi yazıldı. Yeni özellik yok.
+
+### Düzeltmeler — bütün sürümler
+- **Kilit ekranı:** kilit ekranında oturum sona erince (çok sayıda yanlış parola, hesabın kapatılması) açık sayfa kilidin arkasında görünür kalıyordu. Artık aynı adımda giriş ekranına dönülür.
+- **"Kaydet" ikinci bir kayıt açıyordu:** Hizmetler, Prim kuralları, Onam formları ve Ürünler'de liste yenilenince ya da kritik stok süzgeci açılınca "Kaydet" düzenlenen kaydı güncellemek yerine kopyasını oluşturuyordu.
+- **Okunamayan tutar 0 sayılıyordu:** Satış, İade, Mal kabul ve Sayım'da okunamayan tutar ve adetler artık mesajla durur. Çok büyük bir sayı (ör. fiyat alanına okutulan barkod) hata yerine "Tutar çok büyük" mesajı verir.
+- **İade:** iadeden sonra satış yeniden yüklenir; ikinci dokunuş ikinci bir iade oluşturmaz.
+- **Randevu:** taşıma sırasında düzenlenen not ve görüşme bağlantısı kaydedilir; süren (Başladı) bir randevu iptal edilebilir.
+- **Çalışma saatleri:** bir günün saatini değiştirmek öğle arasını silmiyor.
+- **Ters kayıt:** ürün satışının ters kaydı malı ve primi geri alır; hediye kartı satışının ters kaydı kartı iptal eder (kart kullanıldıysa reddedilir); Stok satış/iade satırları ters kayıt yerine iade akışına yönlendirir.
+- **Teknik Servis:**
+  - İade edilen kapora fişte sayılmaya devam ediyordu.
+  - Onarılmadan teslim edilen fişteki parçalar stoğa geri dönmüyordu.
+  - Yazılan Tespit / Yapılan işlem / Teslim alan alanları başka bir düğmeye basınca siliniyordu.
+  - Cihaz şifresi başka bilgisayara geri yüklemeden sonra okunamıyordu; artık kurtarma anahtarıyla açılır ve salt-okunur modda da görülebilir.
+  - **Teslimde kalan tutardan fazla ödeme reddedilir.** Tam tutar yazılıp kapora unutulunca fazlası müşterinin hesabına sessizce alacak yazılıyordu.
+  - Cihaz ikinci kez "Hazır" yapıldığında müşteriye mesaj yeniden gider (ilk mesajın anahtarı ikinciyi yutuyordu).
+- **Arama ve sıralama:** servis fişi ve satış numarası araması büyük/küçük harfe bakmaz. Müşteri, ürün ve tedarikçi listeleri Türkçe alfabe sırasındadır (Ç, İ, Ö, Ş, Ü ile başlayanlar Z'den sonra geliyordu; çok müşterili işletmede ilk sayfada hiç görünmüyorlardı).
+- **Rapor:** "Toplam açık bakiye" müşterilerin borçlarının toplamıdır; bir müşterinin alacağı (kapora) başka müşterinin borcundan düşülmez. Borçlu listesiyle aynı sonucu verir.
+- **Gün sonu:** kartta, tutarların satış ve iade fişlerinden geldiği, sonradan alınan veresiye ödemelerinin ve kaporaların Kasa sayfasında olduğu yazıyor (rakamlar değişmedi).
+- **Yedek:**
+  - Geri yüklemede dosya kopyalama yarıda kalırsa önceki müşteri dosyaları yerine konur; yedek, diskte eksik olan müşteri dosyalarının sayısını bildirir.
+  - Windows hesabı saklanan anahtarları açamadığında kurtarma anahtarı yedekleri, dosyaları ve gizli notları yeniden açar.
+  - Başlığı bozuk yedek "bozuk" mesajı verir (hata ile kapanmaz).
+  - Ortak bir yedek klasöründe (aynı OneDrive, NAS) başka kurulumun yazmakta olduğu yedek silinmez.
+- **Lisans:**
+  - Deneme başlangıç kaydı silinince deneme sonsuza uzuyordu.
+  - Açık bırakılan program lisansın bittiğini fark etmiyordu.
+  - Sunucunun boş yanıtı (ara sunucu sayfası) denemeyi bitiriyor ya da programı düşürüyordu.
+- **Gizli not** salt-okunur lisans modunda silinemez (diğer silme işlemleri gibi).
+
+### Düzeltmeler — Windows
+- Açılışta hata olursa program sessizce kapanmak yerine mesaj gösterir; açılamayan eşleştirme dosyası ne yapılacağıyla birlikte bildirilir.
+
+### Düzeltmeler — iPhone ve iPad
+- **Boşta kilit:** işletme ayarındaki süre dolunca telefon da kendini kilitler (Windows'taki gibi); arka plandan dönüşte hemen denetlenir.
+- **Uygulamanın kapanması:** okunamayan dosya (iCloud'dan inmemiş, sağlayıcı hatası) ve hiçbir ekranın yakalamadığı hatalar artık mesajdır; uygulama açık kalır.
+- **Seçilen dosyanın kopyası:** şifresiz geçici kopya iş biter bitmez silinir; boyut kopyalamadan önce denetlenir.
+- **Yedek klasörü:** Windows'tan geri yüklenen yedekle gelen klasör yolu telefonda yedeklemeyi kalıcı olarak bozuyordu; telefonda yedekler her zaman uygulamanın kendi klasörüne yazılır.
+- **App Store aboneliği:**
+  - Yenileme, lisansı yönetme yetkisi olan kullanıcının girmesini beklemez (para zaten ödenmiştir); sunucuya ulaşılamazsa uygulama açıkken 30 dakikada bir yeniden denenir.
+  - Sunucunun kesin olarak reddettiği işlem (süresi dolmuş, iade edilmiş, başka programa ait) kapatılır; her açılışta yeniden sorulmaz ve "sonra yeniden denenecek" denmez.
+  - "Satın alımları geri yükle": App Store hatası ile "satın alma bulunamadı" ayrı mesajlardır; bütün dönemler en yeniden eskiye denenir.
+- **Paylaşım sayfası:** dışa aktarılan fotoğrafta "Görüntüyü Kaydet" uygulamayı kapatıyordu (eksik izin metni); paylaşım sayfasını seçim yapmadan kapatmak hata sayılmıyor.
+- **Dışa aktarılan dosyalar** cihazın iCloud yedeğine girmez.
+- **Küçük düzeltmeler:** reddedilen rol değişikliğinde kutu eski role döner; rapor sayfası hangi dönemi gösterdiğini doğru işaretler; boşalan günde eski randevu ayrıntısı kalmaz; ürün listesi her yenilemede bir kez süzülür.
+- **Uygulama hakkında:** metin düzeltildi (kaynak kodu AGPL-3.0 ile yayımlanır; App Store'dan inen uygulama Apple'ın standart kullanım koşullarına bağlıdır). Bileşenlerin telif ve lisans bildirimleri artık uygulamanın içinden okunabilir.
+
+### Düzeltmeler — derleme işleri
+- `release.yml`, lisans anahtarı olmayan bir derlemeyi yayımlamaz (böyle bir güncelleme bütün müşterileri salt-okunur moda düşürürdü). Bilerek anahtarsız derleme için depo değişkeni: `VERNUKO_RELEASE_WITHOUT_LICENSE_KEYS=true`.
+- `ios-testflight.yml` lisans anahtarlarını denetler, günlükte sertifika sahibinin adını ve profil adını maskeler, imza dosyalarını her durumda siler; derleme numarası yeniden çalıştırmada çakışmaz.
+
+### Bilerek değiştirilmeyenler
+- İade tutarı, satışta ödenenle sınırlanmadı: veresiye sonradan Kasa'dan ödenmiş olabilir; sınır doğru iadeleri de engellerdi.
+- Aynı ürünün iki cihazda aynı anda kaydedilmesi (son kaydeden kazanır) ve elle stok girişinin yanıt kaybolunca yinelenmesi: nadir, çoklu bilgisayara özgü durumlar; sürüm numaralı kayıt gerektirir.
+- App Store işlem numarasının imzalı fiş (JWS) yerine düz numara olarak gönderilmesi: sunucu numarayı Apple'a doğrulatıyor; cihaz sayısı sınırı kötüye kullanımı sınırlar.
+
+### Denenmeyenler
+- iPhone/iPad'e özgü dosyalardaki değişiklikler (StoreKit, paylaşım sayfası, `Info.plist`) bu ortamda çalıştırılamaz; yalnızca GitHub'daki macOS işinde derlenir. Gerçek cihazda ve gerçek satın almayla denenmedi.
+- `release.yml` ve `ios-testflight.yml` değişiklikleri çalıştırılmadı (etiket ve Apple hesabı gerekir).
+
+## Lisans eklentisi 1.5.1 — 2026-12-03 — Güvenlik ve ödeme düzeltmeleri
+
+### Düzeltmeler
+- **App Store iadesi lisansı durdurur.** Uygulama yeni işlem göndermese de sunucu, lisans yenilenirken (`v1/refresh`) Apple'a aboneliğin son durumunu sorar (Get All Subscription Statuses; lisans başına en çok 24 saatte bir). İade lisansı bitirir, uygulama kapalıyken olan yenileme süreyi uzatır, abonelik başka bir programa geçtiyse bırakılan programın lisansı biter. Apple'a ulaşılamazsa hiçbir şey değişmez.
+  - Kalan pay: iade edilen lisansın cihazdaki son imzalı belgesi, yenileme süresi ve çevrimdışı pay dolana kadar (en çok yaklaşık 21 gün) çalışabilir.
+- **Ödenmiş sipariş silinebiliyordu.** Ödemesi başlatılmış siparişler 3 gün yerine 30 gün saklanır; günlük iş (WP-Cron) iyzico'ya sonucu sorar. Sağlayıcının onayladığı ama siteye kaydedilemeyen ödeme siparişler sayfasında kırmızı kutuda gösterilir ve yöneticiye bir kez e-posta gider.
+- **Cihaz değişikliği sınırı:** bir lisans 30 gün içinde en çok `max(3, cihaz sayısı × 3)` kez yeni cihazda etkinleşir (kaldır/etkinleştir sırasıyla tek lisansın birçok cihazda kullanılmasına karşı). Yönetimde "Cihaz sınırını sıfırla" düğmesi var. Yeni hata kodu: 409 `license.device_limit`.
+- **App Store abonesi cihaz değiştirince kilitli kalıyordu:** 21 gündür görülmeyen cihazın yeri kendiliğinden boşalır (yalnızca App Store lisanslarında).
+- **Sandbox satın almaları** (App Review, TestFlight) 7 gün yerine Apple'ın dönemi + 24 saat geçerlidir ve yönetim listesinde "Sandbox" olarak işaretlenir.
+- **İade/iptal edilmiş lisans** yenileme satın alınarak geri açılamaz (ödeme alınmadan reddedilir; dış satışta 409 `grant.cancelled`). İade edilen yenileme 7 gün bırakmaz.
+- **Ödeme sağlayıcı anahtarları:** boş ya da örnek satırdan kalma değerlerle (`...`, `your-api-key`) sağlayıcı kapalı sayılır; yönetimde uyarı çıkar.
+- **Test anahtarları canlı sitede etkisiz:** `VERNUKO_APPSTORE_API_BASE` ve `VERNUKO_APPSTORE_ROOT_CA` yalnızca `VERNUKO_APPSTORE_TEST_MODE` açıkken okunur; okunamayan sandbox ayarı kapalı sayılır; yönetim sayfası uyarır.
+- **iyzico dönüş adresi** hız sınırlıdır ve yalnızca bekleyen iyzico siparişi için iyzico'ya sorar. Ödenen tutar olarak `paidPrice` karşılaştırılır.
+- **Beklenmeyen hatalar** (ör. veritabanı) PHP hatası yerine 500 `server.error` yanıtı verir; günlüğe yalnızca hatanın yeri yazılır.
+- **"Yenile" düğmesi** lisans anahtarını adres çubuğuna yazmaz (POST).
+
+### Değişenler
+- Veritabanı sürümü 1.5.1: `licenses.store_checked_at`, `licenses.sandbox`, `orders.checked_at`. Güncelleme kendiliğinden yapılır.
+- Günlük WP-Cron işi: `vernuko_license_housekeeping`.
+- **Testler:** `core-test.php` 73, `sales-test.php` 119, `appstore-test.php` 139 kontrol.
+
+### Denenmeyenler
+- Gerçek Apple, iyzico ve PayTR hesaplarıyla; gerçek bir WordPress kurulumunda (WP-Cron, e-posta, MySQL üzerinde tablo güncellemesi). Testler SQLite ve sahte sağlayıcılarla çalışır.
+- Gerçek siteye karşı çalışan isteğe bağlı test (`VERNUKO_WP_KEY`) her çalıştırmada bir cihaz değişikliği hakkı kullanır.
+
 ## [0.17.0] — 2026-12-02 — iPhone ve iPad uygulaması
 
 ### Eklenenler
@@ -33,7 +121,7 @@ Biçim: [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/). Sürümleme: [
 - **Yedek:** aynı saniyede iki yedek alınınca (ör. kurulumdan hemen sonra günlük yedek, ardından "Şimdi yedekle") saklama kuralı az önce yazılan yedeği silebiliyordu. Artık yeni yazılan yedek hiç silinmez; bulut klasörü kopyası için de aynı kural geçerli. Windows'u da etkiliyordu; regresyon testi var.
 
 ### Telefonda henüz olmayanlar
-Yazdırma, kamerayla barkod, kameradan fotoğraf, arka planda hatırlatma, cihazlar arası eşitleme, App Store Server Notifications (iade ve kapalıyken yenileme hemen bildirilmez). Gerçek cihazda ve TestFlight'ta denenmedi.
+Yazdırma, kamerayla barkod, kameradan fotoğraf, arka planda hatırlatma, cihazlar arası eşitleme, App Store Server Notifications (0.17.1 / eklenti 1.5.1: iade ve kapalıyken yenileme, lisans yenilenirken Apple'a sorularak en geç bir gün içinde görülür). Gerçek cihazda ve TestFlight'ta denenmedi.
 
 ## Lisans eklentisi 1.5.0 — 2026-12-02 — App Store satın almaları
 
@@ -52,7 +140,7 @@ Yazdırma, kamerayla barkod, kameradan fotoğraf, arka planda hatırlatma, cihaz
 - **Testler:** `tests/appstore-test.php` (82 kontrol, CI'da). `tests/dev-server.php` App Store ayarlarını `VK_APPSTORE_*` ortam değişkenlerinden alır. `tests/fake-apple-server.php` uçtan uca testler için sahte Apple sunucusudur.
 
 ### Henüz yok
-- App Store Server Notifications: uygulama kapalıyken olan iade ve yenilemeler, uygulama işlemi bir sonraki gönderişinde görülür.
+- App Store Server Notifications: uygulama kapalıyken olan iade ve yenilemeler, uygulama işlemi bir sonraki gönderişinde görülür. (1.5.1'de değişti: sunucu Apple'a kendisi sorar.)
 - Gerçek bir App Store satın almasıyla denenmedi.
 
 ## Satış sitesi (tema 1.3.1)

@@ -77,6 +77,12 @@ public readonly record struct Money(long Minor, string Currency = "TRY")
             return Error.Validation("money.precision", "Tutar en fazla iki ondalık basamak içerebilir.");
         }
 
+        if (value > long.MaxValue / 100m)
+        {
+            // Far beyond any real amount (a barcode scanned into a price field): refused, not an overflow error.
+            return Error.Validation("money.too_large", "Tutar çok büyük. Yazdığınız değeri kontrol edin.");
+        }
+
         return FromMajor(value, currency);
     }
 

@@ -47,7 +47,8 @@ public sealed class IosPlatform : IMobilePlatform
             }
 
             var sheet = new UIActivityViewController([NSUrl.FromFilename(path)], null);
-            sheet.CompletionWithItemsHandler = (_, completed, _, _) => done.TrySetResult(completed);
+            // Shown is what counts: closing the sheet without choosing anything is the user's choice, not a failure.
+            sheet.CompletionWithItemsHandler = (_, completed, _, error) => done.TrySetResult(completed || error is null);
             if (sheet.PopoverPresentationController is { } popover)
             {
                 // iPad: the sheet is a popover in the middle of the screen.

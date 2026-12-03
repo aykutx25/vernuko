@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Vernuko.Application;
 using Vernuko.Presentation.Pages;
 
@@ -73,6 +74,8 @@ public partial class InventoryView : StokPage
     /// <summary>The view model's products that match <see cref="SearchText"/>.</summary>
     public ObservableCollection<ProductDto> VisibleProducts { get; } = [];
 
+    private bool _refilterQueued;
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
@@ -124,7 +127,25 @@ public partial class InventoryView : StokPage
         }
     }
 
-    private void OnProductsChanged(object? sender, NotifyCollectionChangedEventArgs e) => Refilter();
+    /// <summary>
+    /// A reload empties the list and adds the products one by one. Filtering on each of them rebuilt the visible list
+    /// once per product — with a few thousand products that is millions of rows and a frozen screen after every save
+    /// or stock entry. Once, when the reload is done.
+    /// </summary>
+    private void OnProductsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (_refilterQueued)
+        {
+            return;
+        }
+
+        _refilterQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _refilterQueued = false;
+            Refilter();
+        });
+    }
 
     private void Refilter()
     {

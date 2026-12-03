@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Data.Converters;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -613,11 +614,29 @@ public partial class SettingsView : MobilePage
 
     private async void OnUserRoleChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (_vm is { } vm && sender is ComboBox { DataContext: UserSummary user, SelectedItem: Option<SystemRole> role } && role.Value != user.Role)
+        if (_vm is { } vm && sender is ComboBox { DataContext: UserSummary user, SelectedItem: Option<SystemRole> role } box && role.Value != user.Role)
         {
             await vm.ChangeUserRoleCommand.ExecuteAsync(new object[] { user, role });
-            vm.SelectedUser = vm.Users.FirstOrDefault(u => u.Id == user.Id);
+            var saved = vm.Users.FirstOrDefault(u => u.Id == user.Id);
+            vm.SelectedUser = saved;
+            if (saved is not null && saved.Role != role.Value && ReferenceEquals(box.DataContext, saved))
+            {
+                // Refused (read-only license, the last owner…): the box goes back to the role the account really has.
+                box.SetCurrentValue(SelectingItemsControl.SelectedValueProperty, saved.Role);
+            }
         }
+    }
+
+    /// <summary>The components' notices are read from the app itself the first time they are asked for.</summary>
+    private void OnToggleNotices(object? sender, RoutedEventArgs e)
+    {
+        if (!NoticesBox.IsVisible && string.IsNullOrEmpty(NoticesText.Text))
+        {
+            NoticesText.Text = ComponentNotices.Load();
+        }
+
+        NoticesBox.IsVisible = !NoticesBox.IsVisible;
+        NoticesButton.Content = NoticesBox.IsVisible ? "Bileşen bildirimlerini gizle" : "Bileşen bildirimlerini göster";
     }
 
     private async void OnGoToCustomers(object? sender, RoutedEventArgs e)

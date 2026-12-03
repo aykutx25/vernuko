@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Vernuko.Application.Common;
 using Vernuko.Application.Services;
 using Vernuko.BusinessProfiles;
+using Vernuko.Core;
 using Vernuko.Licensing;
 using Vernuko.Mobile.Services;
 using Vernuko.Presentation.Common;
@@ -50,7 +51,6 @@ public sealed partial class AppStoreLicensing : ViewModelBase
         _license = license;
         _settings = settings;
         _session = session;
-        _pending.Delivered += OnDelivered;
     }
 
     public ObservableCollection<StoreProduct> Products { get; } = [];
@@ -75,6 +75,22 @@ public sealed partial class AppStoreLicensing : ViewModelBase
         : null;
 
     public bool CanBuy => UnavailableReason is null && CanManage;
+
+    /// <summary>Restoring earlier purchases needs no payment: it also works with purchases switched off in Screen Time.</summary>
+    public bool CanRestore => _store is not null && _online.IsAvailable && CanManage;
+
+    /// <summary>
+    /// While the section is on screen it follows purchases that arrive by themselves. The view calls this when it
+    /// appears and <see cref="Detach"/> when it goes: the list of waiting purchases lives as long as the app, and
+    /// would otherwise keep every opened license section alive.
+    /// </summary>
+    public void Attach()
+    {
+        _pending.Delivered -= OnDelivered;
+        _pending.Delivered += OnDelivered;
+    }
+
+    public void Detach() => _pending.Delivered -= OnDelivered;
 
     public bool HasProducts => Products.Count > 0;
 
@@ -101,6 +117,7 @@ public sealed partial class AppStoreLicensing : ViewModelBase
 
             OnPropertyChanged(nameof(HasProducts));
             OnPropertyChanged(nameof(CanBuy));
+            OnPropertyChanged(nameof(CanRestore));
             OnPropertyChanged(nameof(UnavailableReason));
         });
     }
@@ -135,27 +152,71 @@ public sealed partial class AppStoreLicensing : ViewModelBase
     [RelayCommand]
     private Task RestoreAsync() => RunAsync(async () =>
     {
-        if (!CanBuy)
+        if (!CanRestore)
         {
-            ErrorMessage = UnavailableReason ?? "Lisans işlemleri için yetkiniz yok.";
+            ErrorMessage = _store is null || !_online.IsAvailable ? UnavailableReason : "Lisans işlemleri için yetkiniz yok.";
             return;
         }
 
-        var restored = await _store!.RestoreAsync();
-        // The newest purchase of this program carries the current subscription period.
-        var latest = restored.Where(t => t.ProductId == ProductId).LastOrDefault();
-        foreach (var other in restored.Where(t => t != latest))
+        var restore = await _store!.RestoreAsync();
+        var restored = restore.Transactions;
+        foreach (var other in restored.Where(t => t.ProductId != ProductId))
         {
             _store.Finish(other);
         }
 
-        if (latest is null)
+        // A subscription comes back as one purchase per period. The current period is normally the last one; where the
+        // App Store tells the dates they decide, and the others are tried too, so the order never locks anyone out.
+        var mine = restored.Where(t => t.ProductId == ProductId).Reverse().OrderByDescending(t => t.PurchasedAtUtc ?? DateTime.MinValue).ToList();
+        if (mine.Count == 0)
         {
+            if (restore.Cancelled)
+            {
+                return;
+            }
+
+            if (restore.Error is { } error)
+            {
+                ErrorMessage = "Satın almalar App Store'dan alınamadı" + (string.IsNullOrWhiteSpace(error) ? "." : ": " + error)
+                    + " İnternet bağlantınızı ve Apple Hesabı oturumunuzu kontrol edip yeniden deneyin.";
+                return;
+            }
+
             InfoMessage = "Bu Apple hesabıyla yapılmış bir Vernuko satın alması bulunamadı.";
             return;
         }
 
-        await DeliverAsync(latest, announce: true);
+        Error? refusal = null;
+        for (var i = 0; i < mine.Count; i++)
+        {
+            var result = await _pending.DeliverAsync(mine[i]);
+            if (result.IsSuccess)
+            {
+                foreach (var older in mine.Skip(i + 1))
+                {
+                    _store.Finish(older);
+                }
+
+                InfoMessage = "Teşekkürler, lisansınız etkin.";
+                return;
+            }
+
+            refusal ??= result.Error;
+            if (!AppStorePending.IsFinal(result.Error) && result.Error.Code != "appstore.not_found")
+            {
+                // The server could not be asked (or only the user can clear the refusal): the rest stays for later.
+                foreach (var waiting in mine.Skip(i))
+                {
+                    _pending.Keep(waiting);
+                }
+
+                ErrorMessage = result.Error.Message + " Satın almanız kayıtlı; Vernuko lisansı daha sonra kendiliğinden yeniden dener.";
+                return;
+            }
+        }
+
+        // Every period was refused for good (ended, refunded): nothing is pending, so nothing is promised.
+        ErrorMessage = refusal!.Message;
     });
 
     [RelayCommand]
@@ -190,8 +251,19 @@ public sealed partial class AppStoreLicensing : ViewModelBase
         var result = await _pending.DeliverAsync(transaction);
         if (result.IsFailure)
         {
-            // Not finished: it waits and the App Store delivers it again at the next start.
-            _pending.Queue(transaction);
+            if (AppStorePending.IsFinal(result.Error))
+            {
+                // The server's last word on this purchase: it was finished, and no retry is promised.
+                if (announce)
+                {
+                    ErrorMessage = result.Error.Message;
+                }
+
+                return;
+            }
+
+            // Not finished: it waits here (no second request right now) and the App Store delivers it again at the next start.
+            _pending.Keep(transaction);
             if (announce)
             {
                 ErrorMessage = result.Error.Message + " Satın almanız kayıtlı; Vernuko lisansı bir sonraki açılışta yeniden dener.";

@@ -40,9 +40,15 @@ public sealed class CustomerService(AppServiceDeps deps, Vernuko.Application.Com
                 q = q.Where(c => EF.Functions.Like(c.SearchKey, pattern));
             }
 
-            var rows = await q.OrderBy(c => c.FirstName).ThenBy(c => c.LastName).Take(Math.Clamp(take, 1, 500))
-                .Select(c => new { c.Id, c.Number, c.FirstName, c.LastName, c.Phone, c.Email, c.State })
-                .ToListAsync(ct);
+            // The search key starts with the name folded to plain letters ("çiğdem" → "cigdem"): ordering by it keeps
+            // Çiğdem, İbrahim and Şule in their place when only the first page is taken (by the name itself SQLite put
+            // them after Z, so with more than a page of customers they never showed in the list). The page itself is
+            // then put in Turkish alphabetical order.
+            var rows = (await q.OrderBy(c => c.SearchKey).Take(Math.Clamp(take, 1, 500))
+                    .Select(c => new { c.Id, c.Number, c.FirstName, c.LastName, c.Phone, c.Email, c.State })
+                    .ToListAsync(ct))
+                .OrderBy(c => c.FirstName, TurkishText.NameOrder).ThenBy(c => c.LastName, TurkishText.NameOrder)
+                .ToList();
             var ids = rows.Select(r => r.Id).ToList();
             var lastVisits = await db.Appointments.AsNoTracking()
                 .Where(a => ids.Contains(a.CustomerId) && a.Status == AppointmentStatus.Completed)

@@ -17,12 +17,19 @@ public partial class LicensePurchaseView : UserControl
     protected override async void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        if (DataContext is AppStoreLicensing || this.FindAncestorOfType<RootView>()?.Host is not { } host)
+        if (DataContext is AppStoreLicensing shown)
+        {
+            shown.Attach();
+            return;
+        }
+
+        if (this.FindAncestorOfType<RootView>()?.Host is not { } host)
         {
             return;
         }
 
         var vm = host.Services.GetRequiredService<AppStoreLicensing>();
+        vm.Attach();
         DataContext = vm;
         try
         {
@@ -32,5 +39,11 @@ public partial class LicensePurchaseView : UserControl
         {
             vm.ErrorMessage = "Lisans bilgisi alınamadı.";
         }
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        (DataContext as AppStoreLicensing)?.Detach();
+        base.OnDetachedFromVisualTree(e);
     }
 }

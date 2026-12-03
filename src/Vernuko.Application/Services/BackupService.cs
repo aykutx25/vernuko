@@ -225,7 +225,7 @@ public sealed class BackupService(
             }
 
             var cloud = new LocalFolderBackupTarget(Path.Combine(cloudRoot, CloudSubFolder));
-            cloud.CleanupPartialFiles();
+            cloud.CleanupPartialFiles(installationId);
             await cloud.UploadAsync(encryptedFile, fileName, null, ct);
             var copied = new FileInfo(Path.Combine(cloud.Folder, fileName));
             if (!copied.Exists || copied.Length != new FileInfo(encryptedFile).Length)
@@ -612,7 +612,8 @@ public sealed class BackupService(
                 return PutPreviousDataBack(safetyCopy, null, new Error("backup.restore_attachments_manual",
                     $"Yedek geri yüklenemedi. Veritabanınız eski hâline getirildi; ancak müşteri dosyalarınız (fotoğraf, onam) şu klasörde kaldı: {ex.SafetyPath}. Klasörü silmeyin; uygulamayı kapatıp destek ile iletişime geçin."));
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DatabaseMigrationFailedException or DatabaseTooNewException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DatabaseMigrationFailedException or DatabaseTooNewException
+                                           or Microsoft.Data.Sqlite.SqliteException or OperationCanceledException)
             {
                 logger.LogError(ex, "Restore could not be completed; putting the previous data back.");
                 return PutPreviousDataBack(safetyCopy, attachmentsSafety, new Error("backup.restore_failed", "Yedek geri yüklenemedi; mevcut verileriniz olduğu gibi geri konuldu. Ayrıntılar günlük dosyasında."));
@@ -800,7 +801,7 @@ public sealed class BackupService(
 
             CryptographicOperations.ZeroMemory(kek);
             var target = new LocalFolderBackupTarget(folder);
-            target.CleanupPartialFiles();
+            target.CleanupPartialFiles(installationId);
             await target.UploadAsync(encrypted, fileName, null, ct);
             var size = new FileInfo(encrypted).Length;
 
@@ -890,6 +891,7 @@ public sealed class BackupService(
         }
 
         byte[]? usedKek = null;
+        var damagedHeader = false;
         var zip = Path.Combine(work, "inner.zip");
         Result<BackupHeader> decrypted;
         await using (var input = File.OpenRead(backupPath))
@@ -899,7 +901,15 @@ public sealed class BackupService(
             {
                 if (parsedKey is not null)
                 {
-                    usedKek = parsedKey.DeriveKek(Convert.FromBase64String(header.KdfSalt));
+                    try
+                    {
+                        usedKek = parsedKey.DeriveKek(Convert.FromBase64String(header.KdfSalt));
+                    }
+                    catch (Exception ex) when (ex is FormatException or ArgumentException)
+                    {
+                        // The salt in the header is not readable: the file is damaged, whatever key is typed.
+                        damagedHeader = true;
+                    }
                 }
                 else if (stored is { } s && header.KeyId == KeyDerivation.KeyId(s.Kek))
                 {
@@ -908,6 +918,11 @@ public sealed class BackupService(
 
                 return usedKek;
             }, ct);
+        }
+
+        if (damagedHeader)
+        {
+            return BackupErrors.Corrupted;
         }
 
         if (decrypted.IsFailure)

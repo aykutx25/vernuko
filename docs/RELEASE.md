@@ -21,6 +21,8 @@
 3. `v0.2.0` gibi bir etiket gönderin. `.github/workflows/release.yml` derler, testleri ve smoke testi çalıştırır, kurulum paketini üretir ve **taslak (draft)** GitHub sürümü oluşturur. Taslağı inceleyip siz yayınlamadan hiçbir müşteriye gitmez.
 4. Statik barındırma kullanıyorsanız taslaktaki dosyaları o klasöre yükleyin (veya `vpk upload s3` / `vpk upload local`).
 
+**Lisans anahtarı denetimi (0.17.1):** `release.yml`, derlemede geçerli bir lisans açık anahtarı (`VERNUKO_LICENSE_KEYS` depo değişkeni; açık anahtardır, gizli değildir; `anahtar-kimliği:base64` biçiminde, birden çoksa `|` ile ayrılmış) yoksa sürümü yayımlamaz. Anahtarsız bir güncellemede hiçbir lisans doğrulanmaz ve bütün müşteriler salt-okunur moda düşerdi. Bilerek anahtarsız bir derleme isteniyorsa depo değişkeni `VERNUKO_RELEASE_WITHOUT_LICENSE_KEYS` = `true` yapılır. Aynı denetim `ios-testflight.yml`'de de vardır.
+
 Her `push`'ta çalışan CI de imzasız bir **deneme kurulum paketi** üretir (`vernuko-installer-ci` artefaktı); müşteriye dağıtılmaz.
 
 ## Yerelde paket üretme

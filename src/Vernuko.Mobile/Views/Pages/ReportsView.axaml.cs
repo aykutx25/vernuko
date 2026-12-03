@@ -50,6 +50,8 @@ public partial class ReportsView : RandevuPage
     protected override void OnModelChanged(object model)
     {
         _vm = (ReportsViewModel)model;
+        // The page keeps its period while the app is open: the chip says which one is shown, not always "Bu ay".
+        Range = _vm.QuickRange;
         UpdateBars();
     }
 

@@ -275,6 +275,9 @@ public class WordPressPluginTests
     /// <summary>
     /// Against a real WordPress + WooCommerce site with the plugin (opt-in: VERNUKO_WP_URL, VERNUKO_WP_KEY,
     /// VERNUKO_WP_KEY_ID, VERNUKO_WP_PUBLIC_KEY). See wordpress/vernuko-license/README.md.
+    /// Every run activates the key on a new device and removes it again, so it uses one of the license's device
+    /// changes (plugin 1.5.1: 3 per seat in 30 days). Run more often than that and the site answers
+    /// "license.device_limit" until "Cihaz sınırını sıfırla" is pressed for the license on the plugin's page.
     /// </summary>
     [Fact]
     public async Task Desktop_works_against_a_real_wordpress_site()

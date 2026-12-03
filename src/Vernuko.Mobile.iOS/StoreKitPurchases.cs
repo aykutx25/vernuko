@@ -17,7 +17,7 @@ public sealed class StoreKitPurchases : SKPaymentTransactionObserver, IStorePurc
     private readonly List<NSObject> _requests = [];
     private TaskCompletionSource<StorePurchaseResult>? _purchase;
     private string? _purchaseProductId;
-    private TaskCompletionSource<IReadOnlyList<StoreTransaction>>? _restore;
+    private TaskCompletionSource<StoreRestoreResult>? _restore;
 
     public StoreKitPurchases()
     {
@@ -55,10 +55,10 @@ public sealed class StoreKitPurchases : SKPaymentTransactionObserver, IStorePurc
         return _purchase.Task;
     }
 
-    public Task<IReadOnlyList<StoreTransaction>> RestoreAsync(CancellationToken ct = default)
+    public Task<StoreRestoreResult> RestoreAsync(CancellationToken ct = default)
     {
         _restored.Clear();
-        _restore = new TaskCompletionSource<IReadOnlyList<StoreTransaction>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _restore = new TaskCompletionSource<StoreRestoreResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         SKPaymentQueue.DefaultQueue.RestoreCompletedTransactions();
         return _restore.Task;
     }
@@ -104,10 +104,14 @@ public sealed class StoreKitPurchases : SKPaymentTransactionObserver, IStorePurc
     }
 
     public override void RestoreCompletedTransactionsFinished(SKPaymentQueue queue) =>
-        _restore?.TrySetResult(_restored.ToList());
+        _restore?.TrySetResult(new StoreRestoreResult(_restored.ToList()));
 
-    public override void RestoreCompletedTransactionsFailedWithError(SKPaymentQueue queue, NSError error) =>
-        _restore?.TrySetResult(_restored.ToList());
+    /// <summary>No network, or the Apple Account sign-in failed or was closed: said as such, not as "nothing was bought".</summary>
+    public override void RestoreCompletedTransactionsFailedWithError(SKPaymentQueue queue, NSError error)
+    {
+        var cancelled = error is not null && error.Code == (nint)(long)SKError.PaymentCancelled;
+        _restore?.TrySetResult(new StoreRestoreResult(_restored.ToList(), error?.LocalizedDescription ?? "App Store yanıt vermedi.", cancelled));
+    }
 
     private void Completed(SKPaymentTransaction t)
     {
@@ -119,7 +123,8 @@ public sealed class StoreKitPurchases : SKPaymentTransactionObserver, IStorePurc
         }
 
         var restored = t.TransactionState == SKPaymentTransactionState.Restored;
-        var transaction = new StoreTransaction(productId, id, t.OriginalTransaction?.TransactionIdentifier ?? id, restored);
+        DateTime? purchasedAt = t.TransactionDate is { } date ? (DateTime)date : null;
+        var transaction = new StoreTransaction(productId, id, t.OriginalTransaction?.TransactionIdentifier ?? id, restored, purchasedAt);
         _open[id] = t;
         if (restored && _restore is { Task.IsCompleted: false })
         {

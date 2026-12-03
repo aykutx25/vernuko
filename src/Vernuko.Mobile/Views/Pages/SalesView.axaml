@@ -249,6 +249,7 @@
                                                 <TextBlock Classes="muted">
                                                     <Run Text="{Binding SaleCount, Mode=OneWay}" /><Run Text=" satış, " /><Run Text="{Binding ReturnCount, Mode=OneWay}" /><Run Text=" iade. Havale " /><Run Text="{Binding TransferMinor, Mode=OneWay, Converter={x:Static m:Converters.Money}}" /><Run Text="." />
                                                 </TextBlock>
+                                                <TextBlock Classes="muted" TextWrapping="Wrap" Text="Bu tutarlar bugünkü satış ve iade fişlerinden gelir. Sonradan alınan veresiye ödemeleri ve kaporalar burada değil, Kasa sayfasındadır." />
                                                 <TextBlock Classes="muted" IsVisible="{Binding ShowsCost}">
                                                     <Run Text="Tahmini brüt kâr (KDV hariç satış − maliyet): " /><Run Text="{Binding GrossProfitMinor, Mode=OneWay, Converter={x:Static m:Converters.Money}}" FontWeight="SemiBold" />
                                                 </TextBlock>
