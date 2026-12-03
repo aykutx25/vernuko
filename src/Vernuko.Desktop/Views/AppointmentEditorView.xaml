@@ -155,7 +155,7 @@
 
                     <StackPanel Visibility="{Binding ShowBodyArea, Converter={StaticResource VisibleWhen}}">
                         <TextBlock Text="BÖLGE" Style="{StaticResource FieldLabel}" />
-                        <TextBox Text="{Binding BodyArea, UpdateSourceTrigger=PropertyChanged}" Tag="Ör. Bacak, Koltuk altı" />
+                        <TextBox Text="{Binding BodyArea, UpdateSourceTrigger=PropertyChanged}" Tag="Ör. Bacak, Koltuk altı" IsReadOnly="{Binding IsReschedule}" />
                     </StackPanel>
 
                     <TextBlock Text="NOT" Style="{StaticResource FieldLabel}" />

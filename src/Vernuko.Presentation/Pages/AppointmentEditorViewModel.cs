@@ -228,6 +228,9 @@ public sealed partial class AppointmentEditorViewModel : ViewModelBase
         DurationMinutes = item.DurationMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Notes = item.Notes;
         BodyArea = item.BodyArea;
+        MeetingUrl = item.MeetingUrl;
+        _savedNotes = item.Notes;
+        _savedMeetingUrl = item.MeetingUrl;
         _initializing = false;
         await LoadSlotsAsync();
     }
@@ -441,13 +444,30 @@ public sealed partial class AppointmentEditorViewModel : ViewModelBase
             return;
         }
 
-        int? duration = int.TryParse(DurationMinutes, out var d) && d != SelectedService.DurationMinutes ? d : null;
+        // A length that cannot be read is not "the service's usual length": "1 saat" silently booked 30 minutes.
+        int? duration = null;
+        if (!string.IsNullOrWhiteSpace(DurationMinutes))
+        {
+            if (!int.TryParse(DurationMinutes.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var d) || d <= 0)
+            {
+                ErrorMessage = "Süreyi dakika olarak tam sayı girin (ör. 45).";
+                return;
+            }
+
+            duration = d != SelectedService.DurationMinutes ? d : null;
+        }
+
         var start = DateOnly.FromDateTime(Date).ToDateTime(time);
         var resources = Resources.Where(r => r.IsSelected).Select(r => r.Resource.Id).ToList();
 
         if (!IsReschedule && IsRecurring)
         {
             await SaveSeriesAsync(start, duration, resources);
+            return;
+        }
+
+        if (!await SaveNoteAndLinkAsync())
+        {
             return;
         }
 
@@ -528,6 +548,45 @@ public sealed partial class AppointmentEditorViewModel : ViewModelBase
             Closed?.Invoke(this, true);
         }
     }
+
+    private string? _savedNotes;
+    private string? _savedMeetingUrl;
+
+    /// <summary>
+    /// "Randevuyu Taşı" also shows the note and the meeting link, and both can be edited there: they are saved with
+    /// the move. (The move itself carries neither, so an added "15 dk gecikecek" was reported as saved and lost.)
+    /// </summary>
+    private async Task<bool> SaveNoteAndLinkAsync()
+    {
+        if (_rescheduleId is not { } id)
+        {
+            return true;
+        }
+
+        if (!SameText(Notes, _savedNotes))
+        {
+            if (!Check(await _appointments.UpdateNotesAsync(id, string.IsNullOrWhiteSpace(Notes) ? null : Notes)))
+            {
+                return false;
+            }
+
+            _savedNotes = Notes;
+        }
+
+        if (ShowMeetingUrl && !SameText(MeetingUrl, _savedMeetingUrl))
+        {
+            if (!Check(await _appointments.SetMeetingUrlAsync(id, string.IsNullOrWhiteSpace(MeetingUrl) ? null : MeetingUrl)))
+            {
+                return false;
+            }
+
+            _savedMeetingUrl = MeetingUrl;
+        }
+
+        return true;
+    }
+
+    private static bool SameText(string? a, string? b) => string.Equals(a?.Trim() ?? string.Empty, b?.Trim() ?? string.Empty, StringComparison.Ordinal);
 
     private async Task<BookingOutcome?> SubmitAsync(DateTime start, int? duration, List<Guid> resources, bool confirm)
     {

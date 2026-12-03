@@ -60,6 +60,9 @@ public sealed partial class ReturnRow(SaleLineDto line) : ObservableObject
     public SaleLineDto Line { get; } = line;
 
     public int QuantityValue => int.TryParse(Quantity, NumberStyles.Integer, TurkishText.Culture, out var q) ? q : 0;
+
+    /// <summary>Something was typed that is not a quantity ("2 adet"): it must not pass as "nothing returned".</summary>
+    public bool IsUnreadable => !string.IsNullOrWhiteSpace(Quantity) && !int.TryParse(Quantity, NumberStyles.Integer, TurkishText.Culture, out _);
 }
 
 /// <summary>
@@ -284,12 +287,17 @@ public sealed partial class SalesViewModel(ICommerceService commerce, IInventory
             return;
         }
 
+        // An amount that cannot be read is not 0: the sale would be saved without the discount or as unpaid.
+        if (!TryAmount(DocumentDiscount, "Belge indirimi", out var discount) || !TryAmount(Cash, "Nakit", out var cashGiven)
+            || !TryAmount(Card, "Kart", out var card) || !TryAmount(Transfer, "Havale/EFT", out var transfer))
+        {
+            return;
+        }
+
         // Change is handed back in cash: only what stays is recorded.
-        var card = Parse(Card);
-        var transfer = Parse(Transfer);
-        var cash = Math.Max(0, Math.Min(Parse(Cash), TotalMinor - card - transfer));
+        var cash = Math.Max(0, Math.Min(cashGiven, TotalMinor - card - transfer));
         var r = await commerce.CreateSaleAsync(new CreateSaleRequest(Customer?.Id, Cart.Select(l => new SaleLineRequest(l.Product.Id, l.QuantityValue, l.UnitPriceMinor, l.DiscountMinor)).ToList(),
-            DocumentDiscountMinor, cash, card, transfer, Note, _saleKey));
+            discount, cash, card, transfer, Note, _saleKey));
         if (!Check(r))
         {
             return;
@@ -326,6 +334,13 @@ public sealed partial class SalesViewModel(ICommerceService commerce, IInventory
             return;
         }
 
+        if (ReturnRows.FirstOrDefault(r => r.IsUnreadable) is { } unreadable)
+        {
+            ErrorMessage = $"\"{unreadable.Line.ProductName}\" için iade miktarı okunamadı: \"{unreadable.Quantity.Trim()}\". Tam sayı yazın; hiçbir şey kaydedilmedi.";
+            return;
+        }
+
+        var saleId = SaleDetail.Id;
         var lines = ReturnRows.Where(r => r.QuantityValue > 0).Select(r => new ReturnLineRequest(r.Line.Id, r.QuantityValue)).ToList();
         if (lines.Count == 0)
         {
@@ -333,7 +348,12 @@ public sealed partial class SalesViewModel(ICommerceService commerce, IInventory
             return;
         }
 
-        var r = await commerce.CreateReturnAsync(new CreateReturnRequest(SaleDetail.Id, lines, Parse(RefundCash), 0, 0, null, _returnKey));
+        if (!TryAmount(RefundCash, "Nakit iade", out var refund))
+        {
+            return;
+        }
+
+        var r = await commerce.CreateReturnAsync(new CreateReturnRequest(saleId, lines, refund, 0, 0, null, _returnKey));
         if (!Check(r))
         {
             return;
@@ -344,6 +364,15 @@ public sealed partial class SalesViewModel(ICommerceService commerce, IInventory
         RefundCash = "0";
         _allProducts = (await inventory.GetProductsAsync()).OrEmpty();
         await LoadTodayAsync();
+
+        // The sale is shown again as it stands now: what can still be returned, every quantity back to 0. (On the
+        // phone the typed quantities stayed, and a second tap on "İadeyi kaydet" recorded a second return.)
+        if (TodaySales.FirstOrDefault(x => x.Id == saleId) is { } refreshed)
+        {
+            SelectedSale = refreshed;
+        }
+
+        await LoadSaleAsync(saleId);
     });
 
     private async Task LoadTodayAsync()
@@ -359,13 +388,15 @@ public sealed partial class SalesViewModel(ICommerceService commerce, IInventory
 
     private int _saleVersion;
 
-    private async Task LoadSaleAsync(SaleSummaryDto? summary)
+    private Task LoadSaleAsync(SaleSummaryDto? summary) => LoadSaleAsync(summary?.Id);
+
+    private async Task LoadSaleAsync(Guid? saleId)
     {
         // Quick clicks on two sales: only the last one fills the return rows.
         var version = ++_saleVersion;
         ReturnRows.Clear();
         SaleDetail = null;
-        if (summary is null)
+        if (saleId is not { } id)
         {
             return;
         }
@@ -373,7 +404,7 @@ public sealed partial class SalesViewModel(ICommerceService commerce, IInventory
         Result<SaleDto> r;
         try
         {
-            r = await commerce.GetSaleAsync(summary.Id);
+            r = await commerce.GetSaleAsync(id);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -152,6 +152,13 @@ public sealed partial class InventoryViewModel(IInventoryService inventory, ICat
         OnPropertyChanged(nameof(CanSell));
     });
 
+    /// <summary>
+    /// The product the form is editing (Guid.Empty = a new one). Not the list selection: that is lost when the list is
+    /// reloaded or the product leaves the "yalnızca kritik stok" list, and "Kaydet" then created a second product.
+    /// </summary>
+    private Guid _editingId;
+    private bool _restoringSelection;
+
     partial void OnSelectedChanged(ProductDto? value)
     {
         if (value is null)
@@ -159,6 +166,18 @@ public sealed partial class InventoryViewModel(IInventoryService inventory, ICat
             return;
         }
 
+        var sameProduct = value.Id == _editingId;
+        _editingId = value.Id;
+        if (!(_restoringSelection && sameProduct))
+        {
+            Fill(value);
+        }
+
+        _ = LoadMovementsAsync();
+    }
+
+    private void Fill(ProductDto value)
+    {
         Name = value.Name;
         Sku = value.Sku;
         Unit = value.Unit;
@@ -172,7 +191,6 @@ public sealed partial class InventoryViewModel(IInventoryService inventory, ICat
         ShelfLocation = value.ShelfLocation;
         Supplier = Suppliers.FirstOrDefault(s => s.Id == value.SupplierId);
         SalePriceText = SalePrice;
-        _ = LoadMovementsAsync();
     }
 
     partial void OnLowOnlyChanged(bool value) => _ = LoadAsync();
@@ -214,6 +232,7 @@ public sealed partial class InventoryViewModel(IInventoryService inventory, ICat
     [RelayCommand]
     private void New()
     {
+        _editingId = Guid.Empty;
         Selected = null;
         Name = string.Empty;
         Sku = null;
@@ -246,11 +265,17 @@ public sealed partial class InventoryViewModel(IInventoryService inventory, ICat
             return;
         }
 
-        var r = await inventory.SaveProductAsync(new ProductDto(Selected?.Id ?? Guid.Empty, Name, Sku, Unit, price.Value.Minor, cost.Value.Minor, min, IsActive, 0, Barcode, VatRate, Category, ShelfLocation, Supplier?.Id));
+        var r = await inventory.SaveProductAsync(new ProductDto(_editingId, Name, Sku, Unit, price.Value.Minor, cost.Value.Minor, min, IsActive, 0, Barcode, VatRate, Category, ShelfLocation, Supplier?.Id));
         if (Check(r))
         {
-            await LoadAsync();
-            Selected = Products.FirstOrDefault(p => p.Id == r.Value);
+            _editingId = r.Value;
+            await LoadAsync(keepOpenProduct: true);
+            if (Products.FirstOrDefault(p => p.Id == r.Value) is { } saved)
+            {
+                Selected = saved;
+                Fill(saved);
+            }
+
             InfoMessage = "Ürün kaydedildi.";
         }
     });
@@ -391,11 +416,15 @@ public sealed partial class InventoryViewModel(IInventoryService inventory, ICat
         }
     });
 
-    private async Task LoadAsync()
+    /// <param name="keepOpenProduct">
+    /// After an action on the open product (save, stock entry, sale): it stays in the "yalnızca kritik stok" list even
+    /// when it is no longer critical, because it is still the one being worked on.
+    /// </param>
+    private async Task LoadAsync(bool keepOpenProduct = false)
     {
         var all = (await inventory.GetProductsAsync(includeInactive: true)).OrEmpty().ToList();
         Products.Clear();
-        foreach (var p in all.Where(p => !LowOnly || p.IsLow))
+        foreach (var p in all.Where(p => !LowOnly || p.IsLow || (keepOpenProduct && p.Id == _editingId)))
         {
             Products.Add(p);
         }
@@ -407,24 +436,50 @@ public sealed partial class InventoryViewModel(IInventoryService inventory, ICat
         }
 
         OnPropertyChanged(nameof(LowCount));
+
+        var open = Products.FirstOrDefault(p => p.Id == _editingId);
+        if (open is null && _editingId != Guid.Empty)
+        {
+            // The filter was switched on and the open product is not critical: an empty form, not that product's values
+            // with nothing selected.
+            New();
+            return;
+        }
+
+        // Clearing the list clears the selection: the edited product is selected again, what was typed stays.
+        _restoringSelection = true;
+        try
+        {
+            Selected = open;
+        }
+        finally
+        {
+            _restoringSelection = false;
+        }
     }
 
-    private async Task ReloadKeepingSelectionAsync()
-    {
-        var id = Selected?.Id;
-        await LoadAsync();
-        Selected = Products.FirstOrDefault(p => p.Id == id);
-    }
+    private Task ReloadKeepingSelectionAsync() => LoadAsync(keepOpenProduct: true);
 
+    private int _movementsVersion;
+
+    /// <summary>The latest product wins: a slow answer for the previous one must not be mixed into this one's movements.</summary>
     private async Task LoadMovementsAsync()
     {
+        var version = ++_movementsVersion;
         Movements.Clear();
-        if (Selected is null)
+        if (Selected is not { } product)
         {
             return;
         }
 
-        foreach (var m in (await inventory.GetMovementsAsync(Selected.Id)).OrEmpty())
+        var rows = (await inventory.GetMovementsAsync(product.Id)).OrEmpty();
+        if (version != _movementsVersion)
+        {
+            return;
+        }
+
+        Movements.Clear();
+        foreach (var m in rows)
         {
             Movements.Add(m);
         }

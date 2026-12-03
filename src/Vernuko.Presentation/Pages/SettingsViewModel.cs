@@ -280,15 +280,19 @@ public sealed partial class SettingsViewModel(
             hours.Days[row.Day] = [new TimeInterval(s, e)];
         }
 
-        // Keep existing breaks (lunch) when the open/close times did not change.
+        // Breaks (lunch) are set in the setup wizard and this page shows only opening and closing: every break that
+        // still fits inside the new hours stays. (Moving the closing time by an hour used to remove the break for good.)
+        var keptBreaks = false;
         var current = await settings.GetBusinessInfoAsync();
         if (current is not null)
         {
             foreach (var (day, intervals) in current.BusinessHours.Days)
             {
-                if (hours.Days.TryGetValue(day, out var updated) && intervals.Count > 1 && updated[0].Start == intervals[0].Start && updated[0].End == intervals[^1].End)
+                if (hours.Days.TryGetValue(day, out var updated) && intervals.Count > 1)
                 {
-                    hours.Days[day] = intervals.ToList();
+                    var withBreaks = WithBreaks(updated[0], intervals);
+                    keptBreaks |= withBreaks.Count > 1;
+                    hours.Days[day] = withBreaks;
                 }
             }
         }
@@ -301,13 +305,33 @@ public sealed partial class SettingsViewModel(
 
         if (Check(await settings.UpdateBusinessAsync(BusinessName, Phone, Email, Address, hours, slot, NoShowConsumesSession, AutoConfirm, lockMinutes)))
         {
-            InfoMessage = "İşletme ayarları kaydedildi.";
+            InfoMessage = keptBreaks ? "İşletme ayarları kaydedildi. Gün içindeki aralar (ör. öğle arası) korundu." : "İşletme ayarları kaydedildi.";
             if (Shell is not null)
             {
                 await Shell.ReloadBusinessAsync(); // the auto-lock time etc. apply now, not after the next login
             }
         }
     });
+
+    /// <summary>The day's new opening–closing range, with the earlier breaks that lie completely inside it.</summary>
+    private static List<TimeInterval> WithBreaks(TimeInterval range, IReadOnlyList<TimeInterval> previous)
+    {
+        var ordered = previous.OrderBy(i => i.Start).ToList();
+        var result = new List<TimeInterval>();
+        var cursor = range.Start;
+        for (var i = 0; i + 1 < ordered.Count; i++)
+        {
+            var (breakStart, breakEnd) = (ordered[i].End, ordered[i + 1].Start);
+            if (breakStart > cursor && breakEnd > breakStart && breakEnd < range.End)
+            {
+                result.Add(new TimeInterval(cursor, breakStart));
+                cursor = breakEnd;
+            }
+        }
+
+        result.Add(new TimeInterval(cursor, range.End));
+        return result;
+    }
 
     [RelayCommand]
     private Task AddUserAsync() => RunAsync(async () =>

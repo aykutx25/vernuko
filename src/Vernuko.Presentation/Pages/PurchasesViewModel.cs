@@ -250,7 +250,12 @@ public sealed partial class PurchasesViewModel(ICommerceService commerce, IInven
             return;
         }
 
-        var pay = Money.Parse(PayNow) is { IsSuccess: true } p ? p.Value.Minor : 0;
+        // Not 0 when it cannot be read: the receipt would be saved with no payment and the whole amount as debt.
+        if (!TryAmount(PayNow, "Şimdi ödenen", out var pay))
+        {
+            return;
+        }
+
         var r = await commerce.CreatePurchaseAsync(new CreatePurchaseRequest(SelectedSupplier.Id, DocumentNo, DateOnly.FromDateTime(DocumentDate),
             Lines.Select(l => new PurchaseLineRequest(l.Product.Id, l.QuantityValue, l.UnitCostMinor, l.VatRate, l.DiscountMinor)).ToList(),
             UpdateCosts, pay, pay > 0 ? PayMethod?.Value ?? PaymentMethod.Cash : null, null, _receiptKey));
@@ -288,8 +293,19 @@ public sealed partial class PurchasesViewModel(ICommerceService commerce, IInven
         }
     }
 
-    private async Task LoadStatementAsync() =>
-        Statement = SelectedSupplier is null ? null : (await commerce.GetSupplierStatementAsync(SelectedSupplier.Id)) is { IsSuccess: true } s ? s.Value : null;
+    private int _statementVersion;
+
+    /// <summary>The latest supplier wins: on a connected computer a slow answer for the previous one must not replace it.</summary>
+    private async Task LoadStatementAsync()
+    {
+        var version = ++_statementVersion;
+        var supplier = SelectedSupplier;
+        var statement = supplier is null ? null : (await commerce.GetSupplierStatementAsync(supplier.Id)) is { IsSuccess: true } s ? s.Value : null;
+        if (version == _statementVersion)
+        {
+            Statement = statement;
+        }
+    }
 
     private void Recalculate()
     {

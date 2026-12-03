@@ -14,6 +14,13 @@ namespace Vernuko.Presentation.Pages;
 /// <summary>Services, rooms/devices and package definitions.</summary>
 public sealed partial class CatalogViewModel(ICatalogService catalog, ISettingsService settings) : PageViewModel, IShellAware
 {
+    // The record each form is editing (Guid.Empty = a new one). Not the list selection: reloading a list clears the
+    // selection while the form keeps its values, and "Kaydet" then created a second copy instead of updating.
+    private Guid _serviceId;
+    private Guid _resourceId;
+    private Guid _templateId;
+    private bool _restoringSelection;
+
     [ObservableProperty]
     private ServiceDto? _selectedService;
 
@@ -128,11 +135,17 @@ public sealed partial class CatalogViewModel(ICatalogService catalog, ISettingsS
 
     partial void OnSelectedServiceChanged(ServiceDto? value)
     {
-        if (value is null)
+        if (value is null || _restoringSelection)
         {
             return;
         }
 
+        _serviceId = value.Id;
+        FillService(value);
+    }
+
+    private void FillService(ServiceDto value)
+    {
         ServiceName = value.Name;
         ServiceCategory = value.Category;
         ServiceDuration = value.DurationMinutes.ToString(CultureInfo.InvariantCulture);
@@ -152,11 +165,17 @@ public sealed partial class CatalogViewModel(ICatalogService catalog, ISettingsS
 
     partial void OnSelectedResourceChanged(ResourceDto? value)
     {
-        if (value is null)
+        if (value is null || _restoringSelection)
         {
             return;
         }
 
+        _resourceId = value.Id;
+        FillResource(value);
+    }
+
+    private void FillResource(ResourceDto value)
+    {
         ResourceName = value.Name;
         ResourceKind = KindOptions.FirstOrDefault(k => k.Value == value.Kind);
         ResourceActive = value.IsActive;
@@ -164,11 +183,17 @@ public sealed partial class CatalogViewModel(ICatalogService catalog, ISettingsS
 
     partial void OnSelectedTemplateChanged(PackageTemplateDto? value)
     {
-        if (value is null)
+        if (value is null || _restoringSelection)
         {
             return;
         }
 
+        _templateId = value.Id;
+        FillTemplate(value);
+    }
+
+    private void FillTemplate(PackageTemplateDto value)
+    {
         TemplateName = value.Name;
         TemplateService = Services.FirstOrDefault(s => s.Id == value.ServiceId);
         TemplateSessions = value.SessionCount.ToString(CultureInfo.InvariantCulture);
@@ -180,6 +205,7 @@ public sealed partial class CatalogViewModel(ICatalogService catalog, ISettingsS
     [RelayCommand]
     private void NewService()
     {
+        _serviceId = Guid.Empty;
         SelectedService = null;
         ServiceName = string.Empty;
         ServiceCategory = null;
@@ -219,11 +245,17 @@ public sealed partial class CatalogViewModel(ICatalogService catalog, ISettingsS
             return;
         }
 
-        var r = await catalog.SaveServiceAsync(new ServiceDto(SelectedService?.Id ?? Guid.Empty, ServiceName, ServiceCategory, duration, prep, cleanup, price.Value.Minor, ServiceRequires?.Value, ServiceActive, allowed, processingStart, processingMinutes));
+        var r = await catalog.SaveServiceAsync(new ServiceDto(_serviceId, ServiceName, ServiceCategory, duration, prep, cleanup, price.Value.Minor, ServiceRequires?.Value, ServiceActive, allowed, processingStart, processingMinutes));
         if (Check(r))
         {
+            _serviceId = r.Value;
             await ReloadAsync();
-            SelectedService = Services.FirstOrDefault(s => s.Id == r.Value);
+            if (Services.FirstOrDefault(s => s.Id == r.Value) is { } saved)
+            {
+                SelectedService = saved;
+                FillService(saved);
+            }
+
             InfoMessage = "Hizmet kaydedildi.";
         }
     });
@@ -231,6 +263,7 @@ public sealed partial class CatalogViewModel(ICatalogService catalog, ISettingsS
     [RelayCommand]
     private void NewResource()
     {
+        _resourceId = Guid.Empty;
         SelectedResource = null;
         ResourceName = string.Empty;
         ResourceKind = KindOptions[0];
@@ -240,11 +273,17 @@ public sealed partial class CatalogViewModel(ICatalogService catalog, ISettingsS
     [RelayCommand]
     private Task SaveResourceAsync() => RunAsync(async () =>
     {
-        var r = await catalog.SaveResourceAsync(new ResourceDto(SelectedResource?.Id ?? Guid.Empty, ResourceName, ResourceKind?.Value ?? Core.ResourceKind.Room, ResourceActive, null));
+        var r = await catalog.SaveResourceAsync(new ResourceDto(_resourceId, ResourceName, ResourceKind?.Value ?? Core.ResourceKind.Room, ResourceActive, null));
         if (Check(r))
         {
+            _resourceId = r.Value;
             await ReloadAsync();
-            SelectedResource = Resources.FirstOrDefault(x => x.Id == r.Value);
+            if (Resources.FirstOrDefault(x => x.Id == r.Value) is { } saved)
+            {
+                SelectedResource = saved;
+                FillResource(saved);
+            }
+
             InfoMessage = "Kaydedildi.";
         }
     });
@@ -252,6 +291,7 @@ public sealed partial class CatalogViewModel(ICatalogService catalog, ISettingsS
     [RelayCommand]
     private void NewTemplate()
     {
+        _templateId = Guid.Empty;
         SelectedTemplate = null;
         TemplateName = string.Empty;
         TemplateService = Services.FirstOrDefault();
@@ -277,17 +317,30 @@ public sealed partial class CatalogViewModel(ICatalogService catalog, ISettingsS
         }
 
         int? validity = int.TryParse(TemplateValidity, out var v) ? v : null;
-        var r = await catalog.SavePackageTemplateAsync(new PackageTemplateDto(SelectedTemplate?.Id ?? Guid.Empty, TemplateName, TemplateService.Id, TemplateService.Name, sessions, price.Value.Minor, validity, TemplateActive));
+        var r = await catalog.SavePackageTemplateAsync(new PackageTemplateDto(_templateId, TemplateName, TemplateService.Id, TemplateService.Name, sessions, price.Value.Minor, validity, TemplateActive));
         if (Check(r))
         {
+            _templateId = r.Value;
             await ReloadAsync();
-            SelectedTemplate = Templates.FirstOrDefault(t => t.Id == r.Value);
+            if (Templates.FirstOrDefault(t => t.Id == r.Value) is { } saved)
+            {
+                SelectedTemplate = saved;
+                FillTemplate(saved);
+            }
+
             InfoMessage = "Paket tanımı kaydedildi.";
         }
     });
 
+    /// <summary>
+    /// Reloads the three lists. What the forms hold stays as it is: the records they are editing are selected again,
+    /// and the rooms/devices ticked for the service and the package's service are kept (saving a room used to untick
+    /// every box of the service open on the other tab).
+    /// </summary>
     private async Task ReloadAsync()
     {
+        var ticked = ServiceResourceChoices.Where(c => c.IsSelected).Select(c => c.Resource.Id).ToHashSet();
+        var templateServiceId = TemplateService?.Id;
         Services.Clear();
         foreach (var s in (await catalog.GetServicesAsync(includeInactive: true)).OrEmpty())
         {
@@ -312,6 +365,28 @@ public sealed partial class CatalogViewModel(ICatalogService catalog, ISettingsS
             {
                 Templates.Add(t);
             }
+        }
+
+        _restoringSelection = true;
+        try
+        {
+            SelectedService = Services.FirstOrDefault(x => x.Id == _serviceId);
+            SelectedResource = Resources.FirstOrDefault(x => x.Id == _resourceId);
+            SelectedTemplate = Templates.FirstOrDefault(x => x.Id == _templateId);
+        }
+        finally
+        {
+            _restoringSelection = false;
+        }
+
+        foreach (var c in ServiceResourceChoices)
+        {
+            c.IsSelected = ticked.Contains(c.Resource.Id);
+        }
+
+        if (templateServiceId is { } serviceId)
+        {
+            TemplateService = Services.FirstOrDefault(x => x.Id == serviceId);
         }
     }
 }

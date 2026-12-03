@@ -165,14 +165,18 @@ public partial class CatalogView : RandevuPage
         Open(TemplateForm);
     }
 
+    /// <summary>
+    /// Back to the list. The forms are emptied too (as in Personel): on an iPad the detail pane shows again after a
+    /// rotation, and a form still holding the closed record's values looked like that record with nothing selected.
+    /// </summary>
     private void OnBack(object? sender, RoutedEventArgs e)
     {
         if (Vm is { } vm)
         {
             _switching = true;
-            vm.SelectedService = null;
-            vm.SelectedResource = null;
-            vm.SelectedTemplate = null;
+            vm.NewServiceCommand.Execute(null);
+            vm.NewResourceCommand.Execute(null);
+            vm.NewTemplateCommand.Execute(null);
             _switching = false;
         }
 

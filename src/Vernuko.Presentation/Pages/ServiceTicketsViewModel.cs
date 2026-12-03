@@ -264,6 +264,33 @@ public sealed partial class ServiceTicketsViewModel(IServiceDeskService desk, IC
             PayCard = "0";
             _partKey = Guid.NewGuid().ToString("N");
             _laborKey = Guid.NewGuid().ToString("N");
+            // Also the keys of money actions: one left over from an unanswered try on the previous ticket would make
+            // this ticket's deposit or delivery look like a repeat of that one.
+            _depositKey = Guid.NewGuid().ToString("N");
+            _deliverKey = Guid.NewGuid().ToString("N");
+            Diagnosis = value?.Diagnosis;
+            WorkDone = value?.WorkDone;
+            DeliveredTo = value?.Intake.BroughtBy;
+        }
+        else if (oldValue is not null && newValue is not null)
+        {
+            // The same ticket after an action (teklif, kapora, parça, durum…): what was typed and not saved yet stays.
+            // Only fields nobody touched follow the record. (Every action used to put the stored text back: a typed
+            // "Yapılan işlem" was lost, and a typed "Teslim alan" went back to the person who brought the device.)
+            if (SameText(Diagnosis, oldValue.Diagnosis))
+            {
+                Diagnosis = newValue.Diagnosis;
+            }
+
+            if (SameText(WorkDone, oldValue.WorkDone))
+            {
+                WorkDone = newValue.WorkDone;
+            }
+
+            if (SameText(DeliveredTo, oldValue.Intake.BroughtBy))
+            {
+                DeliveredTo = newValue.Intake.BroughtBy;
+            }
         }
 
         OnPropertyChanged(nameof(HasTicket));
@@ -281,11 +308,9 @@ public sealed partial class ServiceTicketsViewModel(IServiceDeskService desk, IC
             Estimate = (e / 100m).ToString("0.00", TurkishText.Culture);
             DiagnosticFee = (value.DiagnosticFeeMinor / 100m).ToString("0.00", TurkishText.Culture);
         }
-
-        Diagnosis = value?.Diagnosis;
-        WorkDone = value?.WorkDone;
-        DeliveredTo = value?.Intake.BroughtBy;
     }
+
+    private static bool SameText(string? a, string? b) => string.IsNullOrEmpty(a) ? string.IsNullOrEmpty(b) : string.Equals(a, b, StringComparison.Ordinal);
 
     partial void OnIsEditingIntakeChanged(bool value)
     {
@@ -333,6 +358,7 @@ public sealed partial class ServiceTicketsViewModel(IServiceDeskService desk, IC
     [RelayCommand]
     private void NewTicket()
     {
+        _showVersion++; // a ticket still being fetched must not appear under the new-intake form (its "Kaydet" would overwrite that ticket)
         Selected = null;
         Ticket = null;
         IsEditingIntake = true;
@@ -362,6 +388,7 @@ public sealed partial class ServiceTicketsViewModel(IServiceDeskService desk, IC
             return;
         }
 
+        _showVersion++; // the form is for this ticket: a late answer for another one must not replace it
         var i = Ticket.Intake;
         IsEditingIntake = true;
         Customer = new CustomerListItem(Ticket.CustomerId, 0, Ticket.Summary.CustomerName, Ticket.Summary.CustomerPhone, null, string.Empty, null);
@@ -442,7 +469,10 @@ public sealed partial class ServiceTicketsViewModel(IServiceDeskService desk, IC
         }
 
         var t = PartCode.Trim();
+        // The exact name before "contains": with "Ekran" and "Ekran koruyucu" in stock (neither with a code), the part
+        // "Ekran" could not be added at all, also not by tapping its suggestion.
         var part = Parts.FirstOrDefault(p => string.Equals(p.Barcode, t, StringComparison.Ordinal) || string.Equals(p.Sku, t, StringComparison.OrdinalIgnoreCase))
+            ?? Parts.Where(p => string.Equals(p.Name.Trim(), t, StringComparison.CurrentCultureIgnoreCase)).Take(2).ToList() switch { [var exact] => exact, _ => null }
             ?? Parts.Where(p => p.Name.Contains(t, StringComparison.CurrentCultureIgnoreCase)).Take(2).ToList() switch { [var only] => only, _ => null };
         if (part is null)
         {

@@ -66,6 +66,28 @@ public abstract partial class ViewModelBase : ObservableObject
 
         return true;
     }
+
+    /// <summary>
+    /// Reads an amount box before something is recorded. Empty is 0; anything that cannot be read ("1,250.50", a
+    /// stray letter) or is negative stops with a message naming the box — it must never count as 0 without a word.
+    /// </summary>
+    protected bool TryAmount(string? text, string label, out long minor)
+    {
+        minor = 0;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        if (Vernuko.Core.Money.Parse(text) is { IsSuccess: true } parsed && parsed.Value.Minor >= 0)
+        {
+            minor = parsed.Value.Minor;
+            return true;
+        }
+
+        ErrorMessage = $"{label} okunamadı: \"{text.Trim()}\". Tutarı 1.250,50 biçiminde yazın; hiçbir şey kaydedilmedi.";
+        return false;
+    }
 }
 
 /// <summary>A page in the main navigation.</summary>

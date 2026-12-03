@@ -36,6 +36,10 @@ public sealed partial class CommissionRulesViewModel(ICommissionService commissi
     [ObservableProperty]
     private bool _isActive = true;
 
+    /// <summary>The rule the form is editing (Guid.Empty = a new one); the list selection is lost on every reload.</summary>
+    private Guid _editingId;
+    private bool _restoringSelection;
+
     public ObservableCollection<CommissionRuleDto> Rules { get; } = [];
 
     public IReadOnlyList<Option<CommissionBasis>> BasisOptions { get; } =
@@ -72,11 +76,17 @@ public sealed partial class CommissionRulesViewModel(ICommissionService commissi
 
     partial void OnSelectedChanged(CommissionRuleDto? value)
     {
-        if (value is null)
+        if (value is null || _restoringSelection)
         {
             return;
         }
 
+        _editingId = value.Id;
+        Fill(value);
+    }
+
+    private void Fill(CommissionRuleDto value)
+    {
         Basis = BasisOptions.First(b => b.Value == value.Basis);
         Staff = StaffOptions.FirstOrDefault(s => s.Value == value.StaffMemberId) ?? StaffOptions[0];
         Item = ItemOptions.FirstOrDefault(i => i.Value == value.ItemId) ?? ItemOptions[0];
@@ -90,6 +100,7 @@ public sealed partial class CommissionRulesViewModel(ICommissionService commissi
     [RelayCommand]
     private void New()
     {
+        _editingId = Guid.Empty;
         Selected = null;
         Basis = BasisOptions[0];
         Staff = StaffOptions.FirstOrDefault();
@@ -113,12 +124,15 @@ public sealed partial class CommissionRulesViewModel(ICommissionService commissi
 
         var kind = RateKind?.Value ?? CommissionRateKind.Percent;
         var dto = new CommissionRuleDto(
-            Selected?.Id ?? Guid.Empty, Basis?.Value ?? CommissionBasis.ServiceDelivered, Staff?.Value, string.Empty, Item?.Value, string.Empty, kind,
+            _editingId, Basis?.Value ?? CommissionBasis.ServiceDelivered, Staff?.Value, string.Empty, Item?.Value, string.Empty, kind,
             kind == CommissionRateKind.Percent ? (int)Math.Round(v * 100) : 0,
             kind == CommissionRateKind.FixedAmount ? (long)Math.Round(v * 100) : 0,
             IsActive);
-        if (Check(await commissions.SaveRuleAsync(dto)))
+        var saved = await commissions.SaveRuleAsync(dto);
+        if (Check(saved))
         {
+            // The saved rule is the one being edited from now on: a second "Kaydet" corrects it (was: a second rule).
+            _editingId = saved.Value;
             InfoMessage = "Prim kuralı kaydedildi. Yalnızca bundan sonraki işlemlere uygulanır.";
             await ReloadAsync();
         }
@@ -155,6 +169,17 @@ public sealed partial class CommissionRulesViewModel(ICommissionService commissi
         {
             Rules.Add(r);
         }
+
+        // Clearing the list clears the selection; the form keeps its rule.
+        _restoringSelection = true;
+        try
+        {
+            Selected = Rules.FirstOrDefault(r => r.Id == _editingId);
+        }
+        finally
+        {
+            _restoringSelection = false;
+        }
     }
 }
 
@@ -172,6 +197,9 @@ public sealed partial class ConsentTemplatesViewModel(ICustomerRecordsService re
 
     [ObservableProperty]
     private bool _isActive = true;
+
+    /// <summary>The form being edited (Guid.Empty = a new one); the list selection is lost on every reload.</summary>
+    private Guid _editingId;
 
     public ObservableCollection<ConsentTemplateDto> Templates { get; } = [];
 
@@ -193,6 +221,7 @@ public sealed partial class ConsentTemplatesViewModel(ICustomerRecordsService re
             return;
         }
 
+        _editingId = value.Id;
         TemplateTitle = value.Title;
         Body = value.Body;
         IsActive = value.IsActive;
@@ -201,6 +230,7 @@ public sealed partial class ConsentTemplatesViewModel(ICustomerRecordsService re
     [RelayCommand]
     private void New()
     {
+        _editingId = Guid.Empty;
         Selected = null;
         TemplateTitle = string.Empty;
         Body = string.Empty;
@@ -210,9 +240,10 @@ public sealed partial class ConsentTemplatesViewModel(ICustomerRecordsService re
     [RelayCommand]
     private Task SaveAsync() => RunAsync(async () =>
     {
-        var r = await records.SaveTemplateAsync(new ConsentTemplateDto(Selected?.Id ?? Guid.Empty, TemplateTitle, Body, 0, IsActive));
+        var r = await records.SaveTemplateAsync(new ConsentTemplateDto(_editingId, TemplateTitle, Body, 0, IsActive));
         if (Check(r))
         {
+            _editingId = r.Value;
             await LoadAsync();
             Selected = Templates.FirstOrDefault(t => t.Id == r.Value);
             InfoMessage = "Onam formu kaydedildi.";

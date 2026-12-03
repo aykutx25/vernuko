@@ -214,7 +214,7 @@
 
                 <StackPanel IsVisible="{Binding ShowBodyArea}">
                     <TextBlock Text="BÖLGE" Classes="label" />
-                    <TextBox Text="{Binding BodyArea}" PlaceholderText="Ör. Bacak, Koltuk altı" />
+                    <TextBox Text="{Binding BodyArea}" PlaceholderText="Ör. Bacak, Koltuk altı" IsReadOnly="{Binding IsReschedule}" />
                 </StackPanel>
 
                 <TextBlock Text="NOT" Classes="label" />
