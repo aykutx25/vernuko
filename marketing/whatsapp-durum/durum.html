@@ -4,11 +4,16 @@
 <meta charset="utf-8">
 <title>Vernuko — WhatsApp durum görselleri</title>
 <!--
-  Altı durum görseli, her biri 1080×1920 (WhatsApp durumunun boyutu). PNG'ler: node ciz.js
-  Fiyatı değiştirmek için yalnızca aşağıdaki FIYAT satırını değiştirin; fark ve fiş kendiliğinden hesaplanır.
-  Üstteki 230 ve alttaki 250 piksel boş bırakılır: WhatsApp oraya adı, ilerleme çubuğunu ve yanıt kutusunu koyar.
-  Tasarım kuralları sitedeki gibidir (wordpress/vernuko-theme/DESIGN.md): tek yazı ailesi, tek sinyal rengi (şimdi
-  çizgisi), saat yapı taşı, fiyat bir fiş. Panolar programın demo ekranlarındaki kayıtları gösterir.
+  Üç tanıtım görseli (Randevu, Stok, Teknik Servis), her biri 1080×1920: WhatsApp durumunun boyutu.
+  PNG'leri üretmek için: node ciz.js
+
+  Fiyatı değiştirmek için yalnızca aşağıdaki FIYAT satırını değiştirin; yıllık avantaj kendiliğinden hesaplanır.
+  Üstte 210, altta 250 piksel boş bırakılır: WhatsApp oraya adı, ilerleme çubuğunu ve yanıt kutusunu koyar.
+
+  ekran-*.png: programın demo ekranlarının gerçek görüntüsüdür (CI'daki Windows denemesinin görüntüleri). Randevu ve
+  Teknik Servis: 1366×768 görüntüde sol kenardan 1000, üst çubuğun altından 470 piksel, ölçek 1:1. Stok: 1920×1080
+  görüntüde aynı köşeden 1250×588 piksel, 1000×470'e küçültülmüş. Program değişince aynı kesimle yenilenir.
+  Yazılan her özellik programda vardır; görsellerde yasal fiş/fatura ve App Store iddiası bilerek yoktur.
 -->
 <script>
   const FIYAT = { aylik: 399, yillik: 2999 };
@@ -21,29 +26,22 @@
   font-style: normal;
 }
 :root {
-  --murekkep: #1B2640;
-  --lacivert: #1F2A44;
-  --defter: #F1F4F8;
-  --beyaz: #FFFFFF;
+  --gece: #041538;
+  --kalem: #2F5FC4;
   --simdi: #F2C230;
-  --gri: #4F5A70;
-  --cizgi: #D9DEE7;
-  --marka: #041538;
-  --yesil: #1F7347;
-  --yesil-acik: #E8F5EE;
-  --mavi: #2F64C8;
-  --mavi-acik: #EAF0FC;
-  --amber: #8A5A0F;
-  --amber-acik: #FCF3E2;
+  --beyaz: #FFFFFF;
+  --soluk: #B7C5E6;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { background: #6B7280; font-family: "Schibsted Grotesk", sans-serif; color: var(--murekkep); }
+body { background: #6B7280; font-family: "Schibsted Grotesk", sans-serif; color: var(--beyaz); }
 
 .durum {
   width: 1080px;
   height: 1920px;
-  padding: 230px 80px 250px;
-  background: var(--defter);
+  padding: 210px 80px 250px;
+  background:
+    radial-gradient(760px 620px at 92% 37%, rgba(47, 95, 196, 0.62), rgba(47, 95, 196, 0) 70%),
+    linear-gradient(180deg, #082060 0%, var(--gece) 46%, #030E28 100%);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -51,223 +49,186 @@ body { background: #6B7280; font-family: "Schibsted Grotesk", sans-serif; color:
 }
 .durum + .durum { margin-top: 48px; }
 
-/* Marka satırı: logo, yanında programın adı */
+/* Marka satırı: logo, yanında programın adı; sağda çalıştığı yer */
 .marka { display: flex; align-items: center; gap: 16px; height: 56px; }
-.marka img { height: 44px; width: auto; display: block; }
-.marka span { font-size: 45px; line-height: 1; font-weight: 400; letter-spacing: -0.012em; color: var(--marka); transform: translateY(1px); }
+.marka img { height: 44px; width: auto; display: block; filter: brightness(0) invert(1); }
+.marka span { font-size: 45px; line-height: 1; font-weight: 400; letter-spacing: -0.012em; transform: translateY(1px); }
+.marka em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 27px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 13px 22px 14px;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  color: var(--soluk);
+}
 
-/* Saat ve şimdi çizgisi: çizgi sayfanın kenarından taşar */
-.saat { display: flex; align-items: center; gap: 28px; margin-top: 44px; }
-.saat time { font-size: 124px; line-height: 1; font-weight: 800; letter-spacing: -0.045em; }
-.saat i { flex: 1; height: 8px; background: var(--simdi); margin-right: -80px; }
+h1 { font-size: 86px; line-height: 1.03; font-weight: 800; letter-spacing: -0.032em; margin-top: 38px; }
+.kime { font-size: 37px; line-height: 1.2; font-weight: 500; color: var(--soluk); margin-top: 16px; }
 
-h1 { font-size: 88px; line-height: 1.04; font-weight: 800; letter-spacing: -0.03em; margin-top: 30px; }
-.giris { font-size: 43px; line-height: 1.3; color: var(--gri); margin-top: 26px; }
+/* Programın ekranı: sağ kenardan taşar, altı arka plana karışır */
+.ekran { position: relative; margin: 38px -80px 0 0; height: 470px; }
+.ekran img {
+  display: block;
+  width: 1000px;
+  height: 470px;
+  border-top-left-radius: 22px;
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 372px, rgba(0, 0, 0, 0) 100%);
+  mask-image: linear-gradient(180deg, #000 0, #000 372px, rgba(0, 0, 0, 0) 100%);
+}
+.deneme {
+  position: absolute;
+  right: 88px;
+  bottom: 12px;
+  transform: rotate(-4deg);
+  background: var(--simdi);
+  color: var(--gece);
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  padding: 17px 26px 18px;
+  border-radius: 999px;
+  box-shadow: 0 10px 26px rgba(3, 14, 40, 0.45);
+}
 
-/* Pano: programın ekranındaki liste */
-.pano { background: var(--beyaz); border: 2px solid var(--cizgi); border-radius: 28px; margin-top: 44px; overflow: hidden; }
-.pano-bas { display: flex; justify-content: space-between; align-items: baseline; padding: 22px 34px 20px; font-size: 31px; color: var(--gri); }
-.pano-bas b { font-weight: 600; color: var(--murekkep); }
-.satir { display: grid; grid-template-columns: 136px 1fr auto; align-items: center; column-gap: 18px; padding: 21px 34px; border-top: 2px solid var(--cizgi); }
-.satir.kodlu { grid-template-columns: 1fr auto; }
-.satir time { font-size: 39px; font-weight: 700; letter-spacing: -0.02em; }
-.satir b { display: block; font-size: 40px; line-height: 1.15; font-weight: 700; letter-spacing: -0.015em; }
-.satir small { display: block; font-size: 30px; line-height: 1.3; color: var(--gri); margin-top: 3px; }
-.satir .sayi { font-size: 38px; font-weight: 600; text-align: right; }
-.rozet { font-size: 27px; font-weight: 600; line-height: 1; padding: 11px 20px 12px; border-radius: 999px; white-space: nowrap; }
-.rozet.yesil { color: var(--yesil); background: var(--yesil-acik); }
-.rozet.mavi { color: var(--mavi); background: var(--mavi-acik); }
-.rozet.amber { color: var(--amber); background: var(--amber-acik); }
-.rozet.notr { color: var(--gri); background: #EEF0F4; }
+/* Özellikler */
+.ozellik { list-style: none; margin-top: 4px; display: grid; row-gap: 9px; }
+.ozellik li { display: flex; align-items: center; gap: 22px; height: 54px; }
+.ozellik svg {
+  flex: none;
+  width: 54px;
+  height: 54px;
+  padding: 11px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.09);
+  fill: none;
+  stroke: var(--simdi);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ozellik span { font-size: 37px; line-height: 1.1; font-weight: 600; letter-spacing: -0.012em; white-space: nowrap; }
 
-/* Kısa madde listesi: çizgiyle ayrılır, simge yok */
-.liste { list-style: none; margin-top: 34px; }
-.liste li { font-size: 38px; line-height: 1.22; padding: 17px 0 18px; border-top: 2px solid var(--cizgi); }
-.liste li:last-child { border-bottom: 2px solid var(--cizgi); }
+/* Fiyat bandı: sayfanın iki kenarına kadar */
+.fiyat {
+  margin: 34px -80px 0;
+  padding: 0 80px;
+  height: 148px;
+  background: var(--simdi);
+  color: var(--gece);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+}
+.fiyat > div + div { border-left: 3px solid rgba(4, 21, 56, 0.22); padding-left: 44px; }
+.fiyat small { display: flex; align-items: center; gap: 14px; height: 40px; font-size: 30px; line-height: 1; font-weight: 600; }
+.fiyat small i {
+  font-style: normal;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 7px 14px 8px;
+  border-radius: 999px;
+  background: var(--gece);
+  color: var(--simdi);
+  white-space: nowrap;
+}
+.fiyat b { display: block; font-size: 74px; line-height: 1; font-weight: 800; letter-spacing: -0.035em; margin-top: 8px; white-space: nowrap; }
 
-/* Fiyat şeridi: her görselin altında */
-.serit { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; border-top: 4px solid var(--murekkep); padding-top: 18px; }
-.serit div + div { border-left: 2px solid var(--cizgi); padding-left: 36px; }
-.serit small { display: block; font-size: 31px; color: var(--gri); }
-.serit b { display: block; font-size: 70px; line-height: 1.05; font-weight: 800; letter-spacing: -0.035em; }
-
-/* Kapak: üç program */
-.kapak h1 { font-size: 104px; margin-top: 34px; }
-.kapak .giris { font-size: 45px; margin-top: 30px; }
-.programlar { margin-top: 48px; }
-.programlar div { padding: 25px 0 26px; border-top: 2px solid var(--cizgi); }
-.programlar div:last-child { border-bottom: 2px solid var(--cizgi); }
-.programlar b { display: block; font-size: 49px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; }
-.programlar small { display: block; font-size: 36px; line-height: 1.3; color: var(--gri); margin-top: 3px; }
-
-/* Koyu görsel: tek koyu bant */
-.koyu { background: var(--lacivert); color: var(--beyaz); }
-.koyu .marka img { filter: brightness(0) invert(1); }
-.koyu .marka span { color: var(--beyaz); }
-.koyu .durum-cubugu { display: inline-flex; align-items: center; gap: 16px; align-self: flex-start; margin-top: 36px; padding: 16px 28px 17px; border: 2px solid #3A4868; border-radius: 999px; font-size: 33px; color: #DCE3F0; }
-.koyu .durum-cubugu i { width: 18px; height: 18px; border-radius: 50%; background: #3FB57A; }
-.koyu .sozler { margin-top: 44px; }
-.koyu .sozler p { font-size: 47px; line-height: 1.24; padding: 32px 0 34px; border-top: 2px solid #3A4868; }
-.koyu .sozler p:last-child { border-bottom: 2px solid #3A4868; }
-.koyu .sozler b { font-weight: 700; }
-.koyu .serit { border-top-color: var(--beyaz); }
-.koyu .serit div + div { border-left-color: #3A4868; }
-.koyu .serit small { color: #B5C0D4; }
-
-/* Fiş */
-.fis { background: var(--beyaz); margin-top: 44px; padding: 34px 40px 0; border: 2px solid var(--cizgi); border-bottom: 0; position: relative; }
-.fis::after { content: ""; position: absolute; left: -2px; right: -2px; bottom: -24px; height: 24px; background: linear-gradient(-45deg, transparent 17px, var(--beyaz) 0) 0 0 / 34px 24px repeat-x, linear-gradient(45deg, transparent 17px, var(--beyaz) 0) 0 0 / 34px 24px repeat-x; }
-.fis h2 { font-size: 34px; font-weight: 600; color: var(--gri); padding-bottom: 20px; border-bottom: 3px dashed var(--cizgi); }
-.fis dl { margin-top: 14px; }
-.fis dl div { display: flex; align-items: baseline; gap: 14px; padding: 13px 0; }
-.fis dt { font-size: 42px; }
-.fis dl i { flex: 1; border-bottom: 4px dotted var(--cizgi); transform: translateY(-9px); }
-.fis dd { font-size: 44px; font-weight: 700; white-space: nowrap; }
-.fis .buyuk dt { font-size: 52px; font-weight: 700; letter-spacing: -0.02em; }
-.fis .buyuk dd { font-size: 66px; font-weight: 800; letter-spacing: -0.03em; }
-.fis .toplam { margin-top: 16px; padding: 24px 0 28px; border-top: 3px dashed var(--cizgi); }
-.fis .toplam b { display: block; font-size: 41px; line-height: 1.2; font-weight: 700; letter-spacing: -0.015em; }
-.fis .toplam small { display: block; font-size: 31px; color: var(--gri); margin-top: 8px; }
-.dipnot { font-size: 30px; color: var(--gri); margin-top: 52px; }
-.cagri { margin-top: auto; background: var(--lacivert); color: var(--beyaz); border-radius: 28px; padding: 30px 40px 33px; }
-.cagri b { display: block; font-size: 50px; line-height: 1.12; font-weight: 800; letter-spacing: -0.025em; }
-.cagri span { display: block; font-size: 37px; line-height: 1.25; margin-top: 8px; color: #DCE3F0; }
+.cagri { margin-top: 24px; font-size: 35px; line-height: 1.15; font-weight: 600; letter-spacing: -0.01em; }
 </style>
 </head>
 <body>
 
-<!-- 1. Kapak -->
-<section class="durum kapak" id="01-kapak">
-  <div class="marka"><img src="../../wordpress/vernuko-theme/assets/img/vernuko-logo.svg" alt="Vernuko"></div>
-  <div class="saat"><time>08:55</time><i></i></div>
-  <h1>İşinizin defteri<br>kendi bilgisayarınızda.</h1>
-  <p class="giris">İnternet kesilse de çalışır.<br>Kayıtlar sizde kalır.</p>
-  <div class="programlar">
-    <div><b>Vernuko Randevu</b><small>Kuaför, güzellik merkezi, klinik</small></div>
-    <div><b>Vernuko Stok</b><small>Dükkân, mağaza, hırdavat</small></div>
-    <div><b>Vernuko Teknik Servis</b><small>Telefon, bilgisayar, elektronik tamiri</small></div>
-  </div>
-  <div class="serit">
-    <div><small>Aylık</small><b data-f="aylik"></b></div>
-    <div><small>Yıllık</small><b data-f="yillik"></b></div>
-  </div>
-</section>
+<!-- Simgeler: bu dosya için çizildi (24'lük ızgara, tek çizgi kalınlığı). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="s-takvim" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10.2h17M8 3v4M16 3v4"/></symbol>
+  <symbol id="s-katman" viewBox="0 0 24 24"><path d="M12 3.5 3.5 8l8.5 4.5L20.5 8 12 3.5Z"/><path d="m3.5 12.2 8.5 4.5 8.5-4.5"/><path d="m3.5 16.4 8.5 4.5 8.5-4.5"/></symbol>
+  <symbol id="s-mesaj" viewBox="0 0 24 24"><path d="M4 5h16v11.5h-9.5L6 20v-3.5H4V5Z"/><path d="M8 9.3h8M8 12.6h5"/></symbol>
+  <symbol id="s-kart" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10.2h18M7 14.6h4"/></symbol>
+  <symbol id="s-grafik" viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M8.5 16v-4.5M12.5 16V8M16.5 16v-6"/></symbol>
+  <symbol id="s-kalkan" viewBox="0 0 24 24"><path d="M12 3.2 5 5.8v5.6c0 4.3 2.8 7.6 7 9.4 4.2-1.8 7-5.1 7-9.4V5.8l-7-2.6Z"/><path d="m8.8 12 2.3 2.3 4.2-4.6"/></symbol>
+  <symbol id="s-barkod" viewBox="0 0 24 24"><path d="M4 6v12M7.2 6v12M10.4 6v8.5M13.6 6v8.5M16.8 6v12M20 6v12"/><path d="M10.4 17.9v.1M13.6 17.9v.1"/></symbol>
+  <symbol id="s-kutu" viewBox="0 0 24 24"><path d="M12 3.2 4 7.3v9.4l8 4.1 8-4.1V7.3l-8-4.1Z"/><path d="m4 7.3 8 4.1 8-4.1M12 11.4v9.4"/></symbol>
+  <symbol id="s-kamyon" viewBox="0 0 24 24"><path d="M2.5 6.5h11V16h-11zM13.5 9.5h4.2l3.8 3.6V16h-8"/><circle cx="6.7" cy="18.6" r="1.7"/><circle cx="17.1" cy="18.6" r="1.7"/></symbol>
+  <symbol id="s-pano" viewBox="0 0 24 24"><rect x="5" y="4.8" width="14" height="16.2" rx="2.2"/><path d="M9.2 4.8V3h5.6v1.8M8.6 10.6l1.4 1.4 2.4-2.6M8.6 15.6l1.4 1.4 2.4-2.6M14.6 11.2H16M14.6 16.2H16"/></symbol>
+  <symbol id="s-kisiler" viewBox="0 0 24 24"><circle cx="9" cy="8.4" r="3.3"/><path d="M3 20c.5-3.6 2.8-5.4 6-5.4s5.5 1.8 6 5.4"/><path d="M15.6 5.3a3.3 3.3 0 0 1 0 6.2M17.8 14.9c1.800.7 2.900 2.400 3.200 5.100"/></symbol>
+  <symbol id="s-cihaz" viewBox="0 0 24 24"><rect x="6.5" y="2.8" width="11" height="18.4" rx="2.4"/><path d="M10.800 17.8h2.400"/></symbol>
+  <symbol id="s-adimlar" viewBox="0 0 24 24"><path d="m3.500 6.300 1.600 1.600 2.800-3M3.500 12.300l1.600 1.600 2.800-3M3.500 18.300l1.600 1.600 2.800-3"/><path d="M11.500 6.500h9M11.500 12.500h9M11.500 18.500h9"/></symbol>
+  <symbol id="s-onay" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.8"/><path d="m8.200 12.300 2.600 2.600 5-5.400"/></symbol>
+  <symbol id="s-para" viewBox="0 0 24 24"><rect x="2.800" y="6.300" width="18.400" height="11.400" rx="2.200"/><circle cx="12" cy="12" r="2.6"/><path d="M6.300 10.200v3.600M17.700 10.200v3.600"/></symbol>
+  <symbol id="s-yazici" viewBox="0 0 24 24"><path d="M7 8.800V3.500h10v5.300"/><path d="M7 17.200H5.200a1.700 1.700 0 0 1-1.700-1.700v-5a1.700 1.700 0 0 1 1.700-1.700h13.600a1.700 1.700 0 0 1 1.700 1.700v5a1.700 1.700 0 0 1-1.700 1.700H17"/><path d="M7 13.600h10v6.900H7z"/></symbol>
+</svg>
 
-<!-- 2. Randevu -->
-<section class="durum" id="02-randevu">
-  <div class="marka"><img src="../../wordpress/vernuko-theme/assets/img/vernuko-logo.svg" alt="Vernuko"><span>Randevu</span></div>
-  <div class="saat"><time>09:00</time><i></i></div>
-  <h1>Kim, kaçta, kimde? Bir bakışta.</h1>
-  <div class="pano">
-    <div class="pano-bas"><b>16 Aralık Çarşamba</b><span>8 randevu</span></div>
-    <div class="satir"><time>09:00</time><div><b>Ayşe Kara</b><small>Lazer epilasyon, 1. seans</small></div><span class="rozet mavi">İşlemde</span></div>
-    <div class="satir"><time>10:00</time><div><b>Zeynep Ak</b><small>Lazer epilasyon</small></div><span class="rozet yesil">Onaylandı</span></div>
-    <div class="satir"><time>10:30</time><div><b>Elif Yılmaz</b><small>Cilt bakımı, 60 dk</small></div><span class="rozet amber">Onay bekliyor</span></div>
-  </div>
-  <ul class="liste">
-    <li>Paket ve seans takibi</li>
-    <li>Hatırlatma mesajı kendi hesabınızdan gider</li>
-    <li>Bekleme listesi, kasa, raporlar</li>
+<section class="durum" id="01-randevu">
+  <header class="marka"><img src="../../wordpress/vernuko-theme/assets/img/vernuko-logo.svg" alt="Vernuko"><span>Randevu</span><em>Windows programı</em></header>
+  <h1>Randevularınız<br>tek ekranda.</h1>
+  <p class="kime">Kuaför, güzellik merkezi ve klinikler için</p>
+  <figure class="ekran"><img src="ekran-randevu.png" alt=""><b class="deneme">30 gün ücretsiz deneme</b></figure>
+  <ul class="ozellik">
+    <li><svg><use href="#s-takvim"/></svg><span>Günlük, haftalık ve aylık takvim</span></li>
+    <li><svg><use href="#s-katman"/></svg><span>Paket ve seans takibi</span></li>
+    <li><svg><use href="#s-mesaj"/></svg><span>Müşteriye randevu hatırlatması</span></li>
+    <li><svg><use href="#s-kart"/></svg><span>Tahsilat, kapora ve kasa</span></li>
+    <li><svg><use href="#s-grafik"/></svg><span>Personel primi ve raporlar</span></li>
+    <li><svg><use href="#s-kalkan"/></svg><span>İnternetsiz çalışır, yedeği şifrelidir</span></li>
   </ul>
-  <div class="serit">
+  <div class="fiyat">
     <div><small>Aylık</small><b data-f="aylik"></b></div>
-    <div><small>Yıllık</small><b data-f="yillik"></b></div>
+    <div><small>Yıllık <i data-f="avantaj"></i></small><b data-f="yillik"></b></div>
   </div>
+  <p class="cagri">Denemek için bu duruma yanıt yazın.</p>
 </section>
 
-<!-- 3. Stok -->
-<section class="durum" id="03-stok">
-  <div class="marka"><img src="../../wordpress/vernuko-theme/assets/img/vernuko-logo.svg" alt="Vernuko"><span>Stok</span></div>
-  <div class="saat"><time>11:30</time><i></i></div>
-  <h1>Raf, kasa, veresiye aynı yerde.</h1>
-  <div class="pano">
-    <div class="pano-bas"><b>Ürünler ve stok</b><span>2 ürün kritik seviyede</span></div>
-    <div class="satir kodlu"><div><b>Matkap ucu seti, 13 parça</b><small>450 TL</small></div><span class="sayi">10 adet</span></div>
-    <div class="satir kodlu"><div><b>Su terazisi, 60 cm</b><small>320 TL</small></div><span class="rozet amber">3 adet kaldı</span></div>
-    <div class="satir kodlu"><div><b>Şerit metre, 5 m</b><small>140 TL</small></div><span class="sayi">20 adet</span></div>
-  </div>
-  <ul class="liste">
-    <li>Barkod okutarak satış</li>
-    <li>Alış, tedarikçi, sayım</li>
-    <li>Veresiye defteri ve kasa</li>
+<section class="durum" id="02-stok">
+  <header class="marka"><img src="../../wordpress/vernuko-theme/assets/img/vernuko-logo.svg" alt="Vernuko"><span>Stok</span><em>Windows programı</em></header>
+  <h1>Stok ve satış<br>tek programda.</h1>
+  <p class="kime">Dükkân, mağaza ve hırdavatlar için</p>
+  <figure class="ekran"><img src="ekran-stok.png" alt=""><b class="deneme">30 gün ücretsiz deneme</b></figure>
+  <ul class="ozellik">
+    <li><svg><use href="#s-barkod"/></svg><span>Barkod okutarak satış</span></li>
+    <li><svg><use href="#s-kutu"/></svg><span>Stok takibi ve kritik seviye uyarısı</span></li>
+    <li><svg><use href="#s-kamyon"/></svg><span>Alış ve tedarikçi kayıtları</span></li>
+    <li><svg><use href="#s-pano"/></svg><span>Sayım ve sipariş önerisi</span></li>
+    <li><svg><use href="#s-kisiler"/></svg><span>Veresiye ve kasa takibi</span></li>
+    <li><svg><use href="#s-kalkan"/></svg><span>İnternetsiz çalışır, yedeği şifrelidir</span></li>
   </ul>
-  <div class="serit">
+  <div class="fiyat">
     <div><small>Aylık</small><b data-f="aylik"></b></div>
-    <div><small>Yıllık</small><b data-f="yillik"></b></div>
+    <div><small>Yıllık <i data-f="avantaj"></i></small><b data-f="yillik"></b></div>
   </div>
+  <p class="cagri">Denemek için bu duruma yanıt yazın.</p>
 </section>
 
-<!-- 4. Teknik Servis -->
-<section class="durum" id="04-teknik-servis">
-  <div class="marka"><img src="../../wordpress/vernuko-theme/assets/img/vernuko-logo.svg" alt="Vernuko"><span>Teknik Servis</span></div>
-  <div class="saat"><time>15:10</time><i></i></div>
-  <h1>Cihaz kimde,<br>ne durumda?</h1>
-  <div class="pano">
-    <div class="pano-bas"><b>Servis fişleri</b><span>açık fişler</span></div>
-    <div class="satir kodlu"><div><b>Ayşe Kara</b><small>Telefon Nova N7, arka kamera</small></div><span class="rozet amber">Parça bekliyor</span></div>
-    <div class="satir kodlu"><div><b>Burak Tan</b><small>Telefon Telsa T9</small></div><span class="rozet yesil">Hazır</span></div>
-    <div class="satir kodlu"><div><b>Serdar Aksoy</b><small>Telefon Telsa T12</small></div><span class="rozet mavi">Onarımda</span></div>
-  </div>
-  <ul class="liste">
-    <li>Kabul belgesi ve teslim fişi yazdırılır</li>
-    <li>Fiyat onayı, parça, işçilik, kapora</li>
-    <li>Cihaz hazır mesajı kendi hesabınızdan gider</li>
+<section class="durum" id="03-teknik-servis">
+  <header class="marka"><img src="../../wordpress/vernuko-theme/assets/img/vernuko-logo.svg" alt="Vernuko"><span>Teknik Servis</span><em>Windows programı</em></header>
+  <h1>Her cihaz kabulden<br>teslime kayıtlı.</h1>
+  <p class="kime">Telefon, bilgisayar ve elektronik servisleri için</p>
+  <figure class="ekran"><img src="ekran-servis.png" alt=""><b class="deneme">30 gün ücretsiz deneme</b></figure>
+  <ul class="ozellik">
+    <li><svg><use href="#s-cihaz"/></svg><span>Cihaz kabul ve servis fişi</span></li>
+    <li><svg><use href="#s-adimlar"/></svg><span>Onarım durumu adım adım</span></li>
+    <li><svg><use href="#s-onay"/></svg><span>Fiyat onayı, parça ve işçilik</span></li>
+    <li><svg><use href="#s-para"/></svg><span>Kapora ve teslim tahsilatı</span></li>
+    <li><svg><use href="#s-yazici"/></svg><span>Kabul belgesi ve teslim fişi yazdırma</span></li>
+    <li><svg><use href="#s-kalkan"/></svg><span>İnternetsiz çalışır, yedeği şifrelidir</span></li>
   </ul>
-  <div class="serit">
+  <div class="fiyat">
     <div><small>Aylık</small><b data-f="aylik"></b></div>
-    <div><small>Yıllık</small><b data-f="yillik"></b></div>
+    <div><small>Yıllık <i data-f="avantaj"></i></small><b data-f="yillik"></b></div>
   </div>
-</section>
-
-<!-- 5. Veriler sizde -->
-<section class="durum koyu" id="05-veriler-sizde">
-  <div class="marka"><img src="../../wordpress/vernuko-theme/assets/img/vernuko-logo.svg" alt="Vernuko"></div>
-  <div class="saat"><time>17:40</time><i></i></div>
-  <h1>İnternet kesildi. Vernuko çalışıyor.</h1>
-  <div class="durum-cubugu"><i></i>Yerel veritabanı — internetsiz çalışır</div>
-  <div class="sozler">
-    <p><b>Kayıtlar sizin bilgisayarınızda durur.</b> Bizim sunucumuza gitmez.</p>
-    <p><b>Yedekler şifrelidir.</b> Anahtarı yalnızca sizde bulunur.</p>
-    <p><b>Lisans biterse kayıt silinmez.</b> Program salt okunur olur.</p>
-  </div>
-  <div class="serit">
-    <div><small>Aylık</small><b data-f="aylik"></b></div>
-    <div><small>Yıllık</small><b data-f="yillik"></b></div>
-  </div>
-</section>
-
-<!-- 6. Fiyat -->
-<section class="durum" id="06-fiyat">
-  <div class="marka"><img src="../../wordpress/vernuko-theme/assets/img/vernuko-logo.svg" alt="Vernuko"></div>
-  <div class="saat"><time>19:05</time><i></i></div>
-  <h1>Gün sonu.<br>Hesap ortada.</h1>
-  <div class="fis">
-    <h2>Vernuko lisansı</h2>
-    <dl>
-      <div class="buyuk"><dt>Aylık</dt><i></i><dd data-f="aylik"></dd></div>
-      <div class="buyuk"><dt>Yıllık</dt><i></i><dd data-f="yillik"></dd></div>
-      <div><dt>Kurulum ücreti</dt><i></i><dd>0 TL</dd></div>
-      <div><dt>Komisyon</dt><i></i><dd>0 TL</dd></div>
-    </dl>
-    <div class="toplam">
-      <b>Yıllık alırsanız <span data-f="fark"></span> daha az ödersiniz.</b>
-      <small>12 ay aylık ödeme <span data-f="oniki"></span> eder.</small>
-    </div>
-  </div>
-  <p class="dipnot">Fiyatlar bir program içindir.</p>
-  <div class="cagri">
-    <b>Önce ücretsiz deneyin.</b>
-    <span>Bu duruma yanıt yazmanız yeterli.</span>
-  </div>
+  <p class="cagri">Denemek için bu duruma yanıt yazın.</p>
 </section>
 
 <script>
-  const tl = n => n.toLocaleString("tr-TR") + " TL";
+  const tl = (n) => n.toLocaleString("tr-TR") + " TL";
   const degerler = {
     aylik: tl(FIYAT.aylik),
     yillik: tl(FIYAT.yillik),
-    oniki: tl(FIYAT.aylik * 12),
-    fark: tl(FIYAT.aylik * 12 - FIYAT.yillik),
+    avantaj: tl(FIYAT.aylik * 12 - FIYAT.yillik) + " avantaj",
   };
   for (const el of document.querySelectorAll("[data-f]")) el.textContent = degerler[el.dataset.f];
 </script>

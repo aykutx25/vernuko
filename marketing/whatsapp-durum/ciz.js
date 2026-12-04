@@ -12,17 +12,21 @@ const path = require("path");
   const sorunlar = await page.evaluate(() => {
     const out = [];
     if (!document.fonts.check('800 40px "Schibsted Grotesk"')) out.push("yazı tipi yüklenmedi");
+    for (const img of document.images) {
+      if (!img.complete || img.naturalWidth === 0) out.push("resim yüklenmedi: " + img.getAttribute("src"));
+    }
     for (const d of document.querySelectorAll(".durum")) {
       const kutu = d.getBoundingClientRect();
-      // İçerik, alttaki boşluğa (WhatsApp'ın yanıt kutusu) ve sağ kenara taşmamalı; şimdi çizgisi bilerek taşar.
+      // İçerik, üstteki ve alttaki boşluğa (WhatsApp'ın adı ve yanıt kutusu) taşmamalı.
       for (const el of d.querySelectorAll(":scope > *")) {
         const r = el.getBoundingClientRect();
+        if (r.top - kutu.top < 210 - 1) out.push(`${d.id}: ${el.className || el.tagName} üste taşıyor (${Math.round(r.top - kutu.top)})`);
         if (r.bottom - kutu.top > 1920 - 250 + 1) out.push(`${d.id}: ${el.className || el.tagName} alta taşıyor (${Math.round(r.bottom - kutu.top)})`);
       }
-      for (const el of d.querySelectorAll("h1, p, li, b, small, dt, dd, span")) {
-        if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== "inline") out.push(`${d.id}: "${el.textContent.trim().slice(0, 30)}" sığmıyor`);
+      // Yazılar sağ kenar boşluğuna taşmamalı (ekran görüntüsü bilerek taşar, o bir yazı değil).
+      for (const el of d.querySelectorAll("h1, p, li span, .fiyat b, .fiyat small, .marka em, .deneme")) {
         const r = el.getBoundingClientRect();
-        if (r.right - kutu.left > 1080 - 80 + 1) out.push(`${d.id}: "${el.textContent.trim().slice(0, 30)}" sağa taşıyor`);
+        if (r.right - kutu.left > 1080 - 80 + 1) out.push(`${d.id}: "${el.textContent.trim().slice(0, 30)}" sağa taşıyor (${Math.round(r.right - kutu.left)})`);
       }
     }
     return out;
