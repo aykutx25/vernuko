@@ -28,7 +28,7 @@
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="400" />
+                        <ColumnDefinition Width="340" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="3*" />
@@ -37,14 +37,16 @@
                     <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,14,10">
                         <DataGrid ItemsSource="{Binding Products}" SelectedItem="{Binding Selected}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Ürün" Binding="{Binding Name}" Width="*" />
-                                <DataGridTextColumn Header="Kod" Binding="{Binding Sku}" Width="90" />
-                                <DataGridTextColumn Header="Barkod" Binding="{Binding Barcode}" Width="120" />
-                                <DataGridTextColumn Header="Stok" Binding="{Binding StockText}" Width="90" />
-                                <DataGridTextColumn Header="Kritik seviye" Binding="{Binding MinimumStock}" Width="90" />
-                                <DataGridTextColumn MinWidth="104" Header="Satış fiyatı" Binding="{Binding SalePriceMinor, Converter={StaticResource Money}}" Width="100" />
-                                <DataGridCheckBoxColumn Header="Azaldı" Binding="{Binding IsLow, Mode=OneWay}" Width="70" />
-                                <DataGridCheckBoxColumn Header="Aktif" Binding="{Binding IsActive, Mode=OneWay}" Width="55" />
+                                <!-- 1366 piksel genişlikte liste yaklaşık 715 piksel kalır: sabit sütunlar 558 tutar, ürün adına
+                                     en az 150 kalır. Eskiden ad sütunu 56 piksele iniyor, adlar "Bo…" diye kesiliyordu. -->
+                                <DataGridTextColumn MinWidth="150" Header="Ürün" Binding="{Binding Name}" Width="*" />
+                                <DataGridTextColumn Header="Kod" Binding="{Binding Sku}" Width="72" />
+                                <DataGridTextColumn MinWidth="120" Header="Barkod" Binding="{Binding Barcode}" Width="120" />
+                                <DataGridTextColumn Header="Stok" Binding="{Binding StockText}" Width="84" />
+                                <DataGridTextColumn Header="Kritik" Binding="{Binding MinimumStock}" Width="64" />
+                                <DataGridTextColumn MinWidth="104" Header="Satış fiyatı" Binding="{Binding SalePriceMinor, Converter={StaticResource Money}}" Width="104" />
+                                <DataGridCheckBoxColumn Header="Azaldı" Binding="{Binding IsLow, Mode=OneWay}" Width="62" />
+                                <DataGridCheckBoxColumn Header="Aktif" Binding="{Binding IsActive, Mode=OneWay}" Width="56" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>
