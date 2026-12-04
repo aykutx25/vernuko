@@ -38,6 +38,7 @@ Projenin tamamı (Windows programı, iPhone/iPad uygulaması, lisans eklentisi, 
 ### Düzeltmeler — Windows
 - Açılışta hata olursa program sessizce kapanmak yerine mesaj gösterir; açılamayan eşleştirme dosyası ne yapılacağıyla birlikte bildirilir.
 - **Stok › Ürünler listesi:** 1366 piksel genişlikteki ekranlarda ürün adı sütunu 56 piksele iniyor, adlar "Bo…" diye kesiliyordu. Sabit sütunlar daraltıldı, sağdaki ürün bilgileri kartı 400'den 340 piksele indi; ürün adına en az 150 piksel kalır. "Kritik seviye" başlığı "Kritik" oldu. Aynı liste Randevu ve Teknik Servis'teki stok sayfasında da kullanılır.
+- **Kasa ve Ödemeler › Günün hareketleri:** aynı genişlikte müşteri adı "Perak…" diye kesiliyordu; ada en az 120 piksel kalır.
 
 ### Düzeltmeler — iPhone ve iPad
 - **Boşta kilit:** işletme ayarındaki süre dolunca telefon da kendini kilitler (Windows'taki gibi); arka plandan dönüşte hemen denetlenir.
