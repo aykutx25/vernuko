@@ -1,39 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-<!-- No tracking. Business and customer records stay on the device. Sent to the Vernuko license server only for
-     licensing (app functionality): a hashed device id and, for App Store purchases, the purchase's transaction id.
-     The device id is declared as linked: a license bought on the website carries the buyer's e-mail. The
-     required-reason APIs below are used by the .NET runtime and SQLite (file dates, free disk space, boot time for
-     timers, app settings), all on the device. -->
+<!-- No tracking, and nothing is collected: the app has no server of its own. Business and customer records stay on
+     the device. The subscription is bought and checked through Apple's StoreKit on the device; no purchase or
+     device information is sent to Vernuko. (Messages the business chooses to send go to its own SMS or WhatsApp
+     provider, under its own account.) The required-reason APIs below are used by the .NET runtime and SQLite (file
+     dates, free disk space, boot time for timers, app settings), all on the device. -->
 <dict>
 	<key>NSPrivacyTracking</key>
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>
 	<array/>
 	<key>NSPrivacyCollectedDataTypes</key>
-	<array>
-		<dict>
-			<key>NSPrivacyCollectedDataType</key>
-			<string>NSPrivacyCollectedDataTypeDeviceID</string>
-			<key>NSPrivacyCollectedDataTypeLinked</key>
-			<true/>
-			<key>NSPrivacyCollectedDataTypeTracking</key>
-			<false/>
-			<key>NSPrivacyCollectedDataTypePurposes</key>
-			<array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
-		</dict>
-		<dict>
-			<key>NSPrivacyCollectedDataType</key>
-			<string>NSPrivacyCollectedDataTypePurchaseHistory</string>
-			<key>NSPrivacyCollectedDataTypeLinked</key>
-			<false/>
-			<key>NSPrivacyCollectedDataTypeTracking</key>
-			<false/>
-			<key>NSPrivacyCollectedDataTypePurposes</key>
-			<array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
-		</dict>
-	</array>
+	<array/>
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
 		<dict>

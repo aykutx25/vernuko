@@ -18,7 +18,10 @@ public sealed record MobileStartOptions(BusinessMode? Demo = null, TimeProvider?
 {
     public bool IsDemo => Demo is not null;
 
-    /// <summary>License server and keys of this build (release pipeline); none: trial rules, no purchases.</summary>
+    /// <summary>
+    /// A license server and its keys. The App Store build has none: there the App Store subscription is the license
+    /// and no server is asked. Tests and a build made for license keys set it.
+    /// </summary>
     public LicensingOptions? Licensing { get; init; }
 
     /// <summary>The privacy policy linked next to the subscription (required by the App Store); from the build.</summary>
@@ -108,13 +111,12 @@ public sealed class MobileHost : IAsyncDisposable
             services.AddSingleton(options.Clock);
         }
 
-        // Demos never contact the license server. No trial of the app's own: the App Store's free trial instead.
+        // Demos never contact a license server. No trial of the app's own: the App Store's free trial instead.
         var licensing = options.Licensing;
         services.AddSingleton(new LicensingOptions
         {
             PublicKeys = licensing?.PublicKeys ?? new Dictionary<string, byte[]>(),
-            // Also off when the build trusts no license key: Apple would charge for a purchase the app can never
-            // turn into a license (it cannot verify what the server signs).
+            // Off unless the build was given a server and trusts a key of it (the App Store build is given neither).
             ServerUrl = options.IsDemo || licensing is not { PublicKeys.Count: > 0 } ? null : licensing.ServerUrl,
             Product = licensing?.Product,
             TrialDays = options.AppTrialDays ?? (options.IsDemo ? LicenseEvaluator.TrialDays : 0),
@@ -131,7 +133,7 @@ public sealed class MobileHost : IAsyncDisposable
         services.AddSingleton<IUpdateService>(new AppStoreUpdateService(env.AppVersion));
         services.AddVernukoPresentation();
         services.AddTransient<Store.AppStoreLicensing>();
-        services.AddSingleton<Store.AppStorePending>();
+        services.AddSingleton<Store.AppStoreSubscription>();
         options.ConfigureServices?.Invoke(services);
         return services.BuildServiceProvider();
     }
@@ -169,8 +171,11 @@ public sealed class MobileHost : IAsyncDisposable
         }
 
         await services.GetRequiredService<ILicenseService>().RefreshAsync(ct);
-        // Listens from the start: App Store renewals arrive right after launch.
-        _ = services.GetRequiredService<Store.AppStorePending>();
+        // The App Store is asked from the start, without holding the first screen back: until it answers, what it
+        // said last time is in force. It listens from now on, so a renewal that arrives right after launch counts.
+        var subscription = services.GetRequiredService<Store.AppStoreSubscription>();
+        subscription.Changed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = host.ShowLicenseStatusAsync());
+        _ = subscription.RefreshQuietlyAsync();
         await host.Root.StartAsync();
         if (options is { Demo: { } mode, AutoLogin: true } && host.Root.Screen is LoginViewModel login)
         {
@@ -193,8 +198,24 @@ public sealed class MobileHost : IAsyncDisposable
         await Root.RunMessagingAsync();
         await Root.RunScheduledBackupIfDueAsync();
         await Root.RunLicenseCheckInAsync();
-        // A renewal that could not reach the license server when it arrived (no network): tried again while the app is open.
-        await Services.GetRequiredService<Store.AppStorePending>().DeliverWaitingAsync(timed: true);
+        // A period that ended, or a renewal StoreKit did not announce: the App Store is asked again while the app is open.
+        await Services.GetRequiredService<Store.AppStoreSubscription>().RefreshQuietlyAsync();
+    }
+
+    /// <summary>The read-only notice and the status lines follow what the App Store just said.</summary>
+    private async Task ShowLicenseStatusAsync()
+    {
+        try
+        {
+            if (Root.Shell is { } shell)
+            {
+                await shell.RefreshStatusAsync();
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The app is closing (its services are gone), or the status could not be read: the next check shows it.
+        }
     }
 
     public async ValueTask DisposeAsync()

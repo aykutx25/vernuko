@@ -27,6 +27,10 @@ public static class SettingKeys
     public const string LicenseTrialStartedUtc = "license.trial_started_utc";
     public const string LicenseHighWaterMarkUtc = "license.high_water_mark_utc";
     public const string LicenseSigned = "license.signed";
+
+    /// <summary>iPhone/iPad: the App Store subscription as StoreKit last reported it (JSON; see StoreSubscription).</summary>
+    public const string LicenseStoreSubscription = "license.appstore";
+
     public const string BackupKdfSalt = "backup.kdf_salt";
     public const string BackupProtectedKek = "backup.protected_kek";
     public const string BackupKeyId = "backup.key_id";

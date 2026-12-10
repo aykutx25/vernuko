@@ -14,7 +14,9 @@
             <StackPanel Spacing="10">
                 <TextBlock Text="Abonelik" Classes="section" />
                 <TextBlock Text="{Binding UnavailableReason}" Classes="subtle" IsVisible="{Binding !CanBuy}" />
-                <ItemsControl ItemsSource="{Binding Products}" IsVisible="{Binding CanBuy}">
+                <TextBlock Classes="subtle" IsVisible="{Binding IsSubscribed}"
+                           Text="Bu Apple Hesabının aboneliği bu cihazda etkin. Aynı Apple Hesabıyla oturum açtığınız diğer iPhone ve iPad'lerde de geçerlidir." />
+                <ItemsControl ItemsSource="{Binding Products}" IsVisible="{Binding ShowProducts}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="st:StoreProduct">
                             <StackPanel Spacing="4" Margin="0,0,0,8">
@@ -26,14 +28,14 @@
                                 <Button Classes="primary" Content="{Binding BuyText}" HorizontalAlignment="Stretch" Margin="0,8,0,0"
                                         Command="{Binding #Root.((st:AppStoreLicensing)DataContext).BuyCommand}" CommandParameter="{Binding}" />
                                 <TextBlock Classes="muted" IsVisible="{Binding HasFreeTrial}" Margin="0,4,0,0"
-                                           Text="Ücretsiz deneme yalnızca bu aboneliği ilk kez başlatanlar içindir. Deneme bitmeden en az 24 saat önce iptal etmezseniz yıllık ücret Apple hesabınızdan alınır." />
+                                           Text="Ücretsiz deneme yalnızca bu aboneliği ilk kez başlatanlar içindir. Deneme bitmeden en az 24 saat önce iptal etmezseniz yıllık ücret Apple Hesabınızdan alınır." />
                             </StackPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Classes="muted" IsVisible="{Binding CanBuy}"
-                           Text="Abonelik bir yıllıktır. Dönem bitmeden en az 24 saat önce iptal edilmezse Apple hesabınızdan aynı ücretle kendiliğinden yenilenir. Aboneliği App Store hesabınızdan yönetebilir veya iptal edebilirsiniz. Abonelik bitse de kayıtlarınız silinmez; Vernuko salt-okunur moda geçer." />
-                <WrapPanel IsVisible="{Binding CanBuy}">
+                <TextBlock Classes="muted" IsVisible="{Binding ShowStoreLinks}"
+                           Text="Abonelik bir yıllıktır. Dönem bitmeden en az 24 saat önce iptal edilmezse Apple Hesabınızdan aynı ücretle kendiliğinden yenilenir. Aboneliği App Store hesabınızdan yönetebilir veya iptal edebilirsiniz. Abonelik bitse de kayıtlarınız silinmez; Vernuko salt-okunur moda geçer." />
+                <WrapPanel IsVisible="{Binding ShowStoreLinks}">
                     <Button Classes="ghost" Content="Kullanım koşulları (EULA)" Command="{Binding OpenTermsCommand}" Padding="0,8" Margin="0,0,16,0" />
                     <Button Classes="ghost" Content="Gizlilik politikası" Command="{Binding OpenPrivacyPolicyCommand}" Padding="0,8" Margin="0,0,16,0" IsVisible="{Binding HasPrivacyPolicy}" />
                     <Button Classes="ghost" Content="Aboneliği yönet" Command="{Binding ManageSubscriptionCommand}" Padding="0,8" />
@@ -42,10 +44,11 @@
             </StackPanel>
         </Border>
 
-        <Border Classes="card" IsVisible="{Binding CanManage}">
+        <!-- Only in a build that was given a license server; the App Store build has none. -->
+        <Border Classes="card" IsVisible="{Binding CanEnterKey}">
             <StackPanel Spacing="8">
                 <TextBlock Text="Lisans anahtarım var" Classes="section" />
-                <TextBlock Classes="muted" Text="Vernuko lisansınız bir anahtarla verildiyse (örneğin Windows sürümüyle birlikte) buraya girin." />
+                <TextBlock Classes="muted" Text="Vernuko lisansınız bir anahtarla verildiyse buraya girin." />
                 <TextBox Text="{Binding LicenseKey}" PlaceholderText="VRNK-…" TextInputOptions.AutoCapitalization="False" TextInputOptions.ShowSuggestions="False" />
                 <Button Content="Etkinleştir" Command="{Binding ActivateKeyCommand}" HorizontalAlignment="Stretch" />
             </StackPanel>

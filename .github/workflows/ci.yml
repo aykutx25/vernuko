@@ -140,6 +140,15 @@ jobs:
           xcode-select -p
           xcodebuild -version
           xcrun --sdk iphonesimulator --show-sdk-version
+      # First, because it is quick: the Swift file is compiled nowhere else (not on Linux, not on Windows).
+      - name: Compile the StoreKit bridge (Swift; simulator and device)
+        run: |
+          tools/ios-storekit-shim.sh iossimulator-arm64 "$RUNNER_TEMP/storekit-simulator"
+          tools/ios-storekit-shim.sh ios-arm64 "$RUNNER_TEMP/storekit-device"
+          # Every C function the app calls is in the library.
+          for name in can_pay start changes poll products purchase sync subscription; do
+            nm -gU "$RUNNER_TEMP/storekit-device/libVernukoStore.a" | grep -q " _vernuko_store_$name\$" || { echo "::error::vernuko_store_$name is missing from the StoreKit bridge"; exit 1; }
+          done
       - name: Install the .NET iOS workload
         run: dotnet workload install ios
       - name: Build for the iOS simulator

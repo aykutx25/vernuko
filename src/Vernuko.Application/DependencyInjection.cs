@@ -25,6 +25,7 @@ public static class DependencyInjection
         // TryAdd: a remote session's container on the main computer shares the main computer's license service.
         services.TryAddSingleton<LicenseService>();
         services.TryAddSingleton<ILicenseGate>(sp => sp.GetRequiredService<LicenseService>());
+        services.TryAddSingleton<IStoreLicense>(sp => sp.GetRequiredService<LicenseService>());
         services.AddSingleton<LicenseOnlineService>();
         services.TryAddSingleton<ILicenseOnlineService>(sp => sp.GetRequiredService<LicenseOnlineService>());
         services.TryAddSingleton<IMultiComputer, StandaloneComputer>();

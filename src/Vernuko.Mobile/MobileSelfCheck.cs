@@ -26,8 +26,9 @@ internal sealed partial class SelfCheckJson : JsonSerializerContext;
 
 /// <summary>
 /// Runs on the device (iOS simulator in CI: launch with --self-check) the chain that depends on the platform:
-/// database and migrations, password hashing, the Keychain, encryption, writing a backup to the Files folder and
-/// restoring it into a second, empty installation with the recovery key. Leaves nothing behind.
+/// database and migrations, password hashing, the Keychain, encryption, the App Store library (StoreKit), writing a
+/// backup to the Files folder and restoring it into a second, empty installation with the recovery key. Leaves
+/// nothing behind.
 /// </summary>
 public static class MobileSelfCheck
 {
@@ -80,6 +81,18 @@ public static class MobileSelfCheck
                 var secret = RandomNumberGenerator.GetBytes(48);
                 var back = protector.Unprotect(protector.Protect(secret));
                 return back.AsSpan().SequenceEqual(secret) ? Task.CompletedTask : throw new InvalidOperationException("Round trip differs.");
+            });
+            ok = ok && await Step("App Store bağlantısı (StoreKit)", async () =>
+            {
+                // The store's native side answers: can this device buy, what does the App Store say about a
+                // subscription (nothing on a simulator without an Apple Account), and a product request that comes
+                // back, with or without products. Where there is no store (tests on a computer) nothing is asked.
+                if (platform.Store is { } store)
+                {
+                    _ = store.CanPurchase;
+                    _ = await store.GetSubscriptionAsync(Store.AppStoreProducts.Randevu, ct);
+                    _ = await store.LoadProductsAsync([Store.AppStoreProducts.Randevu], ct);
+                }
             });
             ok = ok && await Step("Veritabanı açılışı (SQLite, EF Core)", async () =>
             {
@@ -175,7 +188,7 @@ public static class MobileSelfCheck
             Clean(platform, second);
         }
 
-        return new SelfCheckReport(steps.Count > 0 && steps.All(s => s.Ok) && steps.Count == 8, platform.DeviceWord, steps);
+        return new SelfCheckReport(steps.Count > 0 && steps.All(s => s.Ok) && steps.Count == 9, platform.DeviceWord, steps);
     }
 
     private static void Clean(IMobilePlatform platform, MobileStartOptions options)

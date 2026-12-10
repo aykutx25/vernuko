@@ -12,7 +12,7 @@ namespace Vernuko.Mobile.iOS;
 /// <summary>iPhone/iPad: app folders, Keychain, share sheet, links, and keeping the database out of iCloud device backups.</summary>
 public sealed class IosPlatform : IMobilePlatform
 {
-    /// <summary>Created at app start so App Store renewals delivered at launch are not missed.</summary>
+    /// <summary>Created at app start (main thread) so what the App Store reports right after launch is not missed.</summary>
     public Vernuko.Mobile.Store.IStorePurchases? Store { get; } = new StoreKitPurchases();
 
     public string DataRoot { get; } = Folder(NSSearchPathDirectory.ApplicationSupportDirectory);
