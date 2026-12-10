@@ -53,6 +53,16 @@
       <FileWrites Include="$(_VernukoStoreKitDir)libVernukoStore.a" />
     </ItemGroup>
   </Target>
+  <!-- The .NET runtime's own libraries arrive signed by Microsoft. In the 10.0.16 simulator runtime one of them
+       (libmono-component-hot_reload.dylib) carries a signature whose signing time and secure timestamp are three
+       minutes apart, and codesign then refuses to replace it ("timestamps differ by 182 seconds - check your system
+       clock"). The app bundle is signed as a whole right after this, so those signatures are removed first. -->
+  <Target Name="_VernukoRemoveLibrarySignatures" BeforeTargets="_CodesignAppBundle" Condition="'$(_CodesignAppBundleCondition)' == 'true'">
+    <ItemGroup>
+      <_VernukoBundledLibrary Include="$(AppBundleDir)/**/*.dylib" />
+    </ItemGroup>
+    <Exec Condition="'@(_VernukoBundledLibrary)' != ''" Command="/usr/bin/codesign --remove-signature &quot;%(_VernukoBundledLibrary.FullPath)&quot;" />
+  </Target>
   <!-- The privacy policy linked next to the subscription (a repository variable; required by the App Store). There is
        no license server setting: on iPhone/iPad the App Store subscription is the license. -->
   <ItemGroup Condition="'$(VernukoPrivacyPolicyUrl)' != ''">
