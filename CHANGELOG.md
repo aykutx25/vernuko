@@ -29,12 +29,14 @@ App Store Connect yine de herkese açık bir **gizlilik politikası** ve **deste
 - StoreKit 2'nin yalnızca Swift arayüzü olduğu için küçük bir Swift köprüsü eklendi: `src/Vernuko.Mobile.iOS/StoreKit/VernukoStore.swift`, `tools/ios-storekit-shim.sh` ile statik kitaplığa derlenir ve uygulamaya bağlanır. İstekler yoklanarak okunur; yerel kod .NET'e geri çağrı yapmaz.
 - `LicenseService`, `IStoreLicense` arayüzünü uygular (uzak sözleşmeye girmez) ve lisans anahtarıyla aboneliği birleştirir: kayıt eklemeye izin veren geçerlidir.
 - CI: Mac işi önce Swift köprüsünü derler; cihazdaki öz-denetime "App Store bağlantısı (StoreKit)" adımı eklendi (9 adım).
+- iOS derlemesi: .NET 10.0.16 çalışma zamanı paketindeki `.dylib` dosyalarının kendi imzası simülatör derlemesini `codesign` adımında durduruyordu ("timestamps differ by 182 seconds"). Derleme bu imzaları uygulama imzalanmadan önce kaldırır.
 - Eklentideki App Store uç noktası duruyor ama uygulama onu çağırmıyor; eklenti sürümü değişmedi (1.5.1). Tema 1.3.3: KVKK taslağı iPhone/iPad uygulamasının veri göndermediğini söyler.
 
 ### Testler
 - Çekirdek: 356 test (14 yeni: abonelik değerlendirmesi, deneme, iade, çevrimdışı süre, saat koruması, başka programın aboneliği).
 - iPhone/iPad ekranları: 88 test (lisans ekranı yeni düzene göre yeniden yazıldı: satın alma, geç bildirilen satın alma, onay bekleyen, vazgeçilen, başarısız, geri yükleme, kimse girmeden yenileme ve iade, yetkisiz kullanıcı).
-- **Denenmedi:** gerçek App Store ya da sandbox satın alması, TestFlight, gerçek cihaz. StoreKit'in gerçek yanıtları ilk kez TestFlight'ta görülecek.
+- iOS simülatörü (GitHub macOS, iPhone 17 ve iPad Air 11 inç): Swift köprüsü simülatör ve cihaz derlemesine bağlandı; öz-denetim iki cihazda da 9/9 adım geçti, StoreKit adımı dahil. Cihaz derlemesi (ios-arm64, imzasız) geçti.
+- **Denenmedi:** gerçek App Store ya da sandbox satın alması, TestFlight, gerçek cihaz. Simülatörde Apple Hesabı ve tanımlı ürün yok; StoreKit'in gerçek yanıtları ilk kez TestFlight'ta görülecek.
 
 ## [0.17.1] — 2026-12-03 — Genel denetim: hata ve güvenlik düzeltmeleri
 

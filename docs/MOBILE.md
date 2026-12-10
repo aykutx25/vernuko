@@ -129,6 +129,8 @@ dotnet build src/Vernuko.Mobile.iOS -c Release -r iossimulator-arm64 -p:Codesign
 tools/ios-sim-check.sh src/Vernuko.Mobile.iOS/bin/Release/net10.0-ios26.0/iossimulator-arm64/Vernuko.app ios-screens
 ```
 
+Derleme, StoreKit köprüsünü (`StoreKit/VernukoStore.swift`) kendiliğinden derleyip uygulamaya bağlar; ayrıca bir şey kurmak gerekmez (Xcode'un Swift derleyicisi kullanılır).
+
 Betik iPhone ve iPad simülatöründe şunları yapar:
 1. Öz-denetimi çalıştırır.
 2. Üç demonun sayfalarının ekran görüntüsünü alır.
@@ -141,6 +143,7 @@ Betik iPhone ve iPad simülatöründe şunları yapar:
 **Öz-denetim** gerçek iOS üzerinde şunları sınar:
 - AES-GCM
 - Keychain
+- App Store bağlantısı (StoreKit köprüsü yanıt veriyor mu: satın alma izni, abonelik sorgusu ve ürün isteği hata vermeden dönmeli; yanıtın içeriğine bakılmaz)
 - SQLite ve EF Core (veritabanı ve şema)
 - kurulum sihirbazı
 - kayıt yazma
@@ -156,15 +159,16 @@ Rapor `Documents/vernuko-self-check.json` dosyasına yazılır. CI'da `vernuko-i
 - **App Store aboneliği (0.18.0):**
   - Lisans kararı (çekirdek, 14 test): etkin abonelik, ücretsiz deneme ve iptal edilmiş deneme, iade, Apple'ın listelemediği abonelik, dönem sonundan sonraki 3 günlük süre, Apple'ın ödeme ek süresi, saatin geri ve ileri alınması, başka programın aboneliği, kaydın saklanıp okunması, lisans anahtarıyla birlikte kullanım.
   - Ekran ve akış, sahte bir mağazayla (11 test): satın alma ve anında etkinleşme, abonelik yokken salt-okunur açılış ve ücretsiz denemeyle açılması, iade gelince yeniden salt-okunur, Apple'ın geç bildirdiği satın alma, onay bekleyen / vazgeçilen / başarısız satın alma, geri yükleme (bulunamadı, App Store hatası, süresi dolmuş, başka programın aboneliği, satın alma kapalıyken), kimse giriş yapmadan gelen yenileme ve iade, girişte kendiliğinden tanınan abonelik, yetkisiz kullanıcı, mağazası olmayan cihaz.
-  - **Sahte mağaza StoreKit'in yerini tutar; StoreKit'in gerçek yanıtları denenmedi.** Swift köprüsü yalnızca Mac'te derlenir ve gerçek bir satın almayla ilk kez TestFlight'ta çalışacak.
+  - **Sahte mağaza StoreKit'in yerini tutar; StoreKit'in gerçek yanıtları denenmedi.** Swift köprüsü Mac CI'da simülatör ve cihaz için derlenip uygulamaya bağlandı ve simülatörde yanıt verdi (aşağıda); gerçek bir Apple Hesabıyla ve gerçek bir satın almayla ilk kez TestFlight'ta çalışacak.
 - **Linux, ekran testleri:** 88 test geçti (0.18.0). Sayfaların hepsi, randevu oluşturma ve taşıma, satış ve iade, alış, sayım, servis fişi işlemleri, müşteri kartı, ödeme ve paket satışı pencereleri, ayarların her bölümü ve yedek alıp paylaşma iPhone ve iPad boyutunda çalıştırıldı. Ekran görüntülerine tek tek bakıldı.
 - **iOS simülatörü** (GitHub macOS, Xcode 26.6, iOS 26.5; iPhone 17 ve iPad Air 11 inç):
-  - Öz-denetim iki cihazda da 8/8 adım geçti (0.17.1).
+  - Öz-denetim iki cihazda da 9/9 adım geçti (0.18.0). Yeni "App Store bağlantısı (StoreKit)" adımı da geçti: abonelik sorgusu ve ürün isteği hata vermeden döndü (iPhone'da 7,5 sn, iPad'de 7,0 sn). Simülatörde Apple Hesabı ve tanımlı ürün olmadığı için bu adım yalnızca köprünün çalıştığını gösterir, satın almayı değil.
   - Üç demonun giriş ekranı ve sayfaları gerçek iOS çiziminde açıldı: randevular, müşteriler, satış, ürünler, servis fişleri, ayarlar.
 - **Cihaz derlemesi (ios-arm64, AOT, imzasız):** CI'da geçiyor.
 - **Bulunup düzeltilenler:**
   - iOS 26.0 bağlamalarıyla NuGet, SkiaSharp'ın platformdan bağımsız sürümünü seçiyor. Bu sürüm `libSkiaSharp`'ı çıplak adıyla arıyordu ve uygulama açılışta duruyordu. `Main.cs` adı uygulama paketindeki framework'e yönlendiriyor.
   - Aynı saniyede alınan iki yedekten yenisinin silinmesi düzeltildi.
+  - .NET 10.0.16 çalışma zamanı paketiyle simülatör derlemesi imza adımında duruyordu: paketteki `libmono-component-hot_reload.dylib` dosyasının kendi imzası yüzünden `codesign` "timestamps differ by 182 seconds" hatasını veriyordu (10.0.15'te yoktu). Derleme artık paketlenen `.dylib` dosyalarının eski imzasını uygulama imzalanmadan önce kaldırıyor (`_VernukoRemoveLibrarySignatures`); uygulama sonra bütün olarak imzalanır.
 
 **Denenmedi:**
 - Gerçek bir satın alma ya da sandbox satın alması (App Store Connect'te abonelik ürünleri gerekir). StoreKit'in gerçek bir Apple Hesabıyla verdiği yanıtlar, yenileme ve iadenin cihaza ulaşması, internet yokken davranış bu yüzden denenmedi.
