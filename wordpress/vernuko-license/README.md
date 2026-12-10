@@ -1,13 +1,13 @@
 # Vernuko Lisans — WordPress eklentisi
 
-Vernuko masaüstü ve iPhone/iPad uygulamasının lisans sunucusu, WordPress sitenizin içinde. Ayrı sunucu (VPS) gerekmez. Dört satış yolu var; birini ya da birkaçını birlikte kullanabilirsiniz:
+Vernuko masaüstü (Windows) programının lisans sunucusu, WordPress sitenizin içinde. iPhone/iPad uygulaması 0.18.0'dan beri bu sunucuyu kullanmaz: aboneliğini cihazın üzerinde App Store'la denetler. Ayrı sunucu (VPS) gerekmez. Dört satış yolu var; birini ya da birkaçını birlikte kullanabilirsiniz:
 
 | Yol | Ne zaman | Bölüm |
 |---|---|---|
 | **Kendi satış sayfası** (WooCommerce gerekmez) | Tek düğmeyle satın alma; ödeme iyzico ve/veya PayTR ile | [Kendi satış sayfası](#kendi-satış-sayfası-woocommerce-gerekmez) |
 | **WooCommerce** | Sepet, kupon, hazır fatura eklentileri istiyorsanız | Aşağıdaki ilk bölümler |
 | **Dış sistem** | Satış WordPress dışında bir yerde (kendi uygulamanız, başka bir mağaza) | [Dış satış sistemi](#dış-satış-sistemi) |
-| **App Store** | iPhone/iPad uygulaması; Apple satışı uygulamanın içinde ister | [App Store satışları](#app-store-iphoneipad-satışları-150) |
+| **App Store** (kullanılmıyor) | Uygulamanın 0.17.x sürümleri içindi; 0.18.0'dan beri uygulama bu yolu kullanmaz | [App Store satışları](#app-store-iphoneipad-satışları-150) |
 
 **Ne yapar:**
 - WooCommerce'te satılan ürün → ödeme tamamlanınca lisans anahtarı (`VRNK-…`). Anahtar müşteriye siparişin e-postasında, sipariş sayfasında ve **Hesabım › Lisanslarım**'da gösterilir.
@@ -20,7 +20,7 @@ Vernuko masaüstü ve iPhone/iPad uygulamasının lisans sunucusu, WordPress sit
   - **1.5.1:** iade edilen yenilemeden sonra ödenmiş süre kalmıyorsa lisans hemen biter; eskiden 7 günlük ödeme toleransı kadar daha çalışıyordu.
 - Sunucu tarafında deneme kaydı tutulur; program yeniden kurulsa da 30 günlük deneme baştan başlamaz.
 - Güncelleme dosyaları yalnızca aboneliği süren kurulumlara verilir (isteğe bağlı).
-- iPhone/iPad uygulaması lisansı App Store aboneliğiyle alır: satın alma Apple'a sorulup doğrulanır, uygulama masaüstüyle aynı lisans belgesini alır ([App Store satışları](#app-store-iphoneipad-satışları-150)).
+- iPhone/iPad uygulaması bu siteye bağlanmaz (uygulama 0.18.0): App Store aboneliği cihazda Apple'ın StoreKit'iyle denetlenir, iPhone/iPad aboneleri App Store Connect'te görünür. Eklentideki App Store uç noktası duruyor ama kullanılmıyor ([App Store satışları](#app-store-iphoneipad-satışları-150)).
 - Müşterilerin randevu/müşteri verisi bu siteye **gelmez**. Gelenler yalnızca lisans anahtarı, özetlenmiş cihaz kimliği ve etkinleştirme kimliğidir.
 
 Ödeme yöntemi WooCommerce'in kendisinindir: iyzico, PayTR ve havale/EFT eklentilerinin hepsiyle çalışır. Havalede siparişi "Tamamlandı" yaptığınızda lisans oluşur.
@@ -148,6 +148,8 @@ Yenileme:  {"saleId":"SIPARIS-1002","kind":"renewal","licenseKey":"VRNK-…","da
 - **Örnek imza (PHP):** `"t=$t,v1=" . hash_hmac('sha256', "$t.$body", $secret)`
 
 ## App Store (iPhone/iPad) satışları (1.5.0)
+> **Kullanılmıyor (uygulama 0.18.0).** iPhone/iPad uygulaması artık bu uç noktayı çağırmaz ve siteye hiç bağlanmaz; aboneliği cihazın üzerinde Apple'ın StoreKit'i doğrular ([docs/MOBILE.md](../../docs/MOBILE.md), "Satın alma (App Store)"). Bu bölümdeki kurulumu (In-App Purchase anahtarı, `wp-config.php` sabitleri) **yapmanız gerekmez**; sabitler tanımlı değilken uç nokta 503 döner ve başka hiçbir şeyi etkilemez. Bölüm, uygulamanın 0.17.x sürümlerinin nasıl çalıştığının kaydı olarak duruyor.
+
 Apple, iPhone/iPad uygulamasında lisansın uygulamanın içinden satılmasını şart koşar (StoreKit, otomatik yenilenen yıllık abonelik).
 - Uygulama, satın almadan sonra App Store işlem numarasını gönderir.
 - Eklenti işlemi Apple'ın App Store Server API'sine sorar ve doğrular. Sonra masaüstünün `v1/activate`'ten aldığı imzalı lisans belgesinin aynısını döndürür; uygulamanın çevrimdışı lisans denetimi değişmeden çalışır.

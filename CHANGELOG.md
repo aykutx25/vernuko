@@ -2,6 +2,40 @@
 
 Biçim: [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/). Sürümleme: [SemVer](https://semver.org/lang/tr/).
 
+## [0.18.0] — 2026-12-10 — iPhone/iPad: lisans App Store aboneliğinin kendisi, site gerekmez
+
+iPhone/iPad uygulaması artık siteye ya da lisans sunucusuna bağlanmaz. Aboneliği Apple satar, yeniler ve iade eder; kimin abone olduğunu cihazın üzerinde Apple'ın StoreKit'i söyler. Site kapalı olsa da satın alma, yenileme ve geri yükleme çalışır. Windows programı, lisans anahtarları ve lisans sunucusu değişmedi.
+
+### Değişenler — iPhone/iPad
+- **Lisans kararı cihazda verilir.** StoreKit 2, Apple'ın imzasını kendisi doğrular ve aboneliğin durumunu bildirir; uygulama bunu lisans durumuna çevirir (`Vernuko.Licensing/StoreSubscription.cs`). Vernuko'ya ne satın alma bilgisi ne cihaz kimliği gider.
+- **Abonelik Apple Hesabına bağlıdır:** aynı Apple Hesabının bütün iPhone ve iPad'lerinde geçerlidir. Önceki "bir iPhone ve bir iPad" sınırı kalktı; cihazları Apple yönetir.
+- **Kendiliğinden güncellenir:** açılışta, her girişte, uygulama açıkken birkaç dakikada bir ve Apple bir değişiklik bildirdiğinde (yenileme, onaylanan "Satın Almadan Önce Sor", iade). Kimin oturum açtığına bakılmaz.
+- **İnternet yokken:** dönem bitmiş ama yenileme cihaza ulaşmamışsa kayıt ekleme 3 gün daha açık kalır. Apple'ın ödeme için tanıdığı ek süre aynen uygulanır.
+- **İade ve bitiş:** iade edilen ya da biten abonelik salt-okunura döner, kayıtlar silinmez; Lisans ekranında teklif yeniden görünür.
+- **Lisans ekranı:** abonelik etkinken "Bu Apple Hesabının aboneliği bu cihazda etkin" yazar ve satın alma düğmesi gizlenir. "Satın alımları geri yükle" üç durumu ayrı söyler: abonelik bulunamadı, App Store'dan alınamadı, abonelik süresi doldu.
+- **"Lisans anahtarım var" bölümü kalktı** (App Store derlemesinde denetleyecek sunucu yok).
+- **Saat koruması:** saat geri alınarak bitmiş dönem geri getirilemez; yanlışlıkla ileri alınmış saat, Apple'ın imzaladığı güncel bir yanıtla kendiliğinden düzelir.
+- **Gizlilik bildirimi:** `PrivacyInfo.xcprivacy` artık "veri toplanmıyor" der. App Store'daki gizlilik etiketi **Data Not Collected** olmalı.
+- **Abonelik grupları:** her program kendi abonelik grubunda olmalı (üç grup). Tek grupta bir programa abone olmak ötekinin aboneliğini sona erdirir. Belgedeki önceki "tek grup" tarifi düzeltildi.
+
+### Kurulumda kalkan adımlar
+- App Store Connect'te In-App Purchase anahtarı oluşturmak ve sitenin `wp-config.php` dosyasına girmek.
+- GitHub'da iPhone derlemesi için `VERNUKO_LICENSE_SERVER_URL` ve `VERNUKO_LICENSE_KEYS` (Windows yayını için hâlâ gerekir).
+- App Store incelemesi sırasında sitenin açık olması.
+
+App Store Connect yine de herkese açık bir **gizlilik politikası** ve **destek** adresi ister; bunlar herhangi bir sayfa olabilir, uygulama lisans için o sayfalara bağlanmaz.
+
+### Teknik
+- StoreKit 2'nin yalnızca Swift arayüzü olduğu için küçük bir Swift köprüsü eklendi: `src/Vernuko.Mobile.iOS/StoreKit/VernukoStore.swift`, `tools/ios-storekit-shim.sh` ile statik kitaplığa derlenir ve uygulamaya bağlanır. İstekler yoklanarak okunur; yerel kod .NET'e geri çağrı yapmaz.
+- `LicenseService`, `IStoreLicense` arayüzünü uygular (uzak sözleşmeye girmez) ve lisans anahtarıyla aboneliği birleştirir: kayıt eklemeye izin veren geçerlidir.
+- CI: Mac işi önce Swift köprüsünü derler; cihazdaki öz-denetime "App Store bağlantısı (StoreKit)" adımı eklendi (9 adım).
+- Eklentideki App Store uç noktası duruyor ama uygulama onu çağırmıyor; eklenti sürümü değişmedi (1.5.1). Tema 1.3.3: KVKK taslağı iPhone/iPad uygulamasının veri göndermediğini söyler.
+
+### Testler
+- Çekirdek: 356 test (14 yeni: abonelik değerlendirmesi, deneme, iade, çevrimdışı süre, saat koruması, başka programın aboneliği).
+- iPhone/iPad ekranları: 88 test (lisans ekranı yeni düzene göre yeniden yazıldı: satın alma, geç bildirilen satın alma, onay bekleyen, vazgeçilen, başarısız, geri yükleme, kimse girmeden yenileme ve iade, yetkisiz kullanıcı).
+- **Denenmedi:** gerçek App Store ya da sandbox satın alması, TestFlight, gerçek cihaz. StoreKit'in gerçek yanıtları ilk kez TestFlight'ta görülecek.
+
 ## [0.17.1] — 2026-12-03 — Genel denetim: hata ve güvenlik düzeltmeleri
 
 Projenin tamamı (Windows programı, iPhone/iPad uygulaması, lisans eklentisi, derleme işleri) altı ayrı denetimle tarandı. Bulguların her biri kodda doğrulandı; düzeltilenlerin çoğuna, düzeltme olmadan başarısız olan bir regresyon testi yazıldı. Yeni özellik yok.

@@ -161,6 +161,8 @@ Dördüncü bir program için:
 - Fişten satın alma sayfasına gidildi, sahte iyzico ile ödendi, Stok anahtarı alındı.
 - Blok düzenleyicide program sayfası hatasız açıldı; bloklar önizlemeyle görünüyor.
 
+**1.3.3 (2026-12-10):** KVKK aydınlatma metni taslağı, iPhone/iPad uygulamasının 0.18.0 sürümüne göre düzeltildi: uygulama bize veri göndermez, abonelik cihazda Apple tarafından doğrulanır; cihaz kimliği yalnızca Windows lisansında işlenir; aktarılan taraflardan Apple çıkarıldı. Siteniz yayındaysa KVKK sayfasındaki metni de aynı şekilde güncelleyin (sayfa, taslaktan bir kez kopyalanır; tema güncellenince kendiliğinden değişmez).
+
 **1.3.2 (2026-12-03):** KVKK aydınlatma metni taslağına iPhone/iPad uygulaması eklendi: lisansta cihazın özetlenmiş kimliği ve App Store aboneliğinde Apple'ın işlem bilgileri; aktarılan taraflara Apple. App Store, gizlilik politikasının uygulamanın gönderdiği veriyi anlatmasını ister. Siteye daha önce eklenmiş KVKK sayfası kendiliğinden değişmez; metni sayfada da güncelleyin.
 
 **1.3.1 (2026-11-17):** WooCommerce 11.3 ödeme sayfası temanın logosuyla açılıyor (`templates/page-checkout.html`, `parts/checkout-header.html`). Önceden WooCommerce'in kendi üst bölümü düz "Vernuko" yazısı gösteriyordu. Mağaza, ürün, sepet ve ödeme sayfaları 1440 ve 390 pikselde denendi; konsol hatası ve yatay kaydırma yok.

@@ -6,8 +6,8 @@ Windows, iPhone ve iPad için **çevrimdışı çalışan** işletme yazılımı
 - **Vernuko Stok:** hırdavat, kırtasiye, oto yedek parça, toptan ve perakende; barkodlu satış, mal kabul, tedarikçi ve müşteri hesabı, sayım. *Mali fiş kesmez (ÖKC bağlantısı yok).*
 - **Vernuko Teknik Servis:** telefon, bilgisayar, beyaz eşya ve elektronik servisleri; servis fişi, fiyat onayı, parça, teslim, onarım garantisi.
 
-> **Durum: geliştirme sürümü 0.17.1, ticari kullanıma hazır değil.**
-> İş kuralları, veritabanı, yedekleme, lisans ve ekranların view model'leri gerçek SQLite dosyaları üzerinde otomatik testlerle doğrulanıyor (303 test). Windows CI her ekranı çizip bağlama hatalarını denetliyor. iPhone/iPad ekranları Linux'ta 78 testle çiziliyor; uygulama iOS simülatöründe çalışıyor, gerçek cihazda ve App Store'da henüz yok. Stok ve Teknik Servis gerçek bir dükkânda denenmedi (bkz. "Bilinen sınırlar").
+> **Durum: geliştirme sürümü 0.18.0, ticari kullanıma hazır değil.**
+> İş kuralları, veritabanı, yedekleme, lisans ve ekranların view model'leri gerçek SQLite dosyaları üzerinde otomatik testlerle doğrulanıyor (356 test). Windows CI her ekranı çizip bağlama hatalarını denetliyor. iPhone/iPad ekranları Linux'ta 88 testle çiziliyor; uygulama iOS simülatöründe çalışıyor, gerçek cihazda ve App Store'da henüz yok. Stok ve Teknik Servis gerçek bir dükkânda denenmedi (bkz. "Bilinen sınırlar").
 
 ## Ne çalışıyor (Faz 1)
 - **Kurulum sihirbazı** (10 adım, atlanabilir adımlar), 14 meslek profili; "Güzellik ve Lazer Merkezi" tek profil.
@@ -34,7 +34,7 @@ Windows, iPhone ve iPad için **çevrimdışı çalışan** işletme yazılımı
 Ekran ekran ne yaptıkları, mevzuat sınırları ve henüz yapılmayanlar: [docs/MODES.md](docs/MODES.md).
 
 ## iPhone ve iPad (0.17.0)
-Aynı üç program, aynı ekran mantığıyla iPhone ve iPad'de: iPhone'da alt sekmeler, iPad'de yan menü ve yan yana liste/ayrıntı. Kayıtlar yalnızca cihazda durur; Vernuko'nun sunucusuna gitmez. Şifreli yedekler Dosyalar uygulamasında tutulur ve iCloud Drive'a ya da Google Drive'a paylaşılır. Neler var, neler yok, App Store için kalanlar: [docs/MOBILE.md](docs/MOBILE.md).
+Aynı üç program, aynı ekran mantığıyla iPhone ve iPad'de: iPhone'da alt sekmeler, iPad'de yan menü ve yan yana liste/ayrıntı. Kayıtlar yalnızca cihazda durur; Vernuko'nun sunucusuna gitmez. Lisans, App Store aboneliğinin kendisidir ve cihazda Apple'ın StoreKit'iyle denetlenir; uygulama siteye ya da lisans sunucusuna bağlanmaz (0.18.0). Şifreli yedekler Dosyalar uygulamasında tutulur ve iCloud Drive'a ya da Google Drive'a paylaşılır. Neler var, neler yok, App Store için kalanlar: [docs/MOBILE.md](docs/MOBILE.md).
 
 ## Henüz olmayanlar
 Yükleyici imzası; e-Arşiv/e-Fatura; ÖKC (yazar kasa) bağlantısı; Stok'ta çoklu barkod, koli/adet, fiyat listeleri, etiket ve Excel aktarımı; Teknik Servis'te cihaz fotoğrafı ve etiket. Plan: [docs/ROADMAP.md](docs/ROADMAP.md).
