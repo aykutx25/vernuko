@@ -12,7 +12,7 @@
 | 3 | Diğer meslekler (önce kuaför, SPA, danışmanlık) | ✅ oda/cihaz kuralı, firma müşterisi, boya bekleme süresi, hediye kartı, görüşme bağlantısı, gizli uzman notları (testli) · 🟡 ekranlar Windows'ta elle denenmeli |
 | 4 | Yedekleme: yerel ✅ · OneDrive/Google Drive/Dropbox eşitleme klasörüne şifreli kopya ✅ · API (OAuth) bağlantısı ⬜ (sahip uygulama kaydı açmalı) | ✅ temel |
 | 5 | İletişim: SMS, WhatsApp API, e-posta, hatırlatma planlama | ✅ hatırlatma planlayıcı + giden kutusu + İleti Merkezi SMS + WhatsApp Cloud API (testli, gerçek hesapla denenmedi) · ⬜ Netgsm, Verimor, e-posta, ICS |
-| 6 | Lisans sunucusu ve satış | ✅ **WordPress eklentisi** (karar 2026-11-13), üç satış yolu: kendi satış sayfası (iyzico + PayTR, Lisanslarım e-posta bağlantısıyla), WooCommerce, dış sistem bağlantısı (imzalı API); gerçek WordPress'te uçtan uca ve masaüstü istemcisiyle denendi · ⬜ sitenin kurulması (tema sizde), gerçek iyzico/PayTR test hesabıyla deneme · (.NET sunucu yedek seçenek) |
+| 6 | Lisans sunucusu ve satış | ✅ **WordPress eklentisi** (karar 2026-11-13), üç satış yolu: kendi satış sayfası (iyzico + PayTR, Lisanslarım e-posta bağlantısıyla), WooCommerce, dış sistem bağlantısı (imzalı API); gerçek WordPress'te uçtan uca ve masaüstü istemcisiyle denendi · ✅ site kurulumu tek düğmeye indi ve boş bir WordPress + WooCommerce + Stripe eklentisi üzerinde baştan sona denendi (2026-12-12, tema 1.4.0, eklenti 1.7.0) · ⬜ sitenin gerçek barındırmaya kurulması, Stripe deneme modunda ilk gerçek ödeme · (.NET sunucu yedek seçenek) |
 | 7 | Çoklu bilgisayar | ✅ ana bilgisayar + bağlanan bilgisayarlar (SQLite, PostgreSQL yok; testli, CI yeşil) · 🟡 iki gerçek bilgisayarda denenmedi |
 | 8 | Üretime hazırlık: güvenlik denetimi, performans, kurulum, imzalama, güncelleme, dokümantasyon | Kısmen: kurulum paketi + güncelleme ✅ (Linux'ta paket üretildi, Windows'ta kur/güncelle denenmedi 🟡) · imzalama ⬜ (sertifika yok) |
 | 9 | Programlar: Vernuko Stok ve Vernuko Teknik Servis (tek kurulum, ayrı lisans; `docs/MODES.md`) | ✅ iş kuralları, ekranlar, belgeler (testli; smoke test CI'de) · 🟡 gerçek dükkânda barkod okuyucu ve yazıcıyla denenmedi · ⬜ ÖKC (GMP-3), e-Arşiv |
@@ -82,7 +82,7 @@
 |---|---|---|
 | Arayüz Windows'ta henüz çalıştırılmadı | Çalışma anı hataları | Smoke test artık her sayfanın her sekmesini çizer; CI + ilk Windows çalıştırmasında rapor |
 | Yükleyici imzasız | SmartScreen uyarısı; **Akıllı Uygulama Denetimi açık Windows 11'de program hiç açılmıyor** (yeni bir bilgisayarda görüldü) | OV sertifika + bulut HSM satıştan önce zorunlu; müşteriye güvenlik özelliklerini kapatmasını asla söylememe |
-| Stripe Türkiye'de yok | Satış altyapısı gecikmesi | Paddle/iyzico kararı (LICENSING.md) |
+| Gerçek Stripe ödemesi henüz denenmedi | İlk satışta sürpriz (ör. hesabın para birimi ayarı) | Satıcı İngiltere şirketi, ödeme Stripe ile (LICENSING.md); canlıya geçmeden Stripe deneme modunda bir satış yapılır |
 | Artifact Signing Türkiye'ye kapalı | SmartScreen uyarıları | OV + bulut HSM; itibar zamanla oluşur |
 | Bulut yedek = yurt dışı aktarım (KVKK) | Hukuki risk | Avukat görüşü; varsayılan kapalı; açık uyarı |
 | Sağlık profilleri | Mevzuat (MBYS/e-Nabız) | Yalnızca ön büro; tıbbi kayıt yok |

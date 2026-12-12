@@ -5,7 +5,7 @@ Vernuko masaüstü (Windows) programının lisans sunucusu, WordPress sitenizin 
 | Yol | Ne zaman | Bölüm |
 |---|---|---|
 | **Kendi satış sayfası** (WooCommerce gerekmez) | Tek düğmeyle satın alma; ödeme Stripe, iyzico ya da PayTR ile | [Kendi satış sayfası](#kendi-satış-sayfası-woocommerce-gerekmez) |
-| **WooCommerce** | Sepet, kupon, hazır fatura eklentileri istiyorsanız | Aşağıdaki ilk bölümler |
+| **WooCommerce** | Sepet, kupon, hazır fatura eklentileri ve WooCommerce'in ödeme eklentileri (ör. Payment Plugins for Stripe WooCommerce) istiyorsanız. Vernuko temasının kurulum sayfası bu yolu kendisi kurar | Aşağıdaki ilk bölümler |
 | **Dış sistem** | Satış WordPress dışında bir yerde (kendi uygulamanız, başka bir mağaza) | [Dış satış sistemi](#dış-satış-sistemi) |
 | **App Store** (kullanılmıyor) | Uygulamanın 0.17.x sürümleri içindi; 0.18.0'dan beri uygulama bu yolu kullanmaz | [App Store satışları](#app-store-iphoneipad-satışları-150) |
 
@@ -15,6 +15,10 @@ Vernuko masaüstü (Windows) programının lisans sunucusu, WordPress sitenizin 
 - Cihaz sınırı vardır. Bilgisayar değiştirmek için programda "Bu bilgisayardan kaldır" yapılır; bozulan bilgisayar müşteri tarafından Hesabım'dan, ya da yönetici tarafından kaldırılır.
   - **Cihaz değişikliği sınırı (1.5.1):** bir lisans 30 gün içinde en çok `max(3, bilgisayar sayısı × 3)` kez yeni bir cihazda etkinleşir. Kaldır/etkinleştir sırasıyla tek koltuk sınırsız cihaza hizmet edemez (kaldırılan cihazdaki belge haftalarca çevrimdışı çalışır). Koltuğu duran cihazın yeniden etkinleşmesi sayılmaz. Sınır dolunca 409 `license.device_limit` döner; mesaj yeniden denenebilecek tarihi söyler. Yönetici, Vernuko Lisans listesindeki **"Cihaz sınırını sıfırla"** düğmesiyle sayımı o lisans için baştan başlatır.
 - Yenileme: Hesabım › Lisanslarım › **Yenile** (ayrı bir "Yenileme" ürünü). Süre, mevcut dönem sonunun üstüne eklenir.
+  - **1.7.0:** hesap açmadan alan müşteri de yeniler: `/lisanslarim/` sayfasına e-postasına gelen bağlantıyla girer ve aynı **Yenile** düğmesini görür. Birden çok yenileme ürünü varsa (ör. yıllık ve aylık) her biri için ayrı düğme çıkar ("Yenile: 1 yıl, 2.999,00 TL").
+  - **1.7.0:** yenileme siparişinin sayfası ve e-postası "Lisansınız yenilendi" der ve yeni bitiş tarihini yazar; anahtar değişmez.
+- **Sipariş kendiliğinden tamamlanır (1.7.0):** yalnızca lisans içeren sipariş, ödeme alınınca "Tamamlandı" olur (WooCommerce sanal ürünü normalde "Hazırlanıyor"da bırakır). İmza anahtarları `wp-config.php` dosyasında yoksa sipariş "Hazırlanıyor"da kalır ve siparişe bir not düşer; anahtarları girdikten sonra siparişi "Tamamlandı" yaparsınız.
+- **E-posta konusu (1.7.0):** lisans siparişinin "tamamlandı" e-postası "Vernuko lisans anahtarınız (sipariş N)" konusuyla gider; WooCommerce'in "siparişiniz yola çıktı" başlığı kullanılmaz.
 - İade/iptal edilen sipariş: yeni lisans hemen biter; yenileme siparişinde eklenen süre geri alınır.
   - **1.5.1:** iade ya da iptal edilmiş lisans, yenileme satın alınarak geri açılamaz (yenileme sayfası ödeme almadan reddeder; dış satışta 409 `grant.cancelled`). Yönetici isterse "+365 gün" ile yeniden açar.
   - **1.5.1:** iade edilen yenilemeden sonra ödenmiş süre kalmıyorsa lisans hemen biter; eskiden 7 günlük ödeme toleransı kadar daha çalışıyordu.
@@ -23,7 +27,7 @@ Vernuko masaüstü (Windows) programının lisans sunucusu, WordPress sitenizin 
 - iPhone/iPad uygulaması bu siteye bağlanmaz (uygulama 0.18.0): App Store aboneliği cihazda Apple'ın StoreKit'iyle denetlenir, iPhone/iPad aboneleri App Store Connect'te görünür. Eklentideki App Store uç noktası duruyor ama kullanılmıyor ([App Store satışları](#app-store-iphoneipad-satışları-150)).
 - Müşterilerin randevu/müşteri verisi bu siteye **gelmez**. Gelenler yalnızca lisans anahtarı, özetlenmiş cihaz kimliği ve etkinleştirme kimliğidir.
 
-Ödeme yöntemi WooCommerce'in kendisinindir: iyzico, PayTR ve havale/EFT eklentilerinin hepsiyle çalışır. Havalede siparişi "Tamamlandı" yaptığınızda lisans oluşur.
+Ödeme yöntemi WooCommerce'in kendisinindir: eklenti, ödemeyi alan eklentinin siparişi "ödendi" saymasına bakar, hangisinin aldığına bakmaz. Payment Plugins for Stripe WooCommerce 4.0.22 ile kuruldu ve denendi (gerçek kart ödemesi dışında, aşağıda); iyzico, PayTR ve havale/EFT eklentileriyle de aynı yoldan çalışır. Havalede siparişi "Tamamlandı" yaptığınızda lisans oluşur.
 
 ## Programlar (1.4.0)
 Aynı site birden fazla Vernuko programının lisansını satar. Tanımlı programlar:
@@ -59,17 +63,19 @@ Aynı site birden fazla Vernuko programının lisansını satar. Tanımlı progr
    - `VERNUKO_LICENSE_KEYS`
 
    İkisini GitHub deposunda Settings › Secrets and variables › Actions › **Variables** bölümüne girin; ikisi de gizli değildir. Bundan sonra yayınlanan sürüm, lisansı bu siteden alır.
-5. WooCommerce › Ürünler › Yeni:
+5. Ürünler. Vernuko teması etkinse **Görünüm › Vernuko kurulumu › Mağaza ürünleri** formu fiyatını yazdığınız her program ve süre için satış ve yenileme ürününü oluşturur. Elle yapmak için WooCommerce › Ürünler › Yeni:
    - **Satış ürünü:** sanal ürün. Genel sekmesinde "Vernuko lisansı" işaretli, Tür "Yeni lisans"; paket adı, bilgisayar sayısı ve süre girilir.
    - **Yenileme ürünü:** aynı ayarlar, Tür "Yenileme". Müşteri bu ürünü yalnızca Hesabım › Lisanslarım'daki **Yenile** düğmesiyle sepete ekleyebilir.
 6. (Yalnızca site bir ters vekil ya da CDN arkasındaysa, ör. Cloudflare) Ziyaretçinin gerçek adresinin geldiği başlığı yazın: `define('VERNUKO_LICENSE_CLIENT_IP_HEADER', 'HTTP_CF_CONNECTING_IP');`. Yoksa bütün istekler vekilin adresinden gelmiş sayılır; masaüstü kurulumları tek bir sınırı paylaşır ve biri bu sınırı doldurabilir. Vekil bu başlığı her istekte kendisi yazmıyorsa tanımlamayın, yoksa ziyaretçi kendi adresini seçebilir.
 7. (İsteğe bağlı) Güncellemeleri siteden vermek için `wp-config.php` dosyasına web kökünün **dışındaki** bir klasörü yazın: `define('VERNUKO_LICENSE_RELEASES_DIR', '/home/kullanici/vernuko-releases');`. Velopack çıktısını bu klasöre koyun ve GitHub değişkenine `VERNUKO_UPDATE_URL=https://siteniz.com/wp-json/vernuko/v1/updates/feed` yazın.
 
 ### WooCommerce mağazasını açmadan önce
-Eklenti ve tema bunları yapmaz; hepsi WooCommerce'in kendi ayarıdır. Menü adları WooCommerce 11.3'ün Türkçe çevirisindeki gibidir.
-1. **Dil ve para birimi:** Ayarlar › Genel › Site dili "Türkçe". WooCommerce › Ayarlar › Genel: ülke Türkiye, para birimi Türk lirası, binlik ayırıcı `.`, ondalık ayırıcı `,`.
-2. **Ödeme yöntemi:** iyzico ya da PayTR'nin kendi WooCommerce eklentisini kurup mağaza bilgilerinizi girin. Havale/EFT de açılabilir; o zaman lisans, siparişi "Tamamlandı" yaptığınızda oluşur. Hiç yöntem yoksa ödeme sayfası "Kullanılabilir ödeme yöntemi yok" yazar.
-3. **Sözleşme onayı:** WooCommerce › Ayarlar › Gelişmiş › Sayfa kurulumu › "Şartlar ve koşullar" için mesafeli satış sözleşmesi sayfasını seçin. Gizlilik sayfası olarak KVKK aydınlatma metnini seçin (Ayarlar › Gizlilik). Ödeme sayfasını düzenleyicide açın; şartlar bloğunda "Onay kutusu gerektirir" seçeneğini açın. Müşteri kutuyu işaretlemeden sipariş veremez.
+Vernuko teması 1.4.0 etkinse **Görünüm › Vernuko kurulumu** sayfası 1. ve 3. maddelerin ayarlarını kendisi yapar (para birimi ve biçimi, şartlar ve gizlilik sayfaları), ürünleri oluşturur ve kalanların durumunu "Satışa hazır mı?" listesinde gösterir; ayrıntı temanın README'sinde. Başka bir temayla hepsi WooCommerce'in kendi ayarıdır. Menü adları WooCommerce 11.3'ün Türkçe çevirisindeki gibidir.
+1. **Dil ve para birimi:** Ayarlar › Genel › Site dili "Türkçe". WooCommerce › Ayarlar › Genel: para birimi (ör. Türk lirası), binlik ayırıcı `.`, ondalık ayırıcı `,`.
+2. **Ödeme yöntemi:** bir ödeme eklentisi kurup hesabınıza bağlayın: Payment Plugins for Stripe WooCommerce (WooCommerce › Ayarlar › Ödemeler; önce deneme modunda bir satış yapın), ya da iyzico/PayTR'nin kendi WooCommerce eklentisi. Havale/EFT de açılabilir; o zaman lisans, siparişi "Tamamlandı" yaptığınızda oluşur. Hiç yöntem yoksa ödeme sayfası "Kullanılabilir ödeme yöntemi yok" yazar.
+   - **Stripe eklentisi Stripe'a ne gönderir (4.0.22'nin kaynağından):** fatura adı, e-posta, telefon ve adres; sipariş numarası; ürün adları ve adetleri; müşterinin IP adresi ve tarayıcı bilgisi. Kart bilgisi sitenize uğramaz. Eklenti, Stripe'ın betiğini sepet ve ödeme sayfalarında yükler ve orada Stripe çerezleri yazılır. KVKK ve çerez metinlerinizde bunlar yazmalı; temanın taslakları yazar.
+   - **İade:** parayı ödeme eklentisinin iade düğmesiyle ya da sağlayıcının panelinden iade edin. Lisansı durduran, WooCommerce siparişinin "İade edildi" ya da "İptal edildi" olmasıdır.
+3. **Sözleşme onayı:** WooCommerce › Ayarlar › Gelişmiş › Sayfa kurulumu › "Şartlar ve koşullar" için ön bilgilendirme formu (ya da mesafeli satış sözleşmesi) sayfasını seçin. Gizlilik sayfası olarak KVKK aydınlatma metnini seçin (Ayarlar › Gizlilik). Ödeme sayfasını düzenleyicide açın; şartlar bloğunda "Onay kutusu gerektirir" seçeneğini açın. Müşteri kutuyu işaretlemeden sipariş veremez. Onay kutusunu tema da açmaz; bu adım elle yapılır.
 4. **Ürün sayfası:** WooCommerce › Ayarlar › Ürünler › "Ürün değerlendirmelerini etkinleştir" kapatılabilir; lisans ürününde değerlendirme formu gereksiz. Ürünlere görsel ve "Programlar" gibi bir kategori verin; yoksa yer tutucu görsel ve "Uncategorized" görünür.
 5. **Adet:** Bir satırda 3 adet alınırsa 3 ayrı lisans oluşur (yenilemede süre 3 kez uzar). Bunu istemiyorsanız ürünün Envanter sekmesinde "Tek tek satış" işaretleyin.
 6. **Yayına alma:** Yeni kurulan mağaza "Çok yakında" modunda açılır; ziyaretçi mağaza yerine "Great things are on the horizon" sayfasını görür. Her şey hazır olunca WooCommerce › Ayarlar › Site görünürlüğü › **Yayında**.
@@ -294,6 +300,7 @@ App Store test ayarları açıksa ya da `VERNUKO_APPSTORE_ALLOW_SANDBOX` okunam�
 ## Güvenlik
 - Özel imzalama anahtarı yalnızca `wp-config.php` dosyasındadır. "Anahtarları oluştur" onu yalnızca o yanıtta gösterir; veritabanına (geçici kayıt dahil) yazılmaz. Masaüstü uygulamada yalnızca açık anahtar bulunur; sahte lisans üretilemez.
 - **Hesabım › Lisanslarım** yalnızca o hesapla alınmış lisansları gösterir. WooCommerce'te hesap e-postası doğrulama olmadan değiştirilebildiği için e-postayla eşleştirme yapılmaz; misafir olarak ya da kendi satış sayfasından alınan lisanslara Lisanslarım sayfasındaki e-posta bağlantısıyla erişilir.
+- **Kim yenileyebilir (1.7.0):** yenileme ürünü yalnızca lisansın sahibi olan hesapla ya da e-posta bağlantısıyla o adresin sahibi olduğunu göstermiş ziyaretçiyle sepete girer; adres lisansın e-postasıyla birebir aynı olmalıdır (benzer adres ve değiştirilmiş çerez reddedilir; ikisi de testte).
 - Aynı anda gelen iki etkinleştirme aynı boş yeri kapamaz: lisans satırı kilitlenerek sırayla işlenir.
 - Güncelleme (zip yükleme, otomatik güncelleme) sonrası tablolar ilk istekte kendiliğinden güncellenir; eklentiyi kapatıp açmak gerekmez.
 - Lisans anahtarı veritabanında saklanmaz, yalnızca SHA-256 özeti tutulur. Anahtar, lisans kimliği ve sırdan yeniden türetilir.
@@ -352,9 +359,17 @@ Gerçek WordPress'te, gerçek HTTP istekleriyle denendi. iyzico ve PayTR yerine,
   - Stok yenilemesi Stok lisansını 365 gün uzattı; Randevu lisansına uygulanamadı. İade edilen siparişin lisansı durdu.
   - Mağaza, ürün, sepet ve ödeme sayfaları temayla açıldı (1440 ve 390 piksel): konsol hatası ve yatay kaydırma yok. Ödeme sayfasında temanın logosu var.
 
+- Eklenti 1.7.0 ve tema 1.4.0 ile, boş bir WordPress 7.2 (Türkçe, MariaDB 10.11, PHP 8.3) + WooCommerce 11.3.2 + Payment Plugins for Stripe WooCommerce 4.0.22 üzerinde (2026-12-12):
+  - `php tests/core-test.php` 73, `php tests/sales-test.php` 195 (20'si WooCommerce yolu: kendiliğinden tamamlanan sipariş, yenileme düğmeleri, kimin yenileyebileceği, e-posta konusu ve metni), `php tests/appstore-test.php` 139 kontrol.
+  - Konuk müşteri siparişi: ödeme bildirilince (`payment_complete`, bir kart eklentisinin yaptığı çağrı) sipariş "Tamamlandı" oldu, tek lisans oluştu, bildirim yinelenince ikincisi oluşmadı. Anahtar sipariş sayfasında ve "Vernuko lisans anahtarınız" e-postasında; yönetici kopyasında yok.
+  - Etkinleştirme 200; ikinci bilgisayar 409 `license.seats`; başka program 409 `license.wrong_product`.
+  - Oturum açmadan yenileme reddedildi. E-posta bağlantısıyla girilen Lisanslarım sayfasında iki düğme çıktı (yıllık, aylık); yıllık yenileme bitişi 365 gün, aylık 30 gün ileri aldı. Yenileme iadesi süreyi geri aldı; sipariş iadesi lisansı durdurdu (etkinleştirme 403 `license.ended`).
+  - Hesaplı müşteri Hesabım › Lisanslarım'dan yeniledi. İki adetlik sipariş iki lisans ve iki anahtar oluşturdu.
+  - Stripe eklentisi sahte deneme anahtarlarıyla ödeme sayfasında yüklendi; **gerçek kart ödemesi yapılmadı**.
+
 **Denenmedi:**
-- MySQL/MariaDB üzerinde çalışan gerçek bir barındırma hizmeti.
-- Gerçek iyzico/PayTR ödemesi.
+- Gerçek bir barındırma hizmeti (Apache/LiteSpeed, MySQL; yerelde MariaDB ve PHP'nin kendi sunucusu kullanıldı).
+- Gerçek Stripe/iyzico/PayTR ödemesi; Stripe hesabının Türk lirasıyla tahsilat yapıp yapamadığı.
 - Gerçek e-posta gönderimi (e-postaların içeriği yakalanıp kontrol edildi).
 - WooCommerce Subscriptions (otomatik yinelenen ödeme) desteği yok; yenileme elle satın alınır.
 - Gerçek App Store satın alması; App Store Server Notifications desteği yok.

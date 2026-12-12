@@ -284,7 +284,7 @@ TestFlight'taki satın almalar ücretsizdir (sandbox) ve dönemler kısadır: Ap
 | Yaş sınırı | 4+ |
 | Hesap gerekir mi (Sign-in required) | Hayır. İncelemeci kurulumu kendisi yapar; inceleme notunda yazıyor. |
 | Gizlilik politikası adresi | Herkese açık bir sayfa olmalı; App Store Connect bu alanı zorunlu tutar. Sitedeki KVKK sayfası (`/kvkk-aydinlatma-metni/`; GitHub'daki `VERNUKO_PRIVACY_POLICY_URL` ile aynı) kullanılabilir. Metin, temanın 1.3.3 taslağındaki gibi iPhone/iPad uygulamasının bize veri göndermediğini söylemeli. Uygulama bu sayfaya yalnızca bağlantı verir; lisans için siteye bağlanmaz. |
-| Destek adresi | Herkese açık bir sayfa olmalı (App Store Connect zorunlu tutar): sitedeki iletişim sayfası |
+| Destek adresi | Herkese açık bir sayfa olmalı (App Store Connect zorunlu tutar): sitedeki Destek sayfası (`/destek/`; tema 1.4.0'ın kurulum düğmesi oluşturur, satıcı bilgilerini gösterir) |
 
 **Tanıtım metni** (en çok 170; sürüm göndermeden değiştirilebilir):
 

@@ -2,6 +2,42 @@
 
 Biçim: [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/). Sürümleme: [SemVer](https://semver.org/lang/tr/).
 
+## [Satış sitesi] — 2026-12-12 — Tek düğmeli kurulum, WooCommerce mağazası ve Stripe (tema 1.4.0, eklenti 1.7.0)
+
+Programların sürümü değişmedi (0.18.0). Değişen satış sitesi: WordPress teması ve lisans eklentisi. Satış artık WooCommerce üzerinden yapılabilir ve ödemeyi "Payment Plugins for Stripe WooCommerce" eklentisi alır; siteyi kurmak birkaç düğmeye indi.
+
+### Eklendi — tema 1.4.0
+- **Görünüm › Vernuko kurulumu:** tek düğme menülerin bağlandığı sayfaları oluşturur, kalıcı bağlantıları ve saat dilimini ayarlar, sayfa adreslerini lisans eklentisine yazar. Var olan sayfalara ve ayarlara dokunmaz.
+- **Satıcı bilgileri formu:** unvan, adres, şirket sicil numarası (Companies House ya da MERSİS), vergi numarası, e-posta, telefon. Alt bölüm ve yeni **Destek** sayfası (`/destek/`) buradan okur; şablon düzenlemek gerekmez.
+- **"Satışa hazır mı?" listesi** ve deneme e-postası düğmesi: https, sayfalar, satıcı bilgileri, yasal metinler, imza anahtarları, ürünler, ödeme yöntemi, kurulum dosyası.
+- **Mağaza modu (WooCommerce etkinse):**
+  - Fiyat fişi mağazanın lisans ürünlerini gösterir; düğme ödeme sayfasını o tek lisansla açar.
+  - Kurulum sayfasındaki form her program için yıllık ve aylık satış ve yenileme ürünlerini oluşturur, yeni mağazada para birimini ve Türkçe sayı biçimini ayarlar.
+  - Kurulum düğmesi mağazanın şartlar ve gizlilik sayfalarını bağlar ve WooCommerce'in sipariş ilişkilendirme özelliğini kapatır (açıkken her ziyaretçiye ilk sayfada `sbjs_` çerezleri yazılıyordu).
+  - Ödeme sayfasında ülke Türkiye seçili gelir; lira "TL" olarak yazılır.
+  - Çerez politikası ve KVKK taslakları WooCommerce'in ve Stripe'ın çerezlerini ve Stripe'a giden bilgiyi yazar; alt bölümdeki cümle "kart ödemesini Stripe alır" der.
+
+### Eklendi — lisans eklentisi 1.6.0 ve 1.7.0
+- **1.7.0 — WooCommerce:**
+  - Yalnızca lisans içeren sipariş, ödeme alınınca kendiliğinden "Tamamlandı" olur.
+  - Hesap açmadan alan müşteri `/lisanslarim/` sayfasına e-posta bağlantısıyla girip yenileyebilir; yenileme ürünü yalnızca lisansın sahibi olan hesapla ya da e-postasını bu yolla kanıtlamış ziyaretçiyle sepete girer.
+  - Birden çok yenileme süresi (yıllık, aylık) için ayrı **Yenile** düğmeleri.
+  - Lisans e-postasının konusu "Vernuko lisans anahtarınız"; yenilemede "Vernuko lisansınız yenilendi" ve yeni bitiş tarihi.
+  - İmza anahtarları eksikse sipariş "Hazırlanıyor"da kalır ve siparişe not düşer.
+- **1.6.0 — kendi satın alma sayfasında Stripe:** müşteri Stripe'ın ödeme sayfasında öder; lisans yalnızca Stripe "ödendi" dediğinde oluşur (gizli anahtarla sorularak ya da imzası doğrulanan webhook ile). WooCommerce kullanan sitede bu yol kullanılmaz; kod duruyor.
+
+### Düzeltildi
+- Kurulum düğmesi kalıcı bağlantıları değiştirdiği istekte yeniden yazma kurallarını eksik kaydediyordu; WooCommerce'in "sipariş alındı" sayfası 404 veriyordu. Kurallar artık bir sonraki istekte baştan kuruluyor.
+- `robots.txt` içinde ikinci bir `User-agent: *` grubu oluşuyordu; satır var olan gruba ekleniyor.
+
+### Bilinmesi gereken
+- **Sitenin "hiçbir sayfa dış sunucudan bir şey yüklemez" vaadinin bir istisnası var:** sepet ve ödeme sayfalarında Stripe eklentisi Stripe'ın betiğini yükler ve Stripe çerezleri yazılır (ölçüldü: `js.stripe.com`, `m.stripe.network`, `m.stripe.com`, `r.stripe.com`). Öteki sayfalarda dış istek ve çerez yok.
+
+### Testler
+- Eklenti: `core-test.php` 73, `sales-test.php` 195 (20'si yeni WooCommerce kontrolleri), `appstore-test.php` 139 kontrol.
+- Boş bir WordPress 7.2 (Türkçe, MariaDB 10.11, PHP 8.3) üzerinde baştan sona, yönetim ekranlarından: WooCommerce 11.3.2 ve Stripe eklentisi 4.0.22 kuruldu, iki zip yüklendi, kurulum düğmesi ve ürün formu çalıştırıldı; konuk müşteri satın aldı, anahtarı aldı, etkinleştirdi, yeniledi; iadeler lisansı geri aldı ve durdurdu. Ayrıntı: iki README'nin "Neler denendi" bölümleri.
+- **Denenmedi:** gerçek bir Stripe hesabıyla kart ödemesi (ödeme, kart eklentisinin yaptığı `payment_complete` çağrısıyla bildirildi), Stripe hesabının Türk lirasıyla tahsilat yapıp yapamadığı, gerçek barındırma (Apache/LiteSpeed, MySQL), gerçek e-posta gönderimi.
+
 ## [0.18.0] — 2026-12-10 — iPhone/iPad: lisans App Store aboneliğinin kendisi, site gerekmez
 
 iPhone/iPad uygulaması artık siteye ya da lisans sunucusuna bağlanmaz. Aboneliği Apple satar, yeniler ve iade eder; kimin abone olduğunu cihazın üzerinde Apple'ın StoreKit'i söyler. Site kapalı olsa da satın alma, yenileme ve geri yükleme çalışır. Windows programı, lisans anahtarları ve lisans sunucusu değişmedi.
