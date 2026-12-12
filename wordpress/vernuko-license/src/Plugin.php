@@ -4,7 +4,8 @@
  *   VERNUKO_LICENSE_SIGNING_KEY   özel imzalama anahtarı (PEM, ECDSA P-256)
  *   VERNUKO_LICENSE_KEY_ID        anahtar kimliği (ör. "2026-11"); masaüstü açık anahtarı bununla bulur
  *   VERNUKO_LICENSE_KEY_SECRET    lisans anahtarlarını türetme sırrı (base64, 32 bayt)
- *   VERNUKO_LICENSE_RELEASES_DIR  (isteğe bağlı) kurulum ve güncelleme dosyaları klasörü, web kökünün DIŞINDA.
+ *   VERNUKO_LICENSE_RELEASES_DIR  (isteğe bağlı) kurulum ve güncelleme dosyaları için kendi seçtiğiniz klasör. Yazılmazsa
+ *                                 eklenti kendi klasörünü kullanır; dosyalar Vernuko Lisans › Sürümler sayfasından yayınlanır.
  *                                 Vernuko Randevu dosyaları klasörün kendisinde, diğer programlar alt klasörde
  *                                 (vernuko-stok/, vernuko-teknik-servis/).
  *   App Store (iPhone/iPad) satışları, src/AppStore.php — hepsi varsa POST v1/appstore çalışır:
@@ -258,7 +259,7 @@ final class Plugin
     public static function updateFeed(\WP_REST_Request $request)
     {
         $issuer = self::issuer();
-        if ($issuer === null || !defined('VERNUKO_LICENSE_RELEASES_DIR')) {
+        if ($issuer === null) {
             return new \WP_REST_Response(['code' => 'updates.not_configured', 'message' => 'Güncelleme dosyaları bu sitede yayınlanmıyor.'], 404);
         }
         try {
@@ -270,8 +271,8 @@ final class Plugin
         if (!$permission['allowed']) {
             return new \WP_REST_Response(['code' => 'updates.not_allowed', 'message' => $permission['message']], 403);
         }
-        // Each program's update files are in its own folder (Randevu: the folder itself, as before 1.4.0).
-        $file = Api::safeReleaseFile(Products::releaseDir((string) VERNUKO_LICENSE_RELEASES_DIR, (string) ($permission['product'] ?? Products::RANDEVU)), (string) $request['file']);
+        // One installer serves all three programs; a program's own sub-folder still wins when it holds a list.
+        $file = Releases::store()->updateFile((string) ($permission['product'] ?? Products::RANDEVU), (string) $request['file']);
         if ($file === null) {
             return new \WP_REST_Response(['code' => 'updates.not_found', 'message' => 'Dosya yok.'], 404);
         }

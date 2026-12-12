@@ -253,32 +253,13 @@ final class Checkout
     }
 
     /**
-     * The newest installer of a program in VERNUKO_LICENSE_RELEASES_DIR (the Velopack output folder that also feeds
-     * updates; Randevu in the folder itself, the other programs in a sub-folder named after them).
-     * @return array{path:string,name:string,size:int,version:?string}|null
+     * The newest installer for a program (Vernuko Lisans › Sürümler publishes it; one installer serves all three
+     * programs, and a sub-folder named after a program still wins for that program).
+     * @return array{path:string,name:string,size:int,version:?string,shared:bool,time:int}|null
      */
     public static function installer(string $product = Products::RANDEVU): ?array
     {
-        if (!defined('VERNUKO_LICENSE_RELEASES_DIR') || !Products::valid($product)) {
-            return null;
-        }
-        $dir = Products::releaseDir((string) VERNUKO_LICENSE_RELEASES_DIR, $product);
-        $files = glob($dir . '/*-Setup.exe') ?: [];
-        if (!$files) {
-            return null;
-        }
-        usort($files, static fn ($a, $b) => filemtime($b) <=> filemtime($a));
-        $version = null;
-        if (is_file($dir . '/releases.win.json')) {
-            $feed = json_decode((string) file_get_contents($dir . '/releases.win.json'), true);
-            foreach ((array) ($feed['Assets'] ?? []) as $asset) {
-                $v = is_array($asset) ? (string) ($asset['Version'] ?? '') : '';
-                if ($v !== '' && ($version === null || version_compare($v, $version, '>'))) {
-                    $version = $v;
-                }
-            }
-        }
-        return ['path' => $files[0], 'name' => basename($files[0]), 'size' => (int) filesize($files[0]), 'version' => $version];
+        return Releases::store()->installer($product);
     }
 
     /** [vernuko_indir urun="vernuko-stok"] — the trial download button (the installer is public; updates stay license-gated). */
@@ -289,9 +270,8 @@ final class Checkout
         $product = Products::valid((string) $atts['urun']) ? (string) $atts['urun'] : Products::RANDEVU;
         $i = self::installer($product);
         if ($i === null) {
-            $folder = $product === Products::RANDEVU ? 'o klasöre' : 'o klasördeki <code>' . esc_html($product) . '/</code> alt klasörüne';
-            return current_user_can('manage_options')
-                ? '<p class="vernuko-note">' . esc_html(Products::name($product)) . ' indirme düğmesi için wp-config.php\'de <code>VERNUKO_LICENSE_RELEASES_DIR</code> sabitini tanımlayın ve ' . $folder . ' kurulum dosyasını (<code>…-Setup.exe</code>) koyun.</p>'
+            return current_user_can('manage_woocommerce') || current_user_can('manage_options')
+                ? '<p class="vernuko-note">Kurulum dosyası henüz yayınlanmadı. <a href="' . esc_url(Releases::pageUrl()) . '">Vernuko Lisans › Sürümler</a> sayfasından yayınlayın.</p>'
                 : '<p>' . esc_html(Products::name($product)) . ' kurulum dosyası henüz yayınlanmadı.</p>';
         }
         $mb = $i['size'] / 1048576;
@@ -301,7 +281,7 @@ final class Checkout
             $url = add_query_arg('urun', $product, $url);
         }
         return '<div class="vernuko-indir"><a class="wp-element-button vernuko-button" href="' . esc_url($url) . '">Windows için indir</a>'
-            . '<small>' . esc_html(Products::name($product) . ', ' . ($i['version'] !== null ? 'sürüm ' . $i['version'] . ', ' : '') . $size) . '</small></div>';
+            . '<small>' . esc_html(($i['shared'] ? '' : Products::name($product) . ', ') . ($i['version'] !== null ? ($i['shared'] ? 'Sürüm ' : 'sürüm ') . $i['version'] . ', ' : '') . $size) . '</small></div>';
     }
 
     /** GET /wp-json/vernuko/v1/indir[?urun=vernuko-stok] — streams the newest installer of that program. */

@@ -45,6 +45,7 @@ jobs:
           php wordpress/vernuko-license/tests/core-test.php
           php wordpress/vernuko-license/tests/sales-test.php
           php wordpress/vernuko-license/tests/appstore-test.php
+          php wordpress/vernuko-license/tests/releases-test.php
       - name: Package WordPress plugin
         run: |
           mkdir -p wp-plugin && cd wordpress && zip -r ../wp-plugin/vernuko-license.zip vernuko-license -x "vernuko-license/tests/*"
@@ -124,6 +125,8 @@ jobs:
           path: |
             releases/*-Setup.exe
             releases/*-Portable.zip
+            releases/*-full.nupkg
+            releases/releases.win.json
           if-no-files-found: error
 
   ios:
