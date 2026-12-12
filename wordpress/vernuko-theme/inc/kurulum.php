@@ -29,6 +29,7 @@ function vernuko_kurulum_sayfalar(): array
         'satin-al' => ['baslik' => 'Satın al', 'sablon' => 'page-sade', 'desen' => 'vernuko/satin-al'],
         'lisanslarim' => ['baslik' => 'Lisanslarım', 'sablon' => 'page-sade', 'desen' => 'vernuko/lisanslarim'],
         'destek' => ['baslik' => 'Destek', 'sablon' => 'page-sade', 'desen' => 'vernuko/destek'],
+        'randevu' => ['baslik' => 'Vernuko Randevu', 'sablon' => 'page-genis', 'desen' => 'vernuko/urun-randevu'],
         'stok' => ['baslik' => 'Vernuko Stok', 'sablon' => 'page-genis', 'desen' => 'vernuko/urun-stok'],
         'teknik-servis' => ['baslik' => 'Vernuko Teknik Servis', 'sablon' => 'page-genis', 'desen' => 'vernuko/urun-teknik-servis'],
         'on-bilgilendirme-formu' => ['baslik' => 'Ön bilgilendirme formu', 'sablon' => 'page-sade', 'desen' => $yasal],
@@ -46,6 +47,79 @@ function vernuko_kurulum_sayfalar(): array
 function vernuko_kurulum_yasal_sayfalar(): array
 {
     return ['on-bilgilendirme-formu', 'mesafeli-satis-sozlesmesi', 'kvkk-aydinlatma-metni', 'cerez-politikasi'];
+}
+
+/**
+ * What a page of the theme holds: a reference to the theme's pattern, not a copy of it. The page then follows the
+ * theme: new features, a new price strip or a new design arrive with a theme update, without editing the page.
+ * (Editing the page in the block editor turns the reference into the owner's own copy, as they would expect.)
+ * The legal pages are the exception: their text is the seller's, so they are created as a copy to edit.
+ */
+function vernuko_kurulum_sayfa_icerigi(string $adres): string
+{
+    $s = vernuko_kurulum_sayfalar()[$adres] ?? null;
+    if ($s === null) {
+        return '';
+    }
+    $desen = WP_Block_Patterns_Registry::get_instance()->get_registered($s['desen']);
+    if (!is_array($desen) || trim((string) ($desen['content'] ?? '')) === '') {
+        return '';
+    }
+    if (in_array($adres, vernuko_kurulum_yasal_sayfalar(), true)) {
+        return trim((string) $desen['content']);
+    }
+    return '<!-- wp:pattern {"slug":"' . $s['desen'] . '"} /-->';
+}
+
+/**
+ * Pages that exist but hold an older copy of the theme's content (created by an earlier version of the theme, or
+ * edited by hand). The legal pages are never listed.
+ * @return array<string,WP_Post> address => page
+ */
+function vernuko_kurulum_eski_sayfalar(): array
+{
+    $eski = [];
+    foreach (array_keys(vernuko_kurulum_sayfalar()) as $adres) {
+        if (in_array($adres, vernuko_kurulum_yasal_sayfalar(), true)) {
+            continue;
+        }
+        $sayfa = vernuko_kurulum_sayfa($adres);
+        $guncel = vernuko_kurulum_sayfa_icerigi($adres);
+        if ($sayfa === null || $guncel === '' || trim($sayfa->post_content) === $guncel) {
+            continue;
+        }
+        // A copy that still equals the theme's pattern shows the current content; nothing to tell the owner.
+        $desen = WP_Block_Patterns_Registry::get_instance()->get_registered(vernuko_kurulum_sayfalar()[$adres]['desen']);
+        if (is_array($desen) && trim($sayfa->post_content) === trim((string) ($desen['content'] ?? ''))) {
+            continue;
+        }
+        $eski[$adres] = $sayfa;
+    }
+    return $eski;
+}
+
+/**
+ * Replaces the listed pages' content with the theme's current one. The earlier text stays in the page's revisions.
+ * @return array{yapilan:list<string>,hata:list<string>}
+ */
+function vernuko_kurulum_sayfalari_guncelle(): array
+{
+    $adlar = [];
+    $hata = [];
+    $sayfalar = vernuko_kurulum_sayfalar();
+    foreach (vernuko_kurulum_eski_sayfalar() as $adres => $sayfa) {
+        $sonuc = wp_update_post(wp_slash([
+            'ID' => $sayfa->ID,
+            'post_content' => vernuko_kurulum_sayfa_icerigi($adres),
+            'meta_input' => ['_wp_page_template' => $sayfalar[$adres]['sablon']],
+        ]), true);
+        if (is_wp_error($sonuc)) {
+            $hata[] = sprintf('"%s" sayfası güncellenemedi: %s', $sayfa->post_title, $sonuc->get_error_message());
+            continue;
+        }
+        $adlar[] = $sayfa->post_title;
+    }
+    return ['yapilan' => $adlar ? [count($adlar) . ' sayfa temanın güncel içeriğine geçirildi: ' . implode(', ', $adlar) . '. Eski hâlleri sayfaların "Revizyonlar" bölümünde duruyor.'] : [], 'hata' => $hata];
 }
 
 /** The addresses the license plugin's purchase form and "Lisanslarım" link to (its option: vernuko_sales_settings). */
@@ -140,13 +214,11 @@ function vernuko_kurulum_uygula(): array
         $yapilan[] = 'Saat dilimi İstanbul yapıldı.';
     }
 
-    $desenler = WP_Block_Patterns_Registry::get_instance();
     $sayfalar = vernuko_kurulum_sayfalar();
     $olusan = [];
     foreach ($eksik['sayfalar'] as $adres) {
         $s = $sayfalar[$adres];
-        $desen = $desenler->get_registered($s['desen']);
-        $icerik = is_array($desen) ? trim((string) ($desen['content'] ?? '')) : '';
+        $icerik = vernuko_kurulum_sayfa_icerigi($adres);
         if ($icerik === '') {
             $hata[] = sprintf('"%s" sayfası oluşturulamadı: %s deseni bulunamadı.', $s['baslik'], $s['desen']);
             continue;
@@ -308,6 +380,12 @@ function vernuko_kurulum_hazirlik(): array
     $ekle($eksik['sayfalar'] ? 'eksik' : 'tamam', 'Sayfalar',
         $eksik['sayfalar'] ? count($eksik['sayfalar']) . ' sayfa eksik. Yukarıdaki düğme oluşturur.' : 'Menülerin bağlandığı sayfaların hepsi var.');
 
+    $eski = vernuko_kurulum_eski_sayfalar();
+    if ($eski) {
+        $ekle('uyari', 'Sayfaların içeriği', 'Şu sayfalar temanın güncel içeriğini göstermiyor: ' . implode(', ', array_map(static fn (WP_Post $p): string => $p->post_title, $eski))
+            . '. Yukarıdaki "Bu sayfaları güncel içeriğe geçir" düğmesi değiştirir. Sayfayı bilerek elle düzenlediyseniz bir şey yapmanız gerekmez.');
+    }
+
     $taslak = [];
     foreach (array_keys(vernuko_kurulum_sayfalar()) as $adres) {
         $sayfa = vernuko_kurulum_sayfa($adres);
@@ -423,6 +501,10 @@ add_action('admin_post_vernuko_kurulum', static function (): void {
         $sonuc = vernuko_kurulum_uygula();
         $hata = $sonuc['hata'];
         $tamam = $sonuc['yapilan'] ?: ($hata ? [] : ['Yapılacak bir şey yoktu; her şey yerinde.']);
+    } elseif ($islem === 'sayfalar') {
+        $sonuc = vernuko_kurulum_sayfalari_guncelle();
+        $hata = $sonuc['hata'];
+        $tamam = $sonuc['yapilan'] ?: ($hata ? [] : ['Sayfaların hepsi zaten temanın güncel içeriğini kullanıyor.']);
     } elseif ($islem === 'satici') {
         $yeni = [];
         $gelen = is_array($_POST['satici'] ?? null) ? $_POST['satici'] : [];
@@ -536,7 +618,16 @@ function vernuko_kurulum_sayfasi(): void
                 : '<span class="vk-uyari">Yayımlanmamış</span> · <a href="' . esc_url((string) get_edit_post_link($sayfa->ID)) . '">Düzenle</a>');
         echo '<tr><td>' . esc_html($s['baslik']) . '</td><td><code>/' . esc_html($adres) . '/</code></td><td>' . $durum . '</td></tr>';
     }
-    echo '</tbody></table><p class="description">Ana sayfa için ayrı bir sayfa gerekmez; tema kendi şablonuyla gösterir.</p></div>';
+    echo '</tbody></table><p class="description">Ana sayfa için ayrı bir sayfa gerekmez; tema kendi şablonuyla gösterir.</p>';
+    $eski = vernuko_kurulum_eski_sayfalar();
+    if ($eski) {
+        echo '<div class="notice notice-warning inline" style="margin-top:16px"><p><strong>Şu sayfalar temanın güncel içeriğini göstermiyor:</strong> '
+            . esc_html(implode(', ', array_map(static fn (WP_Post $p): string => $p->post_title, $eski))) . '.</p>'
+            . '<p>Bu sayfalar temanın eski bir sürümüyle oluşturulmuş ya da elle düzenlenmiş. Düğme, içeriklerini temanın bugünkü içeriğiyle değiştirir; bundan sonra tema güncellendikçe kendiliğinden yenilenirler. '
+            . 'Sayfada elle yaptığınız değişiklik varsa kaybolur; eski hâli sayfanın "Revizyonlar" bölümünden geri alınabilir. Yasal sayfalara dokunulmaz.</p>'
+            . vernuko_kurulum_form_bas('sayfalar') . '<p><button class="button button-primary">Bu sayfaları güncel içeriğe geçir</button></p></form></div>';
+    }
+    echo '</div>';
 
     // 2. Seller details.
     $s = vernuko_satici();

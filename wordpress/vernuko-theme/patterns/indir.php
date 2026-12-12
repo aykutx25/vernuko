@@ -3,15 +3,16 @@
  * Title: Sayfa: indir
  * Slug: vernuko/indir
  * Categories: vernuko
- * Description: Deneme sürümünü indirme sayfası: gereksinimler, indirme düğmesi (Vernuko Lisans eklentisi) ve kurulum adımları.
+ * Description: Deneme sürümünü indirme sayfası: indirme düğmesi (Vernuko Lisans eklentisi), gereksinimler ve kurulum adımları.
  */
+$vk_yakinda = vernuko_yakinda_metni();
 ?>
 <!-- wp:heading {"level":1} -->
-<h1 class="wp-block-heading">Vernuko Randevu'yu indirin</h1>
+<h1 class="wp-block-heading">Deneme sürümünü indirin</h1>
 <!-- /wp:heading -->
 
 <!-- wp:paragraph {"style":{"typography":{"fontSize":"1.25rem"}}} -->
-<p style="font-size:1.25rem">30 gün boyunca her şey açık; kart bilgisi istenmez. Satın alırsanız aynı kayıtlarla devam edersiniz.</p>
+<p style="font-size:1.25rem">Randevu, Stok ve Teknik Servis aynı kurulum dosyasındadır; hangisini kullanacağınızı kurulumda seçersiniz. 30 gün boyunca her şey açıktır ve kart bilgisi istenmez.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:shortcode -->
@@ -19,7 +20,7 @@
 <!-- /wp:shortcode -->
 
 <!-- wp:paragraph {"fontSize":"kucuk","textColor":"gri"} -->
-<p class="has-gri-color has-text-color has-kucuk-font-size">Windows 10 veya 11 (64 bit) gerekir. Kurulum için yönetici izni istenmez; program kullanıcı klasörüne kurulur.</p>
+<p class="has-gri-color has-text-color has-kucuk-font-size">Windows 10 veya 11 (64 bit) gerekir. Kurulum için yönetici izni istenmez; program kullanıcı klasörüne kurulur.<?php echo $vk_yakinda !== '' ? ' ' . esc_html($vk_yakinda) . ' sürümleri yakında.' : ''; ?></p>
 <!-- /wp:paragraph -->
 
 <!-- wp:heading {"style":{"spacing":{"margin":{"top":"3rem"}}}} -->
@@ -28,8 +29,7 @@
 
 <!-- wp:html -->
 <ol class="vk-adimlar">
-	<li><div><b>Mesleğinizi seçin.</b> <span>Kuaför, güzellik merkezi, klinik, psikolog, avukat… Terimler ve önerilen hizmetler ona göre gelir.</span></div></li>
-	<li><div><b>Çalışma günlerini, personeli ve hizmetleri girin.</b> <span>Önerilenleri olduğu gibi bırakabilir, sonra değiştirebilirsiniz.</span></div></li>
+	<li><div><b>Programı seçin.</b> <span>Randevu, Stok ya da Teknik Servis. Randevu'da mesleğinizi de seçersiniz; terimler ve önerilen hizmetler ona göre gelir.</span></div></li>
 	<li><div><b>Yönetici hesabınızı oluşturun.</b> <span>Diğer kullanıcılar ve yetkileri programın içinden eklenir.</span></div></li>
 	<li><div><b>Yedek klasörünü seçin ve kurtarma anahtarını saklayın.</b> <span>Anahtar yedekleri açmanın tek yoludur; kâğıda yazıp güvenli bir yere koyun.</span></div></li>
 	<li><div><b>Satın aldığınızda lisans anahtarını girin.</b> <span>Ayarlar › Lisans bölümünde. Kayıtlarınız olduğu gibi kalır.</span></div></li>
@@ -41,11 +41,9 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:heading {"style":{"spacing":{"margin":{"top":"3rem"}}}} -->
-<h2 class="wp-block-heading" style="margin-top:3rem">Diğer Vernuko programları</h2>
+<h2 class="wp-block-heading" style="margin-top:3rem">Programlar</h2>
 <!-- /wp:heading -->
 
-<!-- wp:paragraph -->
-<p>Her programın deneme sürümü ve lisansı ayrıdır; satıştaki programlar kendi sayfalarından indirilir.</p>
-<!-- /wp:paragraph -->
-
-<!-- wp:vernuko/urunler {"haric":"vernuko-desktop"} /-->
+<!-- wp:html -->
+<?php echo vernuko_urunler_html(); ?>
+<!-- /wp:html -->

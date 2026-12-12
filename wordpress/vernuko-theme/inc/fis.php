@@ -20,7 +20,7 @@ function vernuko_tl(int $kurus): string
 
 /**
  * One program's plans. price: the text to print; href: where "buy" goes ('' when there is nowhere yet).
- * @return array{plans: list<array{id:string,name:string,price:string,devices:int,days:int,edition:string,href:string}>, zero: string, shop: bool}
+ * @return array{plans: list<array{id:string,name:string,price:string,devices:int,days:int,edition:string,amount:float,href:string}>, zero: string, shop: bool}
  */
 function vernuko_fis_verisi(string $urun = VERNUKO_RANDEVU): array
 {
@@ -31,7 +31,7 @@ function vernuko_fis_verisi(string $urun = VERNUKO_RANDEVU): array
                 continue; // renewals are bought from Lisanslarım; other programs have their own receipt
             }
             $plans[] = ['id' => (string) $u['id'], 'name' => vernuko_magaza_kisa_ad($u['ad'], $urun), 'price' => vernuko_magaza_fiyat_metni($u['fiyat']),
-                'devices' => $u['cihaz'], 'days' => $u['gun'], 'edition' => $u['paket'], 'href' => vernuko_magaza_al_adresi($u['id'])];
+                'devices' => $u['cihaz'], 'days' => $u['gun'], 'edition' => $u['paket'], 'amount' => (float) $u['fiyat'], 'href' => vernuko_magaza_al_adresi($u['id'])];
         }
         return ['plans' => $plans, 'zero' => vernuko_magaza_fiyat_metni(0.0), 'shop' => true];
     }
@@ -44,7 +44,7 @@ function vernuko_fis_verisi(string $urun = VERNUKO_RANDEVU): array
         if ($p->kind !== 'new' || $p->priceKurus <= 0 || ($p->product ?? VERNUKO_RANDEVU) !== $urun) {
             continue;
         }
-        $plans[] = ['id' => $p->id, 'name' => $p->name, 'price' => vernuko_tl($p->priceKurus), 'devices' => $p->devices, 'days' => $p->days, 'edition' => $p->edition,
+        $plans[] = ['id' => $p->id, 'name' => $p->name, 'price' => vernuko_tl($p->priceKurus), 'devices' => $p->devices, 'days' => $p->days, 'edition' => $p->edition, 'amount' => $p->priceKurus / 100,
             'href' => $buy !== '' ? add_query_arg('paket', $p->id, $buy) : ''];
     }
     return ['plans' => $plans, 'zero' => vernuko_tl(0), 'shop' => false];

@@ -8,12 +8,6 @@
 		{ label: 'Vernuko Stok', value: 'vernuko-stok' },
 		{ label: 'Vernuko Teknik Servis', value: 'vernuko-teknik-servis' }
 	];
-	var ekranlar = [
-		{ label: 'Randevu (gün ekranı)', value: 'randevu' },
-		{ label: 'Stok (planlanan ekran)', value: 'stok' },
-		{ label: 'Teknik Servis (planlanan ekran)', value: 'servis' }
-	];
-
 	function blok(name, title, icon, alan, secenekler, etiket) {
 		var attributes = {};
 		if (alan) {
@@ -46,9 +40,16 @@
 		});
 	}
 
-	blok('vernuko/pano', 'Vernuko gün ekranı', 'calendar-alt', 'ekran', ekranlar, 'Ekran');
 	blok('vernuko/fis', 'Vernuko fiyat fişi', 'money-alt', 'urun', programlar, 'Program');
 	blok('vernuko/urunler', 'Vernuko programları', 'screenoptions', 'haric', null, 'Listede gösterme');
 	blok('vernuko/urun-satis', 'Vernuko program satışı', 'cart', 'urun', programlar, 'Program');
 	blok('vernuko/urun-logo', 'Vernuko program logosu', 'awards', 'urun', programlar, 'Program');
+	blok('vernuko/vitrin', 'Vernuko ana sayfa vitrini', 'desktop', null);
+	blok('vernuko/urun-ust', 'Vernuko program sayfası üst bölümü', 'desktop', 'urun', programlar, 'Program');
+	blok('vernuko/urun-tur', 'Vernuko program ekranları', 'format-gallery', 'urun', programlar, 'Program');
+	blok('vernuko/urun-notlar', 'Vernuko program notları', 'editor-ul', 'urun', programlar, 'Program');
+	blok('vernuko/platformlar', 'Vernuko: hangi cihazlarda çalışır', 'smartphone', null);
+	blok('vernuko/kayit', 'Vernuko: kayıtlar nerede durur', 'database', null);
+	blok('vernuko/isletmeler', 'Vernuko: işletmeniz hangisi', 'store', null);
+	blok('vernuko/fiyat-listesi', 'Vernuko fiyat listesi', 'money-alt', null);
 })(window.wp.blocks, window.wp.element, window.wp.serverSideRender, window.wp.blockEditor, window.wp.components);

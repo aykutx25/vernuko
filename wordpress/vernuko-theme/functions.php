@@ -7,13 +7,14 @@
 
 defined('ABSPATH') || exit;
 
+require_once __DIR__ . '/inc/simgeler.php';
 require_once __DIR__ . '/inc/urunler.php';
 require_once __DIR__ . '/inc/magaza.php';
-require_once __DIR__ . '/inc/pano.php';
 require_once __DIR__ . '/inc/fis.php';
+require_once __DIR__ . '/inc/vitrin.php';
 require_once __DIR__ . '/inc/kurulum.php';
 
-const VERNUKO_TEMA_SURUM = '1.4.0';
+const VERNUKO_TEMA_SURUM = '1.5.0';
 
 add_action('after_setup_theme', static function (): void {
     add_theme_support('editor-styles');
@@ -29,26 +30,16 @@ add_action('wp_enqueue_scripts', static function (): void {
     $dir = get_template_directory();
     $uri = get_template_directory_uri();
     wp_enqueue_style('vernuko', $uri . '/assets/css/site.css', [], (string) filemtime($dir . '/assets/css/site.css'));
-    wp_register_script('vernuko-pano', $uri . '/assets/js/pano.js', [], (string) filemtime($dir . '/assets/js/pano.js'), ['strategy' => 'defer', 'in_footer' => true]);
+    wp_register_script('vernuko-vitrin', $uri . '/assets/js/vitrin.js', [], (string) filemtime($dir . '/assets/js/vitrin.js'), ['strategy' => 'defer', 'in_footer' => true]);
     wp_register_script('vernuko-fis', $uri . '/assets/js/fis.js', [], (string) filemtime($dir . '/assets/js/fis.js'), ['strategy' => 'defer', 'in_footer' => true]);
 });
 
 add_action('init', static function (): void {
-    add_shortcode('vernuko_pano', 'vernuko_pano_shortcode');
     add_shortcode('vernuko_fis', 'vernuko_fis_shortcode');
     add_shortcode('vernuko_urunler', static fn ($a = []) => vernuko_urunler_html((string) (is_array($a) ? ($a['haric'] ?? '') : '')));
     // The same as blocks: templates expand patterns after shortcodes, so a shortcode inside a template pattern
     // would print as text. Server-rendered; the editor shows a live preview and a program picker (assets/js/bloklar.js).
     $urun = ['type' => 'string', 'default' => VERNUKO_RANDEVU];
-    register_block_type('vernuko/pano', [
-        'api_version' => 3,
-        'title' => 'Vernuko gün ekranı',
-        'category' => 'widgets',
-        'attributes' => ['ekran' => ['type' => 'string', 'default' => 'randevu']],
-        'render_callback' => static fn (array $a = []): string => vernuko_pano_shortcode(['ekran' => (string) ($a['ekran'] ?? 'randevu')]),
-        'editor_script_handles' => ['vernuko-bloklar'],
-        'supports' => ['html' => false, 'align' => ['wide', 'full']],
-    ]);
     register_block_type('vernuko/fis', [
         'api_version' => 3,
         'title' => 'Vernuko fiyat fişi',
@@ -63,7 +54,7 @@ add_action('init', static function (): void {
         'title' => 'Vernuko programları',
         'category' => 'widgets',
         'attributes' => ['haric' => ['type' => 'string', 'default' => '']],
-        'render_callback' => static fn (array $a = []): string => vernuko_blok_sar(vernuko_urunler_html((string) ($a['haric'] ?? ''))),
+        'render_callback' => static fn (array $a = []): string => vernuko_diger_programlar_html((string) ($a['haric'] ?? '')),
         'editor_script_handles' => ['vernuko-bloklar'],
         'supports' => ['html' => false, 'align' => ['wide']],
     ]);
@@ -81,10 +72,32 @@ add_action('init', static function (): void {
         'title' => 'Vernuko program satışı (fiyat ve indirme ya da "geliştiriliyor")',
         'category' => 'widgets',
         'attributes' => ['urun' => $urun],
-        'render_callback' => static fn (array $a = []): string => vernuko_blok_sar(vernuko_urun_satis_html((string) ($a['urun'] ?? VERNUKO_RANDEVU))),
+        'render_callback' => static fn (array $a = []): string => vernuko_urun_satis_html((string) ($a['urun'] ?? VERNUKO_RANDEVU)),
         'editor_script_handles' => ['vernuko-bloklar'],
         'supports' => ['html' => false, 'align' => ['wide']],
     ]);
+    // The site's sections (inc/vitrin.php). Full-width, drawn on the server from the one list in inc/urunler.php.
+    $bolumler = [
+        'vitrin' => ['Vernuko ana sayfa vitrini (üç program)', static fn (array $a = []): string => vernuko_vitrin_html(), false],
+        'urun-ust' => ['Vernuko program sayfası üst bölümü', static fn (array $a = []): string => vernuko_urun_ust_html((string) ($a['urun'] ?? VERNUKO_RANDEVU)), true],
+        'urun-tur' => ['Vernuko program ekranları', static fn (array $a = []): string => vernuko_urun_tur_html((string) ($a['urun'] ?? VERNUKO_RANDEVU)), true],
+        'urun-notlar' => ['Vernuko program notları (ortak özellikler, yapmadıkları)', static fn (array $a = []): string => vernuko_urun_notlar_html((string) ($a['urun'] ?? VERNUKO_RANDEVU)), true],
+        'platformlar' => ['Vernuko: hangi cihazlarda çalışır', static fn (array $a = []): string => vernuko_platformlar_html(), false],
+        'kayit' => ['Vernuko: kayıtlar nerede durur', static fn (array $a = []): string => vernuko_kayit_html(), false],
+        'isletmeler' => ['Vernuko: işletmeniz hangisi', static fn (array $a = []): string => vernuko_isletmeler_html(), false],
+        'fiyat-listesi' => ['Vernuko fiyat listesi (üç program)', static fn (array $a = []): string => vernuko_fiyat_listesi_html(), false],
+    ];
+    foreach ($bolumler as $ad => [$baslik, $ciz, $urunlu]) {
+        register_block_type('vernuko/' . $ad, [
+            'api_version' => 3,
+            'title' => $baslik,
+            'category' => 'widgets',
+            'attributes' => $urunlu ? ['urun' => $urun] : [],
+            'render_callback' => $ciz,
+            'editor_script_handles' => ['vernuko-bloklar'],
+            'supports' => ['html' => false, 'align' => ['full']],
+        ]);
+    }
     register_block_pattern_category('vernuko', ['label' => 'Vernuko']);
     register_block_style('core/button', ['name' => 'vk-metin', 'label' => 'Metin bağlantısı']);
 });
