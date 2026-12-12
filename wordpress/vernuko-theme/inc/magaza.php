@@ -220,7 +220,45 @@ function vernuko_magaza_ayar_eksikleri(): array
     if (vernuko_magaza_izleme_acik() && !get_option('vernuko_magaza_izleme_kapatildi')) {
         $eksik[] = 'izleme';
     }
+    if (vernuko_magaza_kart_ayarsiz()) {
+        $eksik[] = 'kart';
+    }
     return $eksik;
+}
+
+/** The card option of "Payment Plugins for Stripe WooCommerce" (gateway stripe_cc), or null. */
+function vernuko_magaza_kart_gecidi(): ?object
+{
+    if (!function_exists('stripe_wc') || !vernuko_magaza_var()) {
+        return null;
+    }
+    try {
+        $g = WC()->payment_gateways()->payment_gateways()['stripe_cc'] ?? null;
+    } catch (\Throwable $e) {
+        return null;
+    }
+    return is_object($g) && method_exists($g, 'get_option_key') && method_exists($g, 'update_option') ? $g : null;
+}
+
+/**
+ * The Stripe plugin's checkout block reads the card option's SAVED settings and nothing else (measured with 4.0.22):
+ * until that settings page has been saved once, the option shows at checkout without a title and without the
+ * plugin's own defaults (payment form, card icons). True while the title is missing from the saved settings.
+ */
+function vernuko_magaza_kart_ayarsiz(): bool
+{
+    $g = vernuko_magaza_kart_gecidi();
+    if ($g === null) {
+        return false;
+    }
+    $kayit = get_option((string) $g->get_option_key(), null);
+    return !is_array($kayit) || trim((string) ($kayit['title_text'] ?? '')) === '';
+}
+
+/** The title customers see next to the card option. */
+function vernuko_magaza_kart_basligi(): string
+{
+    return (string) apply_filters('vernuko_magaza_kart_basligi', str_starts_with((string) get_locale(), 'tr') ? 'Kredi / banka kartı' : 'Credit / debit card');
 }
 
 /**
@@ -273,6 +311,17 @@ function vernuko_magaza_ayarla(): array
         update_option('woocommerce_feature_order_attribution_enabled', 'no');
         update_option('vernuko_magaza_izleme_kapatildi', 1, false);
         $yapilan[] = 'WooCommerce\'in "sipariş ilişkilendirme" özelliği kapatıldı: her ziyaretçiye geliş kaynağını kaydeden çerezler artık yazılmaz.';
+    }
+    if (in_array('kart', $eksik, true) && ($g = vernuko_magaza_kart_gecidi()) !== null) {
+        // The gateway's own call: what its settings page does on "Save", with its defaults and this title.
+        try {
+            $g->update_option('title_text', vernuko_magaza_kart_basligi());
+            if (!vernuko_magaza_kart_ayarsiz()) {
+                $yapilan[] = 'Stripe eklentisinin kart seçeneği kaydedildi: ödeme sayfasında "' . vernuko_magaza_kart_basligi() . '" başlığıyla görünür (kaydedilmeden başlığı boş çıkıyordu). Öteki ayarları eklentinin kendi varsayılanlarıdır.';
+            }
+        } catch (\Throwable $e) {
+            // The readiness list keeps saying so.
+        }
     }
     if (in_array('basliklar', $eksik, true)) {
         foreach (vernuko_magaza_ingilizce_basliklar() as $id => $turkce) {
@@ -422,6 +471,9 @@ function vernuko_magaza_odeme_durumu(): array
         }
         if (!$kart) {
             return ['durum' => 'eksik', 'not' => 'Stripe hesabı bağlı ama Stripe\'ın ödeme yöntemlerinden hiçbiri açık değil. Ödemeler sayfasında "Stripe Kredi Kartı" yöntemini etkinleştirin.', 'adres' => $ayarlar, 'etiket' => 'Ödemeler'];
+        }
+        if (isset($acik['stripe_cc']) && vernuko_magaza_kart_ayarsiz()) {
+            return ['durum' => 'eksik', 'not' => 'Stripe eklentisinin kart seçeneği hiç kaydedilmemiş: ödeme sayfasında başlığı boş görünür. Yukarıdaki "Sayfaları oluştur ve ayarları yap" düğmesi bunu yapar; ya da kart ayarları sayfasında "Değişiklikleri kaydet"e bir kez basın.', 'adres' => admin_url('admin.php?page=wc-settings&tab=checkout&section=stripe_cc'), 'etiket' => 'Kart ayarları'];
         }
         if ($mod !== 'live') {
             return ['durum' => 'uyari', 'not' => 'Stripe deneme modunda: gerçek ödeme alınmaz, kartlardan para çekilmez. Deneme satışı başarılı olunca Stripe ayarlarında modu "Canlı" yapın.', 'adres' => $stripe, 'etiket' => 'Stripe ayarları'];

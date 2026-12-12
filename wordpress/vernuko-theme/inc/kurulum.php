@@ -517,6 +517,9 @@ function vernuko_kurulum_sayfasi(): void
         if (in_array('izleme', $eksik['magaza'], true)) {
             echo '<li>WooCommerce\'in "sipariş ilişkilendirme" özelliğini kapatır. Açıkken her ziyaretçiye, ilk sayfada, nereden geldiğini kaydeden çerezler yazılır; site ise "sizi izlemez" diyor. (Siparişlerde "kaynak" sütunu boş kalır; isterseniz WooCommerce › Ayarlar › Gelişmiş › Özellikler\'den yeniden açarsınız.)</li>';
         }
+        if (in_array('kart', $eksik['magaza'], true)) {
+            echo '<li>Stripe eklentisinin kart seçeneğini "' . esc_html(vernuko_magaza_kart_basligi()) . '" başlığıyla kaydeder. Eklentinin kart ayarları bir kez kaydedilmeden ödeme sayfasında seçeneğin başlığı boş görünür; öteki ayarlar eklentinin kendi varsayılanlarıdır.</li>';
+        }
         if (in_array('basliklar', $eksik['magaza'], true)) {
             echo '<li>Mağazanın İngilizce kalmış sayfa başlıklarını Türkçe yapar: ' . esc_html(implode(', ', vernuko_magaza_ingilizce_basliklar())) . '. Adresleri değişmez.</li>';
         }

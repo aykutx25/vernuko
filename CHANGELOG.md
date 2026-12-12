@@ -29,6 +29,7 @@ Programların sürümü değişmedi (0.18.0). Değişen satış sitesi: WordPres
 ### Düzeltildi
 - Kurulum düğmesi kalıcı bağlantıları değiştirdiği istekte yeniden yazma kurallarını eksik kaydediyordu; WooCommerce'in "sipariş alındı" sayfası 404 veriyordu. Kurallar artık bir sonraki istekte baştan kuruluyor.
 - `robots.txt` içinde ikinci bir `User-agent: *` grubu oluşuyordu; satır var olan gruba ekleniyor.
+- Stripe eklentisinin kart ayarları hiç kaydedilmemişken ödeme sayfasında kart seçeneği başlıksız görünüyordu. Kurulum düğmesi seçeneği "Kredi / banka kartı" başlığıyla kaydediyor; hazırlık listesi kaydedilmemişse uyarıyor.
 
 ### Bilinmesi gereken
 - **Sitenin "hiçbir sayfa dış sunucudan bir şey yüklemez" vaadinin bir istisnası var:** sepet ve ödeme sayfalarında Stripe eklentisi Stripe'ın betiğini yükler ve Stripe çerezleri yazılır (ölçüldü: `js.stripe.com`, `m.stripe.network`, `m.stripe.com`, `r.stripe.com`). Öteki sayfalarda dış istek ve çerez yok.
