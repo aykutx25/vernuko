@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Vernuko Lisans
  * Description:       Vernuko masaüstü ve iPhone/iPad uygulamasının lisans sunucusu: kendi satış sayfası (Stripe, iyzico ya da PayTR) veya WooCommerce ile satış, dış satış sistemleri için bağlantı, App Store aboneliklerinin doğrulanması, lisans anahtarı, etkinleştirme, yenileme, bilgisayar taşıma ve güncelleme izni. Müşterilerin randevu/müşteri verisi bu siteye gelmez.
- * Version:           1.6.0
+ * Version:           1.7.0
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Author:            Vernuko

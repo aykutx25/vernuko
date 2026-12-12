@@ -930,5 +930,156 @@ foreach ($expect as $name => [$want, $what]) {
     check(($out[$name] ?? null) === $want, $what . ' (' . json_encode($out[$name] ?? null, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ')');
 }
 
+// ---------------- WooCommerce (1.7.0): renewals without an account, license orders complete themselves ----------------
+$wooSite = <<<'PHP'
+    <?php
+    require $argv[1];
+    use Vernuko\License\{Checkout, MagicLink, Plugin, Products};
+    // The few pieces of WooCommerce and WordPress the shop layer touches.
+    class WC_Product
+    {
+        public function __construct(private int $id, public array $meta, private string $price = '2999') {}
+        public function get_id(): int { return $this->id; }
+        public function get_parent_id(): int { return 0; }
+        public function is_purchasable(): bool { return $this->price !== ''; }
+        public function get_price(): string { return $this->price; }
+    }
+    class WC_Order
+    {
+        public function __construct(private int $id, private string $status = 'completed') {}
+        public function get_id(): int { return $this->id; }
+        public function get_order_number(): string { return (string) $this->id; }
+        public function has_status(array $statuses): bool { return in_array($this->status, $statuses, true); }
+    }
+    final class WP_User
+    {
+        public function __construct(public int $ID = 0) {}
+        public function exists(): bool { return $this->ID > 0; }
+    }
+    $GLOBALS['products'] = [];
+    $GLOBALS['notices'] = [];
+    $GLOBALS['user'] = 0;
+    function wc_get_product(int $id): WC_Product|false { return $GLOBALS['products'][$id] ?? false; }
+    function get_post_meta(int $id, string $key, bool $single = false): mixed { return $GLOBALS['products'][$id]->meta[$key] ?? ''; }
+    function get_posts(array $args): array
+    {
+        return array_keys(array_filter($GLOBALS['products'], static fn (WC_Product $p) => ($p->meta['_vernuko_license'] ?? '') === 'yes' && ($p->meta['_vernuko_kind'] ?? '') === 'renewal'));
+    }
+    function wc_add_notice(string $message, string $type = 'success'): void { $GLOBALS['notices'][] = $message; }
+    function wc_get_price_including_tax(WC_Product $p): float { return (float) $p->get_price(); }
+    function wc_price(float $amount): string { return '<span><bdi>' . number_format($amount, 2, ',', '.') . '&nbsp;<span>TL</span></bdi></span>'; }
+    function wp_strip_all_tags(string $html): string { return strip_tags($html); }
+    function wc_get_cart_url(): string { return 'https://site.test/sepet/'; }
+    function wp_get_current_user(): WP_User { return new WP_User($GLOBALS['user']); }
+
+    WpStubs::boot();
+    update_option('vernuko_sales_settings', ['licenses_url' => 'https://site.test/lisanslarim/']);
+    $issuer = Plugin::issuer();
+    $product = static fn (int $id, string $program, string $kind, int $days, string $price = '2999'): WC_Product =>
+        $GLOBALS['products'][$id] = new WC_Product($id, ['_vernuko_license' => 'yes', '_vernuko_product' => $program, '_vernuko_kind' => $kind, '_vernuko_days' => $days, '_vernuko_devices' => 1], $price);
+    $new = $product(20, 'vernuko-desktop', 'new', 365);
+    $product(21, 'vernuko-desktop', 'renewal', 365);
+    $product(23, 'vernuko-desktop', 'renewal', 30, '399');
+    $product(25, 'vernuko-stok', 'renewal', 365);
+    $product(29, 'vernuko-teknik-servis', 'renewal', 365, ''); // no price: not on sale
+    $plain = $GLOBALS['products'][50] = new WC_Product(50, []);
+    $out = [];
+
+    // A paid order of licenses needs no "processing"; anything else is WooCommerce's decision
+    $out['processing'] = [Plugin::needsProcessing(true, $new), Plugin::needsProcessing(true, $plain), Plugin::needsProcessing(false, $plain), Plugin::needsProcessing(true, 'x')];
+
+    // One button per renewal period, longest first; a renewal without a price is not offered
+    $out['renewals'] = [array_map(static fn (array $r) => [$r['id'], $r['label']], Plugin::renewals('vernuko-desktop')), Plugin::renewals('vernuko-teknik-servis'), Plugin::periodText(90), Plugin::periodText(45)];
+
+    // Who may put a renewal in the cart
+    $issuer->grant('wc:item:1', 'wc:7', 7, 'new', 'Standart', 1, 365, 1, null, 'Ayşe', 'ayse@example.com', null, 'woocommerce', 'vernuko-desktop');
+    $guest = $issuer->orderLicenses('wc:7')[0];
+    $issuer->grant('wc:item:2', 'wc:8', 8, 'new', 'Standart', 1, 365, 1, null, 'Mehmet', 'mehmet@example.com', 42, 'woocommerce', 'vernuko-desktop');
+    $account = $issuer->orderLicenses('wc:8')[0];
+    $try = static function (int $productId, string $licenseId, ?string $sessionEmail, int $user) use ($issuer): array {
+        $_COOKIE = $sessionEmail === null ? [] : ['vk_session' => MagicLink::create($issuer->keySecret(), $sessionEmail, time())];
+        $_REQUEST = ['vernuko_renew' => $licenseId];
+        $GLOBALS['user'] = $user;
+        $GLOBALS['notices'] = [];
+        $ok = Plugin::validateRenewal(true, $productId);
+        return [$ok, Plugin::cartItemData([], $productId) === ['vernuko_renew' => $licenseId], count($GLOBALS['notices'])];
+    };
+    $out['stranger'] = $try(21, $guest['id'], null, 0);
+    $out['by_link'] = $try(21, $guest['id'], 'ayse@example.com', 0);
+    $out['by_link_monthly'] = $try(23, $guest['id'], 'ayse@example.com', 0);
+    $out['other_link'] = $try(21, $guest['id'], 'baskasi@example.com', 0);
+    // The license list is searched by a part of the address: "se@example.com" finds "ayse@example.com" and must still not own it
+    $out['similar_link'] = $try(21, $guest['id'], 'se@example.com', 0);
+    $_COOKIE = ['vk_session' => MagicLink::create(str_repeat('x', 32), 'ayse@example.com', time())];
+    $_REQUEST = ['vernuko_renew' => $guest['id']];
+    $out['forged_link'] = Plugin::validateRenewal(true, 21);
+    $out['by_account'] = $try(21, $account['id'], null, 42);
+    $out['other_account'] = $try(21, $account['id'], null, 43);
+    $out['account_cannot_take_guest'] = $try(21, $guest['id'], null, 42);
+    $out['wrong_program'] = $try(25, $guest['id'], 'ayse@example.com', 0);
+    $out['not_a_renewal'] = [Plugin::validateRenewal(true, 20), Plugin::validateRenewal(false, 20), Plugin::validateRenewal(true, 50)];
+    $issuer->cancel($account['id'], true, 'test');
+    $out['cancelled'] = $try(21, $account['id'], null, 42);
+
+    // The forms on "Lisanslarım"
+    $forms = Plugin::renewalForms($guest, 'btn');
+    $out['forms'] = [substr_count($forms, '<form'), str_contains($forms, 'action="https://site.test/sepet/"'), str_contains($forms, 'name="add-to-cart" value="21"'), str_contains($forms, 'name="add-to-cart" value="23"'),
+        str_contains($forms, 'name="vernuko_renew" value="' . $guest['id'] . '"'), str_contains($forms, 'Yenile: 1 yıl, 2.999,00 TL'), str_contains($forms, 'VRNK-'),
+        Plugin::renewalForms(['id' => 'x', 'product' => 'vernuko-teknik-servis'], 'btn')];
+    $_COOKIE = ['vk_session' => MagicLink::create($issuer->keySecret(), 'ayse@example.com', time())];
+    $page = Checkout::licensesShortcode();
+    $out['page'] = [str_contains($page, $issuer->keyFor($guest['id'])), substr_count($page, 'name="add-to-cart"'), str_contains($page, 'vk_renew_key')];
+    update_option('vernuko_plans', ['yenile' => ['name' => 'Yenileme', 'kind' => 'renewal', 'price_kurus' => 299900, 'devices' => 1, 'days' => 365]]);
+    update_option('vernuko_sales_settings', ['licenses_url' => 'https://site.test/lisanslarim/', 'buy_url' => 'https://site.test/satin-al/']);
+    $page = Checkout::licensesShortcode();
+    $out['page_own_plan'] = [substr_count($page, 'name="add-to-cart"'), str_contains($page, 'vk_renew_key')];
+
+    // The e-mail that carries the key says so
+    $issuer->grant('wc:item:3', 'wc:9', 9, 'renewal', 'Standart', 1, 365, 1, $guest['id'], 'Ayşe', 'ayse@example.com', null, 'woocommerce', 'vernuko-desktop');
+    $out['mail'] = [Plugin::emailSubject('x', new WC_Order(7)), Plugin::emailHeading('x', new WC_Order(7)), Plugin::emailSubject('x', new WC_Order(9)), Plugin::emailHeading('x', new WC_Order(9)),
+        Plugin::emailSubject('x', new WC_Order(99)), Plugin::emailSubject('x', new WC_Order(7, 'refunded')), Plugin::emailSubject('x', null)];
+    ob_start();
+    Plugin::emailKeys(new WC_Order(9), false, true);
+    $renewalMail = ob_get_clean();
+    ob_start();
+    Plugin::emailKeys(new WC_Order(7), false, true);
+    $keyMail = ob_get_clean();
+    ob_start();
+    Plugin::emailKeys(new WC_Order(7), true, true);
+    $adminMail = ob_get_clean();
+    $out['mail_body'] = [str_contains($renewalMail, 'tarihine kadar uzatıldı') && !str_contains($renewalMail, 'VRNK-'), str_contains($keyMail, $issuer->keyFor($guest['id'])), $adminMail];
+    echo json_encode($out);
+    PHP;
+$script = tempnam(sys_get_temp_dir(), 'vk-wp');
+file_put_contents($script, $wooSite);
+$raw = (string) shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg(__DIR__ . '/wp-stubs.php') . ' 2>&1');
+unlink($script);
+$out = json_decode($raw, true);
+check(is_array($out), 'WooCommerce süreci çalıştı (' . mb_substr($raw, 0, 400) . ')');
+$expect = [
+    'processing' => [[false, true, false, true], 'WooCommerce: ödenen lisans siparişi "hazırlanıyor"da beklemez; lisans olmayan ürünün kararı WooCommerce\'indir'],
+    'renewals' => [[[[21, '1 yıl, 2.999,00 TL'], [23, '1 ay, 399,00 TL']], [], '3 ay', '45 gün'], 'WooCommerce: programın yenileme ürünleri uzun süreden kısaya sıralanır; fiyatsız ürün sunulmaz'],
+    'stranger' => [[false, false, 1], 'Yenileme: giriş yapmamış, bağlantıyla da gelmemiş ziyaretçi sepete ekleyemez'],
+    'by_link' => [[true, true, 0], 'Yenileme: Lisanslarım bağlantısıyla e-postasını kanıtlayan konuk kendi lisansını yeniler'],
+    'by_link_monthly' => [[true, true, 0], 'Yenileme: aynı lisans aylık yenileme ürünüyle de yenilenir'],
+    'other_link' => [[false, false, 1], 'Yenileme: başka bir e-postanın bağlantısı bu lisansı yenileyemez'],
+    'similar_link' => [[false, false, 1], 'Yenileme: adresi bu lisansın adresinin parçası olan başka bir e-posta yenileyemez'],
+    'forged_link' => [false, 'Yenileme: başka sırla imzalanmış oturum çerezi kabul edilmez'],
+    'by_account' => [[true, true, 0], 'Yenileme: hesabıyla alan müşteri hesabından yeniler'],
+    'other_account' => [[false, false, 1], 'Yenileme: başka hesap bu lisansı yenileyemez'],
+    'account_cannot_take_guest' => [[false, false, 1], 'Yenileme: hesap, konuk olarak alınmış lisansı yalnızca e-posta bağlantısıyla yeniler'],
+    'wrong_program' => [[false, true, 1], 'Yenileme: Stok yenilemesi Randevu lisansına uygulanmaz'],
+    'not_a_renewal' => [[true, false, true], 'Yenileme denetimi yeni lisans ve lisans olmayan ürünlere karışmaz'],
+    'cancelled' => [[false, true, 1], 'Yenileme: iptal edilmiş lisans sepete eklenmeden reddedilir'],
+    'forms' => [[2, true, true, true, true, true, false, ''], 'Lisanslarım: her yenileme süresi için sepete gönderen bir düğme; anahtar forma yazılmaz; yenilemesi olmayan programda düğme yok'],
+    'page' => [[true, 2, false], 'Lisanslarım: kendi yenileme paketi yokken mağazanın yenileme düğmeleri gösterilir'],
+    'page_own_plan' => [[0, true], 'Lisanslarım: kendi yenileme paketi varsa o kullanılır'],
+    'mail' => [['Vernuko lisans anahtarınız (sipariş 7)', 'Lisans anahtarınız hazır', 'Vernuko lisansınız yenilendi (sipariş 9)', 'Lisansınız yenilendi', 'x', 'x', 'x'], 'WooCommerce e-postası: anahtarı taşıyan e-postanın konusu ve başlığı bunu söyler; lisanssız ya da iade edilmiş siparişte dokunulmaz'],
+    'mail_body' => [[true, true, ''], 'WooCommerce e-postası: yenilemede yeni tarih, yeni lisansta anahtar yazar; yöneticiye giden kopyada anahtar yok'],
+];
+foreach ($expect as $name => [$want, $what]) {
+    check(($out[$name] ?? null) === $want, $what . ' (' . json_encode($out[$name] ?? null, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ')');
+}
+
 echo $failures === 0 ? "OK ($count kontrol)\n" : "$failures/$count BAŞARISIZ\n";
 exit($failures === 0 ? 0 : 1);

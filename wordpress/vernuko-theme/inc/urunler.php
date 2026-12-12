@@ -2,9 +2,10 @@
 /**
  * Vernuko programları: tanıtım bilgileri ve satış durumu.
  *
- * Kimlikler lisans eklentisindekilerle aynıdır (Vernuko\License\Products). Bir program "satışta" sayılır, eklentide
- * o programa ait fiyatı olan en az bir "Yeni lisans" paketi varsa. Paket eklendiği an ürün sayfası "geliştiriliyor"
- * notu yerine fiyat fişini ve (kurulum dosyası yüklendiyse) indirme düğmesini gösterir; temada bir şey değişmez.
+ * Kimlikler lisans eklentisindekilerle aynıdır (Vernuko\License\Products). Bir program "satışta" sayılır, o programa
+ * ait fiyatı olan en az bir "Yeni lisans" varsa: WooCommerce etkinse mağazada bir lisans ürünü (inc/magaza.php),
+ * değilse eklentinin "Paketler ve satış" sayfasında bir paket. Eklendiği an ürün sayfası "geliştiriliyor" notu yerine
+ * fiyat fişini ve (kurulum dosyası yüklendiyse) indirme düğmesini gösterir; temada bir şey değişmez.
  *
  * Yeni program: "vernuko_tema_urunler" süzgeciyle buraya, "vernuko_license_products" süzgeciyle eklentiye eklenir.
  *
@@ -68,9 +69,19 @@ function vernuko_urun(string $id): ?array
     return vernuko_urunler()[$id] ?? null;
 }
 
-/** "satista" or "gelistiriliyor" — from the plugin's plans, so the site follows the shop without editing pages. */
+/** "satista" or "gelistiriliyor" — from what is on sale, so the site follows the shop without editing pages. */
 function vernuko_urun_durumu(string $id): string
 {
+    if (vernuko_magaza_modu()) {
+        $durum = 'gelistiriliyor';
+        foreach (vernuko_magaza_urunler() as $u) {
+            if ($u['tur'] === 'new' && $u['urun'] === $id) {
+                $durum = 'satista';
+                break;
+            }
+        }
+        return (string) apply_filters('vernuko_urun_durumu', $durum, $id);
+    }
     // Without the plugin there are no plans to read; Randevu, the program the site is about, still is on sale.
     $durum = $id === VERNUKO_RANDEVU && !class_exists('\Vernuko\License\Checkout') ? 'satista' : 'gelistiriliyor';
     if (class_exists('\Vernuko\License\Checkout')) {

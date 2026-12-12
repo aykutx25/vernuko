@@ -53,10 +53,13 @@ final class Plugin
         add_action('woocommerce_order_status_processing', [self::class, 'grant'], 5);
         add_action('woocommerce_order_status_completed', [self::class, 'grant'], 5);
         add_action('woocommerce_payment_complete', [self::class, 'grant'], 5);
+        add_filter('woocommerce_order_item_needs_processing', [self::class, 'needsProcessing'], 10, 2);
         add_action('woocommerce_order_status_refunded', [self::class, 'revoke']);
         add_action('woocommerce_order_status_cancelled', [self::class, 'revoke']);
         add_action('woocommerce_order_details_after_order_table', [self::class, 'orderKeys']);
         add_action('woocommerce_email_after_order_table', [self::class, 'emailKeys'], 10, 4);
+        add_filter('woocommerce_email_subject_customer_completed_order', [self::class, 'emailSubject'], 10, 2);
+        add_filter('woocommerce_email_heading_customer_completed_order', [self::class, 'emailHeading'], 10, 2);
         add_filter('woocommerce_add_to_cart_validation', [self::class, 'validateRenewal'], 10, 2);
         add_filter('woocommerce_add_cart_item_data', [self::class, 'cartItemData'], 10, 2);
         add_filter('woocommerce_get_item_data', [self::class, 'showCartItemData'], 10, 2);
@@ -345,7 +348,7 @@ final class Plugin
         }
         $license = self::ownedLicense(sanitize_text_field(wp_unslash($_REQUEST['vernuko_renew'] ?? '')));
         if ($license === null) {
-            wc_add_notice('Yenileme, Hesabım › Lisanslarım sayfasındaki "Yenile" düğmesiyle sepete eklenir.', 'error');
+            wc_add_notice('Yenileme, Lisanslarım sayfasındaki "Yenile" düğmesiyle sepete eklenir.', 'error');
             return false;
         }
         if (($license['product'] ?? Products::RANDEVU) !== $plan['product']) {
@@ -389,12 +392,30 @@ final class Plugin
 
     // ---------------------------------------------------------------- WooCommerce: sale → license
 
+    /**
+     * A license is delivered the moment it is paid, so an order of licenses only is "completed" on payment instead of
+     * waiting in "processing" for the owner. Without the signing keys no license can be made: the order then stays in
+     * "processing", where the owner sees it.
+     * @param mixed $product
+     */
+    public static function needsProcessing(bool $needs, $product): bool
+    {
+        if (!$needs || !$product instanceof \WC_Product || self::issuer() === null) {
+            return $needs;
+        }
+        return self::plan($product->get_id()) === null;
+    }
+
     /** Paid (online) or marked completed (bank transfer): create/extend licenses once per order line. */
     public static function grant(int $orderId): void
     {
         $issuer = self::issuer();
         $order = wc_get_order($orderId);
-        if ($issuer === null || !$order || !$order->is_paid()) {
+        if (!$order || !$order->is_paid()) {
+            return;
+        }
+        if ($issuer === null) {
+            self::noteMissingKeys($order);
             return;
         }
         $name = trim($order->get_billing_company() ?: ($order->get_billing_first_name() . ' ' . $order->get_billing_last_name())) ?: 'Müşteri';
@@ -416,6 +437,22 @@ final class Plugin
                 }
             } catch (\Throwable $e) {
                 $order->add_order_note('Vernuko: lisans oluşturulamadı — ' . $e->getMessage());
+            }
+        }
+    }
+
+    /** A paid order of licenses on a site without signing keys: one note on the order, so the owner knows why no key went out. */
+    private static function noteMissingKeys(\WC_Order $order): void
+    {
+        if ($order->get_meta('_vernuko_no_keys') !== '') {
+            return;
+        }
+        foreach ($order->get_items() as $item) {
+            if ($item instanceof \WC_Order_Item_Product && self::plan($item->get_variation_id() ?: $item->get_product_id()) !== null) {
+                $order->update_meta_data('_vernuko_no_keys', '1');
+                $order->save();
+                $order->add_order_note('Vernuko: lisans oluşturulamadı — lisans imza anahtarları wp-config.php dosyasında tanımlı değil. Anahtarları tanımladıktan sonra siparişin durumunu yeniden "Tamamlandı" yapın; lisans o zaman oluşur.');
+                return;
             }
         }
     }
@@ -449,9 +486,35 @@ final class Plugin
         return array_map(static fn (array $l) => ['key' => $issuer->keyFor($l['id']), 'product' => Products::name($l['product'] ?? null)], $issuer->orderLicenses('wc:' . $order->get_id()));
     }
 
+    /**
+     * The licenses a renewal order extended, one line each: "Vernuko Randevu lisansınız 11.12.2028 tarihine kadar uzatıldı."
+     * @return list<string>
+     */
+    private static function orderRenewalLines(\WC_Order $order): array
+    {
+        $issuer = self::issuer();
+        if ($issuer === null || $order->has_status(['refunded', 'cancelled', 'failed'])) {
+            return [];
+        }
+        try {
+            return array_map(static fn (array $l) => Products::name($l['product'] ?? null) . ' lisansınız ' . wp_date('d.m.Y', (int) $l['paid_until']) . ' tarihine kadar uzatıldı.',
+                $issuer->orderRenewals('wc:' . $order->get_id()));
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
     public static function orderKeys(\WC_Order $order): void
     {
         $keys = self::orderLicenseKeys($order);
+        $renewed = self::orderRenewalLines($order);
+        if ($renewed) {
+            echo '<section class="vernuko-license-keys"><h2>Lisansınız yenilendi</h2>';
+            foreach ($renewed as $line) {
+                echo '<p>' . esc_html($line) . '</p>';
+            }
+            echo '<p>Lisans anahtarınız değişmedi. Program yeni tarihi internete bağlandığında kendiliğinden alır.</p></section>';
+        }
         if (!$keys) {
             return;
         }
@@ -459,7 +522,11 @@ final class Plugin
         foreach ($keys as $k) {
             echo '<p>' . esc_html($k['product']) . '<br><code style="font-size:1.2em">' . esc_html($k['key']) . '</code></p>';
         }
-        echo '<p>Programda Ayarlar › Lisans › "Lisans anahtarı" alanına girip Etkinleştir\'e basın. Anahtarlarınızı her zaman Hesabım › Lisanslarım sayfasında görebilirsiniz.</p></section>';
+        // A guest has no account page: the "Lisanslarım" page signs in with a link sent to the order's e-mail address.
+        $page = (string) Checkout::settings()['licenses_url'];
+        $where = $order->get_customer_id() ? ' Anahtarlarınızı her zaman Hesabım › Lisanslarım sayfasında görebilirsiniz.'
+            : ($page !== '' ? ' Anahtarlarınızı her zaman <a href="' . esc_url($page) . '">Lisanslarım</a> sayfasında görebilirsiniz; giriş bağlantısı sipariş e-posta adresinize gönderilir.' : '');
+        echo '<p>Programda Ayarlar › Lisans › "Lisans anahtarı" alanına girip Etkinleştir\'e basın.' . $where . '</p></section>';
     }
 
     public static function emailKeys($order, bool $sentToAdmin, bool $plainText, $email = null): void
@@ -468,11 +535,24 @@ final class Plugin
             return;
         }
         $keys = self::orderLicenseKeys($order);
-        if (!$keys) {
+        $renewed = self::orderRenewalLines($order);
+        if ($plainText) {
+            if ($renewed) {
+                echo "\n" . implode("\n", $renewed) . "\nLisans anahtarınız değişmedi. Program yeni tarihi internete bağlandığında kendiliğinden alır.\n\n";
+            }
+            if ($keys) {
+                echo "\nVernuko lisans anahtarınız:\n" . implode("\n", array_map(static fn ($k) => $k['product'] . ': ' . $k['key'], $keys)) . "\nProgramda Ayarlar › Lisans › Lisans anahtarı alanına girip Etkinleştir'e basın.\n\n";
+            }
             return;
         }
-        if ($plainText) {
-            echo "\nVernuko lisans anahtarınız:\n" . implode("\n", array_map(static fn ($k) => $k['product'] . ': ' . $k['key'], $keys)) . "\nProgramda Ayarlar › Lisans › Lisans anahtarı alanına girip Etkinleştir'e basın.\n\n";
+        if ($renewed) {
+            echo '<h2>Lisansınız yenilendi</h2>';
+            foreach ($renewed as $line) {
+                echo '<p>' . esc_html($line) . '</p>';
+            }
+            echo '<p>Lisans anahtarınız değişmedi. Program yeni tarihi internete bağlandığında kendiliğinden alır.</p>';
+        }
+        if (!$keys) {
             return;
         }
         echo '<h2>Vernuko lisans anahtarınız</h2>';
@@ -480,6 +560,34 @@ final class Plugin
             echo '<p>' . esc_html($k['product']) . '<br><span style="font-family:Consolas,monospace;font-size:18px"><strong>' . esc_html($k['key']) . '</strong></span></p>';
         }
         echo '<p>Programda Ayarlar › Lisans › "Lisans anahtarı" alanına girip Etkinleştir\'e basın.</p>';
+    }
+
+    /**
+     * The "order completed" e-mail of a license order is the one that carries the key. WooCommerce's own subject and
+     * heading speak of a parcel on its way; these say what is inside, so the customer finds the key later.
+     * @param mixed $order
+     */
+    public static function emailSubject($subject, $order)
+    {
+        if (!$order instanceof \WC_Order) {
+            return $subject;
+        }
+        if (self::orderLicenseKeys($order)) {
+            return sprintf('Vernuko lisans anahtarınız (sipariş %s)', $order->get_order_number());
+        }
+        return self::orderRenewalLines($order) ? sprintf('Vernuko lisansınız yenilendi (sipariş %s)', $order->get_order_number()) : $subject;
+    }
+
+    /** @param mixed $order */
+    public static function emailHeading($heading, $order)
+    {
+        if (!$order instanceof \WC_Order) {
+            return $heading;
+        }
+        if (self::orderLicenseKeys($order)) {
+            return 'Lisans anahtarınız hazır';
+        }
+        return self::orderRenewalLines($order) ? 'Lisansınız yenilendi' : $heading;
     }
 
     // ---------------------------------------------------------------- My Account › Lisanslarım
@@ -522,7 +630,7 @@ final class Plugin
             echo '<div class="woocommerce-message">Bilgisayar kaldırıldı; lisansı yeni bilgisayarda etkinleştirebilirsiniz.</div>';
         }
         foreach ($licenses as $l) {
-            $renewal = self::renewalProductId((string) ($l['product'] ?? Products::RANDEVU));
+            $renewals = self::renewals((string) ($l['product'] ?? Products::RANDEVU));
             $end = $issuer->effectiveEnd($l);
             $active = $end > time();
             echo '<div class="vernuko-license" style="border:1px solid #ddd;border-radius:6px;padding:14px;margin:0 0 16px">';
@@ -537,9 +645,13 @@ final class Plugin
                 }
                 echo '</ul><p style="font-size:.9em">Bilgisayar değiştirirken önce eski bilgisayarda Vernuko\'da Ayarlar › Lisans › "Bu bilgisayardan kaldır" yapın. Eski bilgisayar bozulduysa buradan kaldırabilirsiniz.</p>';
             }
-            if ($renewal !== null && $l['status'] !== 'cancelled') {
-                $url = add_query_arg(['add-to-cart' => $renewal, 'vernuko_renew' => $l['id']], wc_get_cart_url());
-                echo '<p><a class="button" href="' . esc_url($url) . '">Yenile</a></p>';
+            if ($renewals && $l['status'] !== 'cancelled') {
+                echo '<p>';
+                foreach ($renewals as $r) {
+                    $url = add_query_arg(['add-to-cart' => $r['id'], 'vernuko_renew' => $l['id']], wc_get_cart_url());
+                    echo '<a class="button" href="' . esc_url($url) . '">' . esc_html(count($renewals) > 1 ? 'Yenile: ' . $r['label'] : 'Yenile') . '</a> ';
+                }
+                echo '</p>';
             }
             echo '</div>';
         }
@@ -568,29 +680,80 @@ final class Plugin
         wp_die('Bu bilgisayar size ait bir lisansta değil.', 403);
     }
 
-    /** The WooCommerce renewal product of that program, if the shop sells one. */
-    private static function renewalProductId(string $program): ?int
+    /**
+     * The shop's renewal products for a program, longest period first: one "Yenile" button each (a yearly and a
+     * monthly renewal, for instance). Empty without WooCommerce.
+     * @return list<array{id:int,days:int,label:string}> label: "1 yıl, 2.999,00 TL"
+     */
+    public static function renewals(string $program): array
     {
+        if (!function_exists('wc_get_product')) {
+            return [];
+        }
         $ids = get_posts(['post_type' => 'product', 'post_status' => 'publish', 'numberposts' => 50, 'fields' => 'ids',
             'meta_query' => [['key' => '_vernuko_license', 'value' => 'yes'], ['key' => '_vernuko_kind', 'value' => 'renewal']]]);
+        $out = [];
         foreach ($ids as $id) {
-            if (self::wcProduct((int) $id) === $program) {
-                return (int) $id;
+            $product = wc_get_product((int) $id);
+            $plan = self::plan((int) $id);
+            if (!$product || $plan === null || $plan['product'] !== $program || !$product->is_purchasable()) {
+                continue;
             }
+            $price = html_entity_decode(wp_strip_all_tags(wc_price((float) wc_get_price_including_tax($product))), ENT_QUOTES, 'UTF-8');
+            $out[] = ['id' => (int) $id, 'days' => $plan['days'], 'label' => self::periodText($plan['days']) . ', ' . trim(str_replace("\u{00A0}", ' ', $price))];
         }
-        return null;
+        usort($out, static fn (array $a, array $b) => $b['days'] <=> $a['days']);
+        return $out;
     }
 
+    /** The "Yenile" buttons of the shop for one license, as forms posting to the cart; '' when the shop has no renewal for it. */
+    public static function renewalForms(array $license, string $buttonClass): string
+    {
+        $renewals = self::renewals((string) ($license['product'] ?? Products::RANDEVU));
+        if (!$renewals || !function_exists('wc_get_cart_url')) {
+            return '';
+        }
+        $html = '';
+        foreach ($renewals as $r) {
+            $html .= '<form method="post" action="' . esc_url(wc_get_cart_url()) . '"><input type="hidden" name="add-to-cart" value="' . (int) $r['id'] . '"><input type="hidden" name="vernuko_renew" value="' . esc_attr((string) $license['id']) . '">'
+                . '<p><button type="submit" class="' . esc_attr($buttonClass) . '">' . esc_html(count($renewals) > 1 ? 'Yenile: ' . $r['label'] : 'Yenile') . '</button></p></form>';
+        }
+        return $html;
+    }
+
+    public static function periodText(int $days): string
+    {
+        return match (true) {
+            $days % 365 === 0 => ($days / 365) . ' yıl',
+            $days % 30 === 0 => ($days / 30) . ' ay',
+            default => $days . ' gün',
+        };
+    }
+
+    /**
+     * The license, when the visitor may renew it: bought with the signed-in account, or with the e-mail address the
+     * visitor proved through the "Lisanslarım" sign-in link (guest orders have no account).
+     */
     private static function ownedLicense(string $licenseId): ?array
     {
         $issuer = self::issuer();
-        $user = wp_get_current_user();
-        if ($issuer === null || $licenseId === '' || !$user->exists()) {
+        if ($issuer === null || $licenseId === '') {
             return null;
         }
-        foreach ($issuer->licenses(null, $user->ID, 100) as $l) {
-            if ($l['id'] === $licenseId) {
-                return $l;
+        $user = wp_get_current_user();
+        if ($user->exists()) {
+            foreach ($issuer->licenses(null, $user->ID, 100) as $l) {
+                if ($l['id'] === $licenseId) {
+                    return $l;
+                }
+            }
+        }
+        $email = Checkout::signedInEmail();
+        if ($email !== null) {
+            foreach ($issuer->licenses($email) as $l) {
+                if ($l['id'] === $licenseId && strtolower((string) $l['customer_email']) === $email) {
+                    return $l;
+                }
             }
         }
         return null;

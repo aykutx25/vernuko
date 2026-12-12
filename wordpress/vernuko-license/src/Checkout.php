@@ -825,6 +825,9 @@ final class Checkout
             if ($l['status'] !== 'cancelled' && ($renew = self::renewUrl((string) ($l['product'] ?? Products::RANDEVU))) !== null) {
                 // Posted, not linked: a key in the address would stay in server logs, the browser's history and the Referer sent on.
                 $html .= '<form method="post" action="' . esc_url($renew) . '"><input type="hidden" name="vk_renew_key" value="' . esc_attr($key) . '"><p><button type="submit" class="wp-element-button vernuko-button">Yenile</button></p></form>';
+            } elseif ($l['status'] !== 'cancelled') {
+                // No renewal plan of the own purchase page: the shop's renewal products, when WooCommerce sells the licenses.
+                $html .= Plugin::renewalForms($l, 'wp-element-button vernuko-button');
             }
             $html .= '</div>';
         }
@@ -877,6 +880,12 @@ final class Checkout
         setcookie(self::COOKIE_SESSION, $token, ['expires' => time() + 1800, 'path' => COOKIEPATH ?: '/', 'secure' => is_ssl(), 'httponly' => true, 'samesite' => 'Lax']);
         wp_safe_redirect(remove_query_arg('vk_giris', self::currentUrl()));
         exit;
+    }
+
+    /** The e-mail address the visitor proved through the "Lisanslarım" sign-in link, while that session lasts. */
+    public static function signedInEmail(): ?string
+    {
+        return self::sessionEmail();
     }
 
     private static function sessionEmail(): ?string

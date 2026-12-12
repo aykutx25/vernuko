@@ -14,7 +14,7 @@
 <!-- /wp:html -->
 
 <!-- wp:paragraph {"className":"vk-alt__iz"} -->
-<p class="vk-alt__iz">Bu site sizi izlemez: analiz, reklam ve dış yazı tipi yok. Yalnızca satın alma ve Lisanslarım için gereken çerezler kullanılır.</p>
+<p class="vk-alt__iz">Bu site sizi izlemez: analiz, reklam ve dış yazı tipi yok. Yalnızca satın alma ve Lisanslarım için gereken çerezler kullanılır; kart ödemesini Stripe alır.</p>
 <!-- /wp:paragraph --></div>
 <!-- /wp:column -->
 

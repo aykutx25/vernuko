@@ -6,6 +6,9 @@
  * place (the footer and the support page read them); a list says what is still missing before the site can sell.
  * Nothing existing is overwritten: a page, a setting or an address that is already there is left as it is.
  *
+ * With WooCommerce active (inc/magaza.php) the sale goes through the shop: the plugin's own purchase page is not
+ * created, the shop's license products are created from a small price form, and the list checks the shop instead.
+ *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
@@ -21,7 +24,7 @@ const VERNUKO_KURULUM_SAYFA = 'vernuko-kurulum';
 function vernuko_kurulum_sayfalar(): array
 {
     $yasal = 'vernuko/yasal-satis';
-    return [
+    $sayfalar = [
         'indir' => ['baslik' => 'İndir', 'sablon' => 'page-sade', 'desen' => 'vernuko/indir'],
         'satin-al' => ['baslik' => 'Satın al', 'sablon' => 'page-sade', 'desen' => 'vernuko/satin-al'],
         'lisanslarim' => ['baslik' => 'Lisanslarım', 'sablon' => 'page-sade', 'desen' => 'vernuko/lisanslarim'],
@@ -33,6 +36,10 @@ function vernuko_kurulum_sayfalar(): array
         'kvkk-aydinlatma-metni' => ['baslik' => 'KVKK aydınlatma metni', 'sablon' => 'page-sade', 'desen' => 'vernuko/yasal-kvkk'],
         'cerez-politikasi' => ['baslik' => 'Çerez politikası', 'sablon' => 'page-sade', 'desen' => 'vernuko/yasal-cerez'],
     ];
+    if (vernuko_magaza_modu()) {
+        unset($sayfalar['satin-al']); // the shop's checkout page takes its place
+    }
+    return $sayfalar;
 }
 
 /** The legal pages: created as drafts of the text, to be written or approved by a lawyer. */
@@ -44,12 +51,16 @@ function vernuko_kurulum_yasal_sayfalar(): array
 /** The addresses the license plugin's purchase form and "Lisanslarım" link to (its option: vernuko_sales_settings). */
 function vernuko_kurulum_eklenti_adresleri(): array
 {
-    return [
+    $adresler = [
         'terms_url' => '/on-bilgilendirme-formu/',
         'privacy_url' => '/kvkk-aydinlatma-metni/',
         'licenses_url' => '/lisanslarim/',
         'buy_url' => '/satin-al/',
     ];
+    if (vernuko_magaza_modu()) {
+        unset($adresler['buy_url']);
+    }
+    return $adresler;
 }
 
 function vernuko_kurulum_eklenti_var(): bool
@@ -66,7 +77,7 @@ function vernuko_kurulum_sayfa(string $adres): ?WP_Post
 
 /**
  * What the setup button would still do. Empty when everything is in place.
- * @return array{sayfalar:list<string>,baglanti:bool,saat:bool,adresler:list<string>}
+ * @return array{sayfalar:list<string>,baglanti:bool,saat:bool,adresler:list<string>,magaza:list<string>}
  */
 function vernuko_kurulum_eksikler(): array
 {
@@ -85,8 +96,18 @@ function vernuko_kurulum_eksikler(): array
             }
         }
     }
+    // The shop's terms and privacy pages: only what the button can set (the page is published, or is about to be created).
+    $hedef = ['sozlesme' => 'on-bilgilendirme-formu', 'gizlilik' => 'kvkk-aydinlatma-metni'];
+    $magaza = array_values(array_filter(vernuko_magaza_ayar_eksikleri(), static function (string $ne) use ($hedef): bool {
+        if (!isset($hedef[$ne])) {
+            return true;
+        }
+        $sayfa = vernuko_kurulum_sayfa($hedef[$ne]);
+        return $sayfa === null || $sayfa->post_status === 'publish';
+    }));
     return [
         'sayfalar' => $sayfalar,
+        'magaza' => $magaza,
         'baglanti' => (string) get_option('permalink_structure') === '',
         // Untouched since the installation: WordPress starts at UTC. Orders and the accounting file use the site's time.
         'saat' => (string) get_option('timezone_string') === '' && (float) get_option('gmt_offset') === 0.0,
@@ -96,7 +117,7 @@ function vernuko_kurulum_eksikler(): array
 
 function vernuko_kurulum_tamam(array $eksik): bool
 {
-    return !$eksik['sayfalar'] && !$eksik['baglanti'] && !$eksik['saat'] && !$eksik['adresler'];
+    return !$eksik['sayfalar'] && !$eksik['baglanti'] && !$eksik['saat'] && !$eksik['adresler'] && !$eksik['magaza'];
 }
 
 /**
@@ -163,12 +184,20 @@ function vernuko_kurulum_uygula(): array
         }
         if ($yazilan > 0) {
             update_option('vernuko_sales_settings', $ayar, false);
-            $yapilan[] = 'Lisans eklentisine sayfa adresleri yazıldı (satın alma, Lisanslarım, ön bilgilendirme, KVKK).';
+            $yapilan[] = vernuko_magaza_modu() ? 'Lisans eklentisine sayfa adresleri yazıldı (Lisanslarım, ön bilgilendirme, KVKK).' : 'Lisans eklentisine sayfa adresleri yazıldı (satın alma, Lisanslarım, ön bilgilendirme, KVKK).';
         }
     }
 
+    if ($eksik['magaza']) {
+        $yapilan = array_merge($yapilan, vernuko_magaza_ayarla());
+    }
+
     if ($eksik['baglanti'] || $olusan) {
+        // Writes .htaccess where the server uses one. The rules it stores are incomplete, though: changing the permalink
+        // structure in this request dropped what other plugins registered at "init" (WooCommerce's "order-received",
+        // the account pages). Emptying the stored rules makes WordPress rebuild them, complete, on the next request.
         flush_rewrite_rules();
+        delete_option('rewrite_rules');
     }
     return ['yapilan' => $yapilan, 'hata' => $hata];
 }
@@ -319,23 +348,27 @@ function vernuko_kurulum_hazirlik(): array
             : 'Vernuko Lisans sayfasında "Anahtarları oluştur"a basın ve gösterilen üç satırı wp-config.php dosyasına yapıştırın.',
         admin_url('admin.php?page=vernuko-license'), 'Vernuko Lisans');
 
-    $yeni = array_filter(\Vernuko\License\Checkout::plans(), static fn ($p) => $p->kind === 'new' && $p->priceKurus > 0);
-    $ekle($yeni ? 'tamam' : 'eksik', 'Paketler ve fiyatlar',
-        $yeni ? count($yeni) . ' "Yeni lisans" paketi tanımlı. Fiyat fişi bunları gösterir.' : 'Fiyatı olan bir "Yeni lisans" paketi yok; fiyat fişi ve satın alma sayfası boş kalır. Her program için bir "Yeni lisans" ve bir "Yenileme" paketi girin.',
-        admin_url('admin.php?page=vernuko-plans'), 'Paketler ve satış');
+    if (vernuko_magaza_modu()) {
+        vernuko_magaza_hazirlik($ekle);
+    } else {
+        $yeni = array_filter(\Vernuko\License\Checkout::plans(), static fn ($p) => $p->kind === 'new' && $p->priceKurus > 0);
+        $ekle($yeni ? 'tamam' : 'eksik', 'Paketler ve fiyatlar',
+            $yeni ? count($yeni) . ' "Yeni lisans" paketi tanımlı. Fiyat fişi bunları gösterir.' : 'Fiyatı olan bir "Yeni lisans" paketi yok; fiyat fişi ve satın alma sayfası boş kalır. Her program için bir "Yeni lisans" ve bir "Yenileme" paketi girin.',
+            admin_url('admin.php?page=vernuko-plans'), 'Paketler ve satış');
 
-    $saglayici = \Vernuko\License\Checkout::providers();
-    // Lisans eklentisi 1.6.0 deneme modundaki sağlayıcıları kendisi söyler; eskisinde iki sabite bakılır.
-    $deneme = method_exists(\Vernuko\License\Checkout::class, 'testProviders')
-        ? \Vernuko\License\Checkout::testProviders()
-        : array_keys(array_filter([
-            'iyzico' => defined('VERNUKO_IYZICO_SANDBOX') && VERNUKO_IYZICO_SANDBOX && isset($saglayici['iyzico']),
-            'PayTR' => defined('VERNUKO_PAYTR_TEST') && VERNUKO_PAYTR_TEST && isset($saglayici['paytr']),
-        ]));
-    $ekle(!$saglayici ? 'eksik' : ($deneme ? 'uyari' : 'tamam'), 'Ödeme (Stripe)',
-        !$saglayici ? 'Ödeme ayarlı değil; satın alma formu ödeme alamaz. Stripe panelindeki gizli anahtarı (sk_ ile başlar) wp-config.php dosyasına VERNUKO_STRIPE_SECRET_KEY satırıyla yazın. Webhook adresi ve ayrıntılar "Paketler ve satış" sayfasında. (Eklenti iyzico ve PayTR ile de çalışır.)'
-            : ($deneme ? implode(', ', $deneme) . ' deneme modunda: gerçek ödeme alınmaz, kartlardan para çekilmez. Yayına geçerken wp-config.php dosyasına canlı anahtarı (Stripe\'ta sk_live_ ile başlar) yazın.' : 'Ayarlı: ' . implode(', ', $saglayici) . '.'),
-        admin_url('admin.php?page=vernuko-plans'), 'Paketler ve satış');
+        $saglayici = \Vernuko\License\Checkout::providers();
+        // Lisans eklentisi 1.6.0 deneme modundaki sağlayıcıları kendisi söyler; eskisinde iki sabite bakılır.
+        $deneme = method_exists(\Vernuko\License\Checkout::class, 'testProviders')
+            ? \Vernuko\License\Checkout::testProviders()
+            : array_keys(array_filter([
+                'iyzico' => defined('VERNUKO_IYZICO_SANDBOX') && VERNUKO_IYZICO_SANDBOX && isset($saglayici['iyzico']),
+                'PayTR' => defined('VERNUKO_PAYTR_TEST') && VERNUKO_PAYTR_TEST && isset($saglayici['paytr']),
+            ]));
+        $ekle(!$saglayici ? 'eksik' : ($deneme ? 'uyari' : 'tamam'), 'Ödeme (Stripe)',
+            !$saglayici ? 'Ödeme ayarlı değil; satın alma formu ödeme alamaz. Stripe panelindeki gizli anahtarı (sk_ ile başlar) wp-config.php dosyasına VERNUKO_STRIPE_SECRET_KEY satırıyla yazın. Webhook adresi ve ayrıntılar "Paketler ve satış" sayfasında. (Eklenti iyzico ve PayTR ile de çalışır.)'
+                : ($deneme ? implode(', ', $deneme) . ' deneme modunda: gerçek ödeme alınmaz, kartlardan para çekilmez. Yayına geçerken wp-config.php dosyasına canlı anahtarı (Stripe\'ta sk_live_ ile başlar) yazın.' : 'Ayarlı: ' . implode(', ', $saglayici) . '.'),
+            admin_url('admin.php?page=vernuko-plans'), 'Paketler ve satış');
+    }
 
     $kurulum = \Vernuko\License\Checkout::installer();
     $ekle($kurulum !== null ? 'tamam' : 'eksik', 'Kurulum dosyası (indirme düğmesi)',
@@ -403,6 +436,17 @@ add_action('admin_post_vernuko_kurulum', static function (): void {
         }
         update_option(VERNUKO_SATICI_AYAR, $yeni, true);
         $tamam[] = $hata ? 'Diğer satıcı bilgileri kaydedildi.' : 'Satıcı bilgileri kaydedildi.';
+    } elseif ($islem === 'urunler') {
+        $gelen = is_array($_POST['fiyat'] ?? null) ? wp_unslash($_POST['fiyat']) : [];
+        $fiyatlar = [];
+        foreach ($gelen as $program => $donemler) {
+            foreach (is_array($donemler) ? $donemler : [] as $donem => $metin) {
+                $fiyatlar[sanitize_key((string) $program)][sanitize_key((string) $donem)] = sanitize_text_field((string) $metin);
+            }
+        }
+        $sonuc = vernuko_magaza_urunleri_olustur($fiyatlar, strtoupper(sanitize_key((string) ($_POST['para_birimi'] ?? ''))));
+        $hata = $sonuc['hata'];
+        $tamam = $sonuc['yapilan'];
     } elseif ($islem === 'eposta') {
         $kime = wp_get_current_user()->user_email;
         $gitti = wp_mail($kime, 'Vernuko: deneme e-postası', "Bu e-posta sitenizden gönderildi.\n\nBunu okuyorsanız site e-posta gönderebiliyor: lisans anahtarları ve Lisanslarım giriş bağlantıları da müşterilere ulaşır.\n\n" . home_url('/'));
@@ -445,6 +489,11 @@ function vernuko_kurulum_sayfasi(): void
 
     // 1. Pages and settings.
     echo '<div class="card"><h2>1. Sayfalar ve ayarlar</h2>';
+    if (vernuko_magaza_modu()) {
+        echo '<p>Satış <strong>WooCommerce</strong> üzerinden: fiyat fişindeki düğme mağazanın ödeme sayfasını açar, ödemeyi mağazanın ödeme yöntemi alır, lisans anahtarını Vernuko Lisans eklentisi oluşturup e-postayla gönderir.</p>';
+    } else {
+        echo '<div class="notice notice-warning inline"><p><strong>WooCommerce etkin değil.</strong> Satışı WooCommerce ve Stripe ile yapacaksanız sayfaları oluşturmadan önce Eklentiler › Yeni ekle\'den <a href="' . esc_url(admin_url('plugin-install.php?s=woocommerce&tab=search&type=term')) . '">WooCommerce</a> ve <a href="' . esc_url(admin_url('plugin-install.php?s=woo-stripe-payment&tab=search&type=term')) . '">Payment Plugins for Stripe WooCommerce</a> eklentilerini kurup etkinleştirin. WooCommerce olmadan site, lisans eklentisinin kendi satın alma sayfasını kullanır.</p></div>';
+    }
     if (vernuko_kurulum_tamam($eksik)) {
         echo '<p><span class="vk-durum vk-tamam">✓ Hazır.</span> Sayfaların hepsi var, ayarlar yerinde.</p>';
     } else {
@@ -460,7 +509,16 @@ function vernuko_kurulum_sayfasi(): void
             echo '<li>Saat dilimini İstanbul yapar (şu an UTC; siparişlerin ve muhasebe dosyasının tarihleri buna göre yazılır).</li>';
         }
         if ($eksik['adresler']) {
-            echo '<li>Lisans eklentisine satın alma, Lisanslarım, ön bilgilendirme ve KVKK sayfalarının adreslerini yazar.</li>';
+            echo '<li>Lisans eklentisine ' . (vernuko_magaza_modu() ? '' : 'satın alma, ') . 'Lisanslarım, ön bilgilendirme ve KVKK sayfalarının adreslerini yazar.</li>';
+        }
+        if (array_intersect($eksik['magaza'], ['sozlesme', 'gizlilik'])) {
+            echo '<li>Mağazanın "Şartlar ve koşullar" sayfasını Ön bilgilendirme formu, gizlilik sayfasını KVKK aydınlatma metni yapar (ödeme sayfasındaki onay satırı bunlara bağlanır).</li>';
+        }
+        if (in_array('izleme', $eksik['magaza'], true)) {
+            echo '<li>WooCommerce\'in "sipariş ilişkilendirme" özelliğini kapatır. Açıkken her ziyaretçiye, ilk sayfada, nereden geldiğini kaydeden çerezler yazılır; site ise "sizi izlemez" diyor. (Siparişlerde "kaynak" sütunu boş kalır; isterseniz WooCommerce › Ayarlar › Gelişmiş › Özellikler\'den yeniden açarsınız.)</li>';
+        }
+        if (in_array('basliklar', $eksik['magaza'], true)) {
+            echo '<li>Mağazanın İngilizce kalmış sayfa başlıklarını Türkçe yapar: ' . esc_html(implode(', ', vernuko_magaza_ingilizce_basliklar())) . '. Adresleri değişmez.</li>';
         }
         echo '</ul>' . vernuko_kurulum_form_bas('kur') . '<p><button class="button button-primary button-hero">Sayfaları oluştur ve ayarları yap</button></p></form>';
         if (!vernuko_kurulum_eklenti_var()) {
@@ -491,9 +549,15 @@ function vernuko_kurulum_sayfasi(): void
     }
     echo '</tbody></table><p><button class="button button-primary">Satıcı bilgilerini kaydet</button></p></form></div>';
 
-    // 3. Readiness.
+    // 3. The shop's products.
+    $no = 3;
+    if (vernuko_magaza_modu()) {
+        vernuko_kurulum_urun_karti($no++);
+    }
+
+    // Readiness.
     $isaret = ['tamam' => '✓ Tamam', 'eksik' => '✗ Eksik', 'uyari' => '! Dikkat'];
-    echo '<div class="card"><h2>3. Satışa hazır mı?</h2><p>Site, aşağıdakilerin hepsi "Tamam" olunca satış yapabilir.</p><table class="widefat striped"><tbody>';
+    echo '<div class="card"><h2>' . $no . '. Satışa hazır mı?</h2><p>Site, aşağıdakilerin hepsi "Tamam" olunca satış yapabilir.</p><table class="widefat striped"><tbody>';
     foreach (vernuko_kurulum_hazirlik() as $satir) {
         echo '<tr><td class="vk-durum vk-' . esc_attr($satir['durum']) . '">' . esc_html($isaret[$satir['durum']]) . '</td><td><strong>' . esc_html($satir['ad']) . '</strong><br>' . esc_html($satir['not'])
             . ($satir['adres'] !== '' ? ' <a href="' . esc_url($satir['adres']) . '">' . esc_html($satir['etiket']) . ' →</a>' : '') . '</td></tr>';
@@ -502,4 +566,59 @@ function vernuko_kurulum_sayfasi(): void
     echo '<h3>E-posta gidiyor mu?</h3><p>Lisans anahtarı ve Lisanslarım giriş bağlantısı müşteriye e-postayla gider. Düğme, <strong>' . esc_html(wp_get_current_user()->user_email) . '</strong> adresine bir deneme e-postası gönderir.</p>'
         . vernuko_kurulum_form_bas('eposta') . '<p><button class="button">Deneme e-postası gönder</button></p></form>';
     echo '<p class="description">Bu liste şunlara bakmaz: kurulum dosyasının kod imzası, e-postanın gerçekten ulaşıp ulaşmadığı, ödeme sağlayıcısıyla yapılan deneme ödemesi. Yayından önce kendinize bir deneme satışı yapın.</p></div></div>';
+}
+
+/** The setup page's card for the shop's license products: what exists, and a price form for what is missing. */
+function vernuko_kurulum_urun_karti(int $no): void
+{
+    $urunler = vernuko_magaza_urunler(true);
+    $var = vernuko_magaza_var_olanlar();
+    $bos = vernuko_magaza_bos();
+    $birim = (string) get_option('woocommerce_currency');
+    echo '<div class="card"><h2>' . $no . '. Mağaza ürünleri</h2><p>Her lisans bir WooCommerce ürünüdür. Fiyatını yazdığınız her program ve süre için iki ürün oluşturulur: lisansın kendisi ve yenilemesi (yenileme ürünü mağazada listelenmez; müşteri onu Lisanslarım sayfasındaki "Yenile" düğmesiyle alır). Var olan ürünlere dokunulmaz.</p>';
+
+    if ($urunler) {
+        $durumlar = ['publish' => 'Satışta', 'draft' => 'Taslak', 'pending' => 'İncelemede', 'private' => 'Özel', 'future' => 'Zamanlanmış'];
+        echo '<table class="widefat striped"><thead><tr><th>Ürün</th><th>Program</th><th>Tür</th><th>Süre</th><th>Fiyat</th><th>Durum</th></tr></thead><tbody>';
+        foreach ($urunler as $u) {
+            echo '<tr><td><a href="' . esc_url((string) get_edit_post_link($u['id'])) . '">' . esc_html($u['ad']) . '</a></td><td>' . esc_html(vernuko_urun($u['urun'])['kisa'] ?? $u['urun']) . '</td><td>' . ($u['tur'] === 'renewal' ? 'Yenileme' : 'Yeni lisans')
+                . '</td><td>' . (int) $u['gun'] . ' gün</td><td>' . ($u['fiyat'] > 0 ? esc_html(vernuko_magaza_fiyat_metni($u['fiyat'])) : '<span class="vk-eksik">Fiyat yok</span>') . '</td><td>' . esc_html($durumlar[$u['durum']] ?? $u['durum']) . '</td></tr>';
+        }
+        echo '</tbody></table>';
+    }
+
+    $satirlar = '';
+    foreach (vernuko_urunler() as $program => $u) {
+        $hucreler = '';
+        $eksikVar = false;
+        foreach (vernuko_magaza_donemler() as $kisa => $donem) {
+            $tam = isset($var[$program . '|' . $donem['gun'] . '|new'], $var[$program . '|' . $donem['gun'] . '|renewal']);
+            $eksikVar = $eksikVar || !$tam;
+            $hucreler .= '<td>' . ($tam ? '<span class="vk-tamam">✓ Var</span>'
+                : '<input type="text" inputmode="decimal" class="small-text" style="width:8em" name="fiyat[' . esc_attr($program) . '][' . esc_attr($kisa) . ']" value="' . esc_attr($urunler ? '' : $donem['varsayilan']) . '" placeholder="' . esc_attr($donem['varsayilan']) . '" aria-label="' . esc_attr($u['ad'] . ', ' . $donem['ad'] . ' fiyat') . '">') . '</td>';
+        }
+        if ($eksikVar) {
+            $satirlar .= '<tr><th scope="row">' . esc_html($u['ad']) . '</th>' . $hucreler . '</tr>';
+        }
+    }
+    if ($satirlar === '') {
+        echo '<p><span class="vk-durum vk-tamam">✓ Hazır.</span> Üç programın yıllık ve aylık ürünleri var. Fiyat değiştirmek ya da bir ürünü satıştan kaldırmak için <a href="' . esc_url(admin_url('edit.php?post_type=product')) . '">Ürünler</a> listesini kullanın.</p></div>';
+        return;
+    }
+    // The suggested prices are filled in only the first time: a box the owner emptied then is not offered filled again.
+    echo '<h3>Eksik ürünleri oluştur</h3><p>' . ($urunler ? 'Satmak istediğiniz programın ve sürenin fiyatını yazın; boş kutu için ürün oluşturulmaz.' : 'Satmayacağınız programın ya da sürenin kutusunu boşaltın.') . ' Fiyatlar KDV dahil yazılır; sonradan Ürünler listesinden değiştirilebilir.</p>' . vernuko_kurulum_form_bas('urunler');
+    if ($bos) {
+        echo '<p><label>Para birimi <select name="para_birimi">';
+        foreach (vernuko_magaza_para_birimleri() as $kod => $ad) {
+            echo '<option value="' . esc_attr($kod) . '"' . selected($kod, 'TRY', false) . '>' . esc_html($ad) . '</option>';
+        }
+        echo '</select></label> <span class="description">Mağazada henüz ürün ve sipariş yok; para birimi buradan seçilir (şu an ' . esc_html($birim) . ').</span></p>';
+    } else {
+        echo '<p>Para birimi: <strong>' . esc_html($birim) . '</strong> <span class="description">(mağazanın ayarı; WooCommerce › Ayarlar › Genel\'den değişir)</span></p>';
+    }
+    echo '<table class="widefat" style="max-width:560px"><thead><tr><th>Program</th>';
+    foreach (vernuko_magaza_donemler() as $donem) {
+        echo '<th>' . esc_html($donem['ad']) . ' (' . (int) $donem['gun'] . ' gün)</th>';
+    }
+    echo '</tr></thead><tbody>' . $satirlar . '</tbody></table><p><button class="button button-primary">Ürünleri oluştur</button></p></form></div>';
 }

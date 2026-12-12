@@ -1,9 +1,12 @@
 <?php
 /**
- * [vernuko_fis urun="vernuko-stok"] / vernuko/fis — prices as a till receipt: one program's plans from the Vernuko
- * Lisans plugin (Paketler ve satış), itemised, with the costs other programs add on (setup, per user, commission)
- * listed at 0. Picking a plan updates the receipt and the buy button, which opens the plugin's checkout page with
- * that plan. Without urun: Vernuko Randevu.
+ * [vernuko_fis urun="vernuko-stok"] / vernuko/fis — prices as a till receipt: one program's plans, itemised, with the
+ * costs other programs add on (setup, per user, commission) listed at 0. Picking a plan updates the receipt and the
+ * buy button. Without urun: Vernuko Randevu.
+ *
+ * Where the plans come from: with WooCommerce active, the shop's license products (the button opens the shop's
+ * checkout with that product, inc/magaza.php); otherwise the Vernuko Lisans plugin's plans (Paketler ve satış; the
+ * button opens the plugin's purchase page).
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -15,21 +18,36 @@ function vernuko_tl(int $kurus): string
     return number_format($kurus / 100, 2, ',', '.') . ' TL';
 }
 
-/** @return array{plans: list<array{id:string,name:string,price:int,devices:int,days:int,edition:string}>, buy: string} */
+/**
+ * One program's plans. price: the text to print; href: where "buy" goes ('' when there is nowhere yet).
+ * @return array{plans: list<array{id:string,name:string,price:string,devices:int,days:int,edition:string,href:string}>, zero: string, shop: bool}
+ */
 function vernuko_fis_verisi(string $urun = VERNUKO_RANDEVU): array
 {
-    if (!class_exists('\Vernuko\License\Checkout')) {
-        return ['plans' => [], 'buy' => ''];
+    if (vernuko_magaza_modu()) {
+        $plans = [];
+        foreach (vernuko_magaza_urunler() as $u) {
+            if ($u['tur'] !== 'new' || $u['urun'] !== $urun) {
+                continue; // renewals are bought from Lisanslarım; other programs have their own receipt
+            }
+            $plans[] = ['id' => (string) $u['id'], 'name' => vernuko_magaza_kisa_ad($u['ad'], $urun), 'price' => vernuko_magaza_fiyat_metni($u['fiyat']),
+                'devices' => $u['cihaz'], 'days' => $u['gun'], 'edition' => $u['paket'], 'href' => vernuko_magaza_al_adresi($u['id'])];
+        }
+        return ['plans' => $plans, 'zero' => vernuko_magaza_fiyat_metni(0.0), 'shop' => true];
     }
+    if (!class_exists('\Vernuko\License\Checkout')) {
+        return ['plans' => [], 'zero' => vernuko_tl(0), 'shop' => false];
+    }
+    $buy = (string) (\Vernuko\License\Checkout::settings()['buy_url'] ?? '');
     $plans = [];
     foreach (\Vernuko\License\Checkout::plans() as $p) {
         if ($p->kind !== 'new' || $p->priceKurus <= 0 || ($p->product ?? VERNUKO_RANDEVU) !== $urun) {
-            continue; // renewals are bought from Lisanslarım; other programs have their own receipt
+            continue;
         }
-        $plans[] = ['id' => $p->id, 'name' => $p->name, 'price' => $p->priceKurus, 'devices' => $p->devices, 'days' => $p->days, 'edition' => $p->edition];
+        $plans[] = ['id' => $p->id, 'name' => $p->name, 'price' => vernuko_tl($p->priceKurus), 'devices' => $p->devices, 'days' => $p->days, 'edition' => $p->edition,
+            'href' => $buy !== '' ? add_query_arg('paket', $p->id, $buy) : ''];
     }
-    $settings = \Vernuko\License\Checkout::settings();
-    return ['plans' => $plans, 'buy' => (string) ($settings['buy_url'] ?? '')];
+    return ['plans' => $plans, 'zero' => vernuko_tl(0), 'shop' => false];
 }
 
 function vernuko_sure_metni(int $days): string
@@ -52,24 +70,27 @@ function vernuko_fis_shortcode($atts = []): string
     $u = vernuko_urun($urun);
     $v = vernuko_fis_verisi($urun);
     if (!$v['plans']) {
-        return current_user_can('manage_options')
-            ? '<p class="vk-uyari">' . esc_html($u['ad']) . ' fiyatları burada görünecek: Vernuko Lisans eklentisini etkinleştirip <em>Paketler ve satış</em> sayfasında programı "' . esc_html($u['ad']) . '" olan en az bir "Yeni lisans" paketi tanımlayın.</p>'
-            : '<p>' . esc_html($u['ad']) . ' henüz satışta değil.</p>';
+        if (!current_user_can('manage_options')) {
+            return '<p>' . esc_html($u['ad']) . ' henüz satışta değil.</p>';
+        }
+        return $v['shop']
+            ? '<p class="vk-uyari">' . esc_html($u['ad']) . ' fiyatları burada görünecek: <a href="' . esc_url(vernuko_kurulum_adres()) . '">Vernuko kurulumu</a> sayfasındaki "Mağaza ürünleri" bölümünden lisans ürünlerini oluşturun. (Bu notu yalnızca yöneticiler görür.)</p>'
+            : '<p class="vk-uyari">' . esc_html($u['ad']) . ' fiyatları burada görünecek: Vernuko Lisans eklentisini etkinleştirip <em>Paketler ve satış</em> sayfasında programı "' . esc_html($u['ad']) . '" olan en az bir "Yeni lisans" paketi tanımlayın.</p>';
     }
 
     $first = $v['plans'][0];
     $secenekler = '';
     foreach ($v['plans'] as $i => $p) {
-        $href = $v['buy'] !== '' ? add_query_arg('paket', $p['id'], $v['buy']) : '';
         $secenekler .= '<label class="vk-fis__secenek"><input type="radio" name="vk-paket-' . esc_attr($urun) . '" value="' . esc_attr($p['id']) . '"' . ($i === 0 ? ' checked' : '')
-            . ' data-ad="' . esc_attr($p['name']) . '" data-fiyat="' . esc_attr(vernuko_tl($p['price'])) . '" data-sure="' . esc_attr(vernuko_sure_metni($p['days'])) . '"'
-            . ' data-cihaz="' . (int) $p['devices'] . '" data-href="' . esc_url($href) . '">'
+            . ' data-ad="' . esc_attr($p['name']) . '" data-fiyat="' . esc_attr($p['price']) . '" data-sure="' . esc_attr(vernuko_sure_metni($p['days'])) . '"'
+            . ' data-cihaz="' . (int) $p['devices'] . '" data-href="' . esc_url($p['href']) . '">'
             . '<span class="vk-fis__secenek-ad">' . esc_html($p['name']) . '</span>'
-            . '<span class="vk-fis__secenek-ayrinti">' . esc_html(vernuko_tl($p['price'])) . ', ' . (int) $p['devices'] . ' bilgisayar, ' . esc_html(vernuko_sure_metni($p['days'])) . '</span>'
+            . '<span class="vk-fis__secenek-ayrinti">' . esc_html($p['price']) . ', ' . (int) $p['devices'] . ' bilgisayar, ' . esc_html(vernuko_sure_metni($p['days'])) . '</span>'
             . '</label>';
     }
 
-    $buy = $v['buy'] !== '' ? add_query_arg('paket', $first['id'], $v['buy']) : '';
+    $buy = $first['href'];
+    $sifir = esc_html($v['zero']);
     wp_enqueue_script('vernuko-fis');
 
     return '<div class="vk-fis" data-vk-fis>'
@@ -77,18 +98,18 @@ function vernuko_fis_shortcode($atts = []): string
         . '<div class="vk-fis__kagit">'
         . '<p class="vk-fis__ust"><span>' . esc_html($u['ad']) . '</span><span>Fiyat dökümü</span></p>'
         . '<dl class="vk-fis__kalemler">'
-        . '<div><dt>Lisans: <span data-fis="ad">' . esc_html($first['name']) . '</span>, <span data-fis="sure">' . esc_html(vernuko_sure_metni($first['days'])) . '</span></dt><dd data-fis="fiyat">' . esc_html(vernuko_tl($first['price'])) . '</dd></div>'
+        . '<div><dt>Lisans: <span data-fis="ad">' . esc_html($first['name']) . '</span>, <span data-fis="sure">' . esc_html(vernuko_sure_metni($first['days'])) . '</span></dt><dd data-fis="fiyat">' . esc_html($first['price']) . '</dd></div>'
         . '<div><dt>Bilgisayar sayısı</dt><dd data-fis="cihaz">' . (int) $first['devices'] . '</dd></div>'
-        . '<div><dt>Kurulum ve ilk ayar</dt><dd>0,00 TL</dd></div>'
-        . '<div><dt>Kullanıcı başına ücret</dt><dd>0,00 TL</dd></div>'
-        . '<div><dt>' . esc_html($u['fis']['komisyon']) . '</dt><dd>0,00 TL</dd></div>'
+        . '<div><dt>Kurulum ve ilk ayar</dt><dd>' . $sifir . '</dd></div>'
+        . '<div><dt>Kullanıcı başına ücret</dt><dd>' . $sifir . '</dd></div>'
+        . '<div><dt>' . esc_html($u['fis']['komisyon']) . '</dt><dd>' . $sifir . '</dd></div>'
         . '<div><dt>' . esc_html($u['fis']['sinir']) . '</dt><dd>yok</dd></div>'
         . '<div><dt>SMS, WhatsApp</dt><dd>kendi hesabınızdan</dd></div>'
         . '</dl>'
-        . '<p class="vk-fis__toplam"><span>Toplam, KDV dahil</span><strong data-fis="fiyat">' . esc_html(vernuko_tl($first['price'])) . '</strong></p>'
+        . '<p class="vk-fis__toplam"><span>Toplam, KDV dahil</span><strong data-fis="fiyat">' . esc_html($first['price']) . '</strong></p>'
         . '</div>'
         . ($buy !== ''
-            ? '<p class="vk-fis__dugme"><a class="wp-element-button" data-fis="href" href="' . esc_url($buy) . '">Bu paketi satın al</a></p>'
+            ? '<p class="vk-fis__dugme"><a class="wp-element-button" data-fis="href" rel="nofollow" href="' . esc_url($buy) . '">Bu paketi satın al</a></p>'
             : (current_user_can('manage_options') ? '<p class="vk-uyari">Satın al düğmesi için eklentinin <em>Paketler ve satış</em> sayfasına "Satın alma sayfası" adresini girin.</p>' : ''))
         . '</div>';
 }
