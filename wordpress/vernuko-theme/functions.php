@@ -10,8 +10,9 @@ defined('ABSPATH') || exit;
 require_once __DIR__ . '/inc/urunler.php';
 require_once __DIR__ . '/inc/pano.php';
 require_once __DIR__ . '/inc/fis.php';
+require_once __DIR__ . '/inc/kurulum.php';
 
-const VERNUKO_TEMA_SURUM = '1.3.3';
+const VERNUKO_TEMA_SURUM = '1.4.0';
 
 add_action('after_setup_theme', static function (): void {
     add_theme_support('editor-styles');

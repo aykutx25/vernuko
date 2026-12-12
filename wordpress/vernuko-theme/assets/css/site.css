@@ -391,6 +391,13 @@ p.vk-urun-logo-blok { margin: 0 0 0.9rem; font-size: clamp(1.375rem, 1rem + 1vw,
 .vk-alt h2 { font-size: 1rem; font-weight: 700; letter-spacing: 0; margin: 0 0 0.5rem; }
 .vk-alt ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.35rem; }
 .vk-alt__iz { border-left: 4px solid var(--vk-simdi); padding-left: 0.9rem; color: var(--vk-murekkep); max-width: 46ch; }
+.vk-alt__satici { margin: 0; overflow-wrap: anywhere; }
+
+/* ---------- contact details on the support page ([vernuko_iletisim]) ---------- */
+.vk-iletisim { margin: 1.5rem 0 0; border-top: 2px solid var(--vk-murekkep); }
+.vk-iletisim div { display: grid; grid-template-columns: 7.5rem 1fr; gap: 1rem; padding: 0.7rem 0; border-bottom: 1px solid var(--vk-cizgi); }
+.vk-iletisim dt { color: var(--vk-gri); }
+.vk-iletisim dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 
 /* ---------- the Vernuko programs, as rows of one ledger ---------- */
 p.vk-aile__giris { font-size: 1.25rem; max-width: 58ch; }

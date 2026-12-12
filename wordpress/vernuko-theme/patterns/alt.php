@@ -43,6 +43,7 @@
 	<li><a href="<?php echo esc_url(home_url('/#fiyat')); ?>">Fiyat</a></li>
 	<li><a href="<?php echo esc_url(home_url('/#sorular')); ?>">Sorular</a></li>
 	<li><a href="<?php echo esc_url(home_url('/lisanslarim/')); ?>">Lisanslarım</a></li>
+	<li><a href="<?php echo esc_url(home_url('/destek/')); ?>">Destek</a></li>
 </ul>
 <!-- /wp:html --></div>
 <!-- /wp:column -->
@@ -67,9 +68,9 @@
 <h2 class="wp-block-heading">Satıcı</h2>
 <!-- /wp:heading -->
 
-<!-- wp:paragraph -->
-<p>[Ticari unvan]<br>[Açık adres]<br>[Vergi dairesi ve numarası]<br>[MERSİS numarası]<br>[E-posta]<br>[Telefon]</p>
-<!-- /wp:paragraph --></div>
+<!-- wp:html -->
+<p class="vk-alt__satici"><?php echo vernuko_satici_alt_html(); // Görünüm › Vernuko kurulumu › Satıcı bilgileri ?></p>
+<!-- /wp:html --></div>
 <!-- /wp:column --></div>
 <!-- /wp:columns -->
 
