@@ -57,7 +57,7 @@
 <!-- /wp:heading -->
 
 <!-- wp:paragraph -->
-<p>[Kullandığınız ödeme sağlayıcısı: iyzico ve/veya PayTR], [e-posta gönderim hizmeti], [mali müşavir], [barındırma firması ve sunucunun bulunduğu ülke].</p>
+<p>[Ödeme sağlayıcısı: Stripe. Ödeme için Stripe'a sipariş numarası, e-posta adresiniz ve paketin adı iletilir; kart bilgileri Stripe'ın kendi sayfasında girilir ve bu siteye ulaşmaz. Stripe ve satıcı şirket yurt dışındadır: yurt dışına aktarım bölümünü hukuk danışmanınızla tamamlayın.], [e-posta gönderim hizmeti], [muhasebeci], [barındırma firması ve sunucunun bulunduğu ülke].</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:heading -->

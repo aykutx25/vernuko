@@ -179,10 +179,10 @@ function vernuko_kurulum_uygula(): array
 function vernuko_satici_alanlar(): array
 {
     return [
-        'unvan' => ['Ticari unvan', 'Faturanızda yazan ad.'],
-        'adres' => ['Açık adres', ''],
-        'vergi' => ['Vergi dairesi ve numarası', ''],
-        'mersis' => ['MERSİS numarası', 'Yoksa boş bırakın.'],
+        'unvan' => ['Ticari unvan', 'Şirketin tam adı; faturanızda yazan ad (ör. Örnek Yazılım Ltd).'],
+        'adres' => ['Açık adres', 'Şirketin kayıtlı adresi, ülkesiyle birlikte.'],
+        'sicil' => ['Şirket sicil numarası', 'İngiltere şirketinde Companies House numarası ve kayıt yeri (ör. 12345678, England and Wales); Türkiye\'de MERSİS numarası. Yoksa boş bırakın.'],
+        'vergi' => ['Vergi numarası', 'İngiltere şirketinde VAT numarası (ör. GB 123 4567 89); Türkiye\'de vergi dairesi ve numarası. Yoksa boş bırakın.'],
         'eposta' => ['E-posta', 'Müşterilerin size yazacağı adres. Sitede herkese görünür.'],
         'telefon' => ['Telefon', 'Sitede herkese görünür.'],
     ];
@@ -222,11 +222,12 @@ function vernuko_satici_alt_html(): string
         $satirlar[] = match ($alan) {
             'eposta' => vernuko_satici_eposta_html($deger),
             'telefon' => vernuko_satici_telefon_html($deger),
-            'mersis' => 'MERSİS: ' . esc_html($deger),
+            'sicil' => 'Şirket sicil no: ' . esc_html($deger),
+            'vergi' => 'Vergi no: ' . esc_html($deger),
             default => esc_html($deger),
         };
     }
-    return $satirlar ? implode('<br>', $satirlar) : '[Ticari unvan]<br>[Açık adres]<br>[Vergi dairesi ve numarası]<br>[MERSİS numarası]<br>[E-posta]<br>[Telefon]';
+    return $satirlar ? implode('<br>', $satirlar) : '[Ticari unvan]<br>[Açık adres]<br>[Şirket sicil numarası]<br>[Vergi numarası]<br>[E-posta]<br>[Telefon]';
 }
 
 /** [vernuko_iletisim]: how to reach the seller (the support page). */
@@ -324,10 +325,16 @@ function vernuko_kurulum_hazirlik(): array
         admin_url('admin.php?page=vernuko-plans'), 'Paketler ve satış');
 
     $saglayici = \Vernuko\License\Checkout::providers();
-    $deneme = (defined('VERNUKO_IYZICO_SANDBOX') && VERNUKO_IYZICO_SANDBOX && isset($saglayici['iyzico'])) || (defined('VERNUKO_PAYTR_TEST') && VERNUKO_PAYTR_TEST && isset($saglayici['paytr']));
-    $ekle(!$saglayici ? 'eksik' : ($deneme ? 'uyari' : 'tamam'), 'Ödeme (iyzico ya da PayTR)',
-        !$saglayici ? 'Ödeme sağlayıcısı ayarlı değil; satın alma formu ödeme alamaz. iyzico ya da PayTR ile üye işyeri sözleşmesi yapın ve verdikleri anahtarları wp-config.php dosyasına yazın. Satırlar "Paketler ve satış" sayfasında.'
-            : ($deneme ? 'Deneme (test) modunda: gerçek ödeme alınmaz. Yayına geçerken wp-config.php dosyasındaki SANDBOX / TEST satırını false yapın.' : 'Ayarlı: ' . implode(', ', $saglayici) . '.'),
+    // Lisans eklentisi 1.6.0 deneme modundaki sağlayıcıları kendisi söyler; eskisinde iki sabite bakılır.
+    $deneme = method_exists(\Vernuko\License\Checkout::class, 'testProviders')
+        ? \Vernuko\License\Checkout::testProviders()
+        : array_keys(array_filter([
+            'iyzico' => defined('VERNUKO_IYZICO_SANDBOX') && VERNUKO_IYZICO_SANDBOX && isset($saglayici['iyzico']),
+            'PayTR' => defined('VERNUKO_PAYTR_TEST') && VERNUKO_PAYTR_TEST && isset($saglayici['paytr']),
+        ]));
+    $ekle(!$saglayici ? 'eksik' : ($deneme ? 'uyari' : 'tamam'), 'Ödeme (Stripe)',
+        !$saglayici ? 'Ödeme ayarlı değil; satın alma formu ödeme alamaz. Stripe panelindeki gizli anahtarı (sk_ ile başlar) wp-config.php dosyasına VERNUKO_STRIPE_SECRET_KEY satırıyla yazın. Webhook adresi ve ayrıntılar "Paketler ve satış" sayfasında. (Eklenti iyzico ve PayTR ile de çalışır.)'
+            : ($deneme ? implode(', ', $deneme) . ' deneme modunda: gerçek ödeme alınmaz, kartlardan para çekilmez. Yayına geçerken wp-config.php dosyasına canlı anahtarı (Stripe\'ta sk_live_ ile başlar) yazın.' : 'Ayarlı: ' . implode(', ', $saglayici) . '.'),
         admin_url('admin.php?page=vernuko-plans'), 'Paketler ve satış');
 
     $kurulum = \Vernuko\License\Checkout::installer();
