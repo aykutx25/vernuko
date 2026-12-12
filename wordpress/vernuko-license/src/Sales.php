@@ -153,6 +153,12 @@ final class Orders
         return 'VK' . strtoupper(bin2hex(random_bytes(10)));
     }
 
+    /** Whether a string has the shape of an order number of this plugin (a provider's account may carry other payments). */
+    public static function isOrderId(string $id): bool
+    {
+        return preg_match('/^VK[0-9A-F]{20}$/D', $id) === 1;
+    }
+
     /**
      * Validates the checkout form and stores a pending order. $renewLicenseKey: for renewals, the customer's key.
      * @param array<string,string> $f name, email, phone, company, tax_office, tax_number, address, city
@@ -230,19 +236,22 @@ final class Orders
      * have been paid without the site hearing of it — the customer closed the tab, a notification got lost — so it is
      * kept for STARTED_DAYS and its deletion is written to the audit log (order number only).
      * $ask (the daily run): fn(array $order) asks the provider about such an order and records the answer
-     * (settleIyzico). iyzico orders only: PayTR reports by itself and this plugin knows no PayTR result query. Each
-     * order is asked from an hour after it was placed, at most once a day while it is fresh, once a week afterwards,
-     * and once more before it is given up; at most $maxAsked orders and about 20 seconds per run, longest-waiting first.
+     * (settleIyzico, settleStripe). $askProviders: the providers that can be asked, iyzico and Stripe; PayTR reports
+     * by itself and this plugin knows no PayTR result query. Each order is asked from an hour after it was placed,
+     * at most once a day while it is fresh, once a week afterwards, and once more before it is given up; at most
+     * $maxAsked orders and about 20 seconds per run, longest-waiting first.
+     * @param string[] $askProviders
      */
-    public function purgeStale(?callable $ask = null, int $maxAsked = 30): void
+    public function purgeStale(?callable $ask = null, int $maxAsked = 30, array $askProviders = ['iyzico']): void
     {
         $now = $this->issuer->now();
         $stale = $now - self::STALE_DAYS * 86400;
         $givenUp = $now - self::STARTED_DAYS * 86400;
-        if ($ask !== null) {
+        $askProviders = array_values(array_intersect($askProviders, ['iyzico', 'stripe']));
+        if ($ask !== null && $askProviders) {
             $until = microtime(true) + 20;
-            $due = $this->db->rows("SELECT id, created_at, checked_at FROM {orders} WHERE status = 'pending' AND provider = 'iyzico' AND provider_token IS NOT NULL AND created_at < ? AND (checked_at IS NULL OR checked_at < ?) ORDER BY checked_at, created_at LIMIT 500",
-                [$now - 3600, $now - 86400]);
+            $due = $this->db->rows("SELECT id, created_at, checked_at FROM {orders} WHERE status = 'pending' AND provider IN (" . implode(',', array_fill(0, count($askProviders), '?')) . ") AND provider_token IS NOT NULL AND created_at < ? AND (checked_at IS NULL OR checked_at < ?) ORDER BY checked_at, created_at LIMIT 500",
+                [...$askProviders, $now - 3600, $now - 86400]);
             foreach ($due as $o) {
                 $weekly = (int) $o['created_at'] < $stale && (int) $o['created_at'] >= $givenUp;
                 if ($weekly && $o['checked_at'] !== null && (int) $o['checked_at'] > $now - 7 * 86400) {
@@ -262,7 +271,7 @@ final class Orders
         }
     }
 
-    /** The provider's token of a started payment (iyzico: also lets the site ask iyzico for the result later). */
+    /** The provider's token of a started payment (iyzico's token, Stripe's session id: the result can be asked with it later). */
     public function setProviderToken(string $id, string $token): void
     {
         $this->db->execute('UPDATE {orders} SET provider_token = ? WHERE id = ?', [mb_substr($token, 0, 200), $id]);
@@ -298,6 +307,55 @@ final class Orders
         }
         $this->failed($orderId, $r['reason']);
         return 'failed';
+    }
+
+    /**
+     * Asks Stripe for the result of an order's payment page and records it. $sessionId: the one stored with the
+     * order. $plan, $onPaid, $quiet: as settleIyzico().
+     * @return string as settleStripeSession(); 'unknown' also when Stripe could not be asked
+     */
+    public function settleStripe(Stripe $stripe, string $orderId, string $sessionId, callable $plan, ?callable $onPaid = null, bool $quiet = false): string
+    {
+        try {
+            $r = $stripe->retrieve($sessionId);
+        } catch (Error $e) {
+            if (!$quiet) {
+                $this->issuer->audit('order.stripe_error', null, "$orderId: " . $e->getMessage());
+            }
+            return 'unknown';
+        }
+        return $this->settleStripeSession($r, $orderId, $plan, $onPaid, $quiet);
+    }
+
+    /**
+     * Records a Stripe payment page's state. $r: Stripe::session(), of a session Stripe itself returned or signed
+     * (never anything the browser sent). $orderId: the order that was asked about; null for a webhook event, where
+     * the session names its order.
+     * @return string 'paid'; 'review' (the page was completed with a payment that confirms later; the order waits);
+     *         'failed' (the page expired unpaid); 'unknown' (not finished yet, or the session belongs to another
+     *         order: nothing changed); 'unmatched' (Stripe confirms a payment that could not be recorded; see UNMATCHED)
+     */
+    public function settleStripeSession(array $r, ?string $orderId, callable $plan, ?callable $onPaid = null, bool $quiet = false): string
+    {
+        if ($orderId !== null && $r['orderId'] !== $orderId) {
+            $this->issuer->audit('order.stripe_error', null, "$orderId: Stripe oturumu başka bir siparişe ait");
+            return 'unknown';
+        }
+        $orderId = $r['orderId'];
+        if ($r['state'] === 'paid') {
+            return $this->record('stripe', $orderId, $r['paymentId'], $r['paidKurus'], $r['currency'], $plan, $onPaid);
+        }
+        if ($r['state'] === 'waiting') {
+            if (!$quiet) {
+                $this->issuer->audit('order.stripe_waiting', null, "$orderId: Stripe ödemesi henüz kesinleşmedi; sipariş bekliyor");
+            }
+            return 'review';
+        }
+        if ($r['state'] === 'failed') {
+            $this->failed($orderId, $r['reason']);
+            return 'failed';
+        }
+        return 'unknown';
     }
 
     /**

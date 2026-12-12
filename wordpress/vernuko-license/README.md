@@ -4,7 +4,7 @@ Vernuko masaüstü (Windows) programının lisans sunucusu, WordPress sitenizin 
 
 | Yol | Ne zaman | Bölüm |
 |---|---|---|
-| **Kendi satış sayfası** (WooCommerce gerekmez) | Tek düğmeyle satın alma; ödeme iyzico ve/veya PayTR ile | [Kendi satış sayfası](#kendi-satış-sayfası-woocommerce-gerekmez) |
+| **Kendi satış sayfası** (WooCommerce gerekmez) | Tek düğmeyle satın alma; ödeme Stripe, iyzico ya da PayTR ile | [Kendi satış sayfası](#kendi-satış-sayfası-woocommerce-gerekmez) |
 | **WooCommerce** | Sepet, kupon, hazır fatura eklentileri istiyorsanız | Aşağıdaki ilk bölümler |
 | **Dış sistem** | Satış WordPress dışında bir yerde (kendi uygulamanız, başka bir mağaza) | [Dış satış sistemi](#dış-satış-sistemi) |
 | **App Store** (kullanılmıyor) | Uygulamanın 0.17.x sürümleri içindi; 0.18.0'dan beri uygulama bu yolu kullanmaz | [App Store satışları](#app-store-iphoneipad-satışları-150) |
@@ -77,6 +77,9 @@ Eklenti ve tema bunları yapmaz; hepsi WooCommerce'in kendi ayarıdır. Menü ad
 ## Kendi satış sayfası (WooCommerce gerekmez)
 1. `wp-config.php` dosyasına kullandığınız sağlayıcının bilgilerini ekleyin. Bilgiler sağlayıcının mağaza panelinde yazar; yalnızca bu dosyada durur.
    ```php
+   // Stripe (Stripe'ın kendi ödeme sayfası, 1.6.0)
+   define('VERNUKO_STRIPE_SECRET_KEY', 'sk_live_...');       // deneme için sk_test_...
+   define('VERNUKO_STRIPE_WEBHOOK_SECRET', 'whsec_...');     // isteğe bağlı ama önerilir; 2. adıma bakın
    // iyzico (Ortak Ödeme Sayfası)
    define('VERNUKO_IYZICO_API_KEY', '...');
    define('VERNUKO_IYZICO_SECRET_KEY', '...');
@@ -88,29 +91,37 @@ Eklenti ve tema bunları yapmaz; hepsi WooCommerce'in kendi ayarıdır. Menü ad
    define('VERNUKO_PAYTR_TEST', true);       // test ödemesi; canlıda false
    ```
    `'...'` yerine sağlayıcının verdiği gerçek değerleri yazın. Boş bırakılan ya da örnekten kalan değerle (`'...'`, `'xxxx'`, `'your-api-key'`, `'<anahtar>'`; gizli anahtarlarda 8 karakterden kısa değer) sağlayıcı **kapalı** sayılır ve Paketler ve satış sayfası bunu söyler (1.5.1). Yoksa örnek değeri bilen herkes "ödendi" bildirimi imzalayabilirdi.
-2. **PayTR:** Mağaza paneli › Destek & Kurulum › Ayarlar › Bildirim URL'ye eklentinin gösterdiği adresi yazın: `https://siteniz.com/wp-json/vernuko/v1/pay/paytr`. Siteniz SSL'liyse https seçin.
-3. Vernuko Lisans › **Paketler ve satış**: paketleri girin. Her pakette kısa ad, program, fiyat (KDV dahil TL), tür (yeni ya da yenileme), bilgisayar sayısı ve gün olur. Aynı sayfadan şu sayfaların adreslerini de verin:
+2. **Stripe (1.6.0):**
+   - **Anahtar:** Stripe panelinde Developers › API keys › "Secret key" (`sk_live_…`; deneme ortamında `sk_test_…`). Kısıtlı anahtar (`rk_…`) da olur; "Checkout Sessions" için yazma izni yeter. `pk_…` ile başlayan yayımlanabilir anahtar ödeme başlatamaz; onu yazarsanız Stripe kapalı sayılır ve Paketler ve satış sayfası bunu söyler.
+   - **Webhook (önerilir):** Developers › Webhooks › "Add destination". Adres: `https://siteniz.com/wp-json/vernuko/v1/pay/stripe`. Olaylar: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`. Stripe'ın gösterdiği imza sırrını (`whsec_…`) `VERNUKO_STRIPE_WEBHOOK_SECRET` satırına yazın. Deneme ve canlı ortamın anahtarı da sırrı da ayrıdır.
+   - **Webhook olmadan** da satış çalışır: sonuç, müşteri siteye döndüğünde ve günlük işte Stripe'a sorulur. Fark şu: müşteri ödeyip siteye dönmeden sekmeyi kapatırsa anahtarı günlük işe kadar (en geç bir gün) gecikir; Siparişler'deki **"Stripe'a sor"** düğmesi beklemeden sorar.
+   - **Para birimi:** siparişler Türk lirasıdır; Stripe'a `try` ve kuruş cinsinden tutar gönderilir. Para Stripe hesabınızın para birimine (ör. GBP) Stripe'ın kuruyla çevrilerek yatar.
+   - **Stripe'a giden bilgi:** sipariş numarası, müşterinin e-posta adresi ve paketin adı. Ad, adres, telefon ve vergi bilgisi sitede kalır. Kart bilgisi sitenize hiç uğramaz; Stripe'ın sayfasında girilir. Sitenize Stripe'tan betik yüklenmez.
+   - **İade:** parayı Stripe panelinden iade edin, sonra Siparişler'de "İade edildi"ye basın. Stripe'taki iade lisansı kendiliğinden durdurmaz.
+3. **PayTR:** Mağaza paneli › Destek & Kurulum › Ayarlar › Bildirim URL'ye eklentinin gösterdiği adresi yazın: `https://siteniz.com/wp-json/vernuko/v1/pay/paytr`. Siteniz SSL'liyse https seçin.
+4. Vernuko Lisans › **Paketler ve satış**: paketleri girin. Her pakette kısa ad, program, fiyat (KDV dahil TL), tür (yeni ya da yenileme), bilgisayar sayısı ve gün olur. Aynı sayfadan şu sayfaların adreslerini de verin:
    - mesafeli satış sözleşmesi ve ön bilgilendirme formu,
    - KVKK aydınlatma metni,
    - Lisanslarım sayfası,
    - satın alma sayfası (Lisanslarım'daki "Yenile" düğmesi, lisansın programına ait Yenileme paketini burada açar; eski "yenileme sayfası" ayarı yalnızca Randevu için ve bu yoksa kullanılır).
-4. Sayfalar (temanızın içine istediğiniz yere):
+5. Sayfalar (temanızın içine istediğiniz yere):
    - Satın alma, tek paket: `[vernuko_satin_al plan="yillik"]`
    - Satın alma, tüm paketler tek sayfada: `[vernuko_satin_al]`. Adres `?paket=yillik` ile gelirse o paket açılır, gelmezse paket listesi görünür. Bu sayfanın adresini Paketler ve satış'ta "Satın alma sayfası" alanına yazın; Vernuko temasındaki fiyat fişi buraya gönderir.
    - Deneme indirme: `[vernuko_indir]` (başka program: `[vernuko_indir urun="vernuko-stok"]`, adres `/wp-json/vernuko/v1/indir?urun=vernuko-stok`). `wp-config.php`'de `VERNUKO_LICENSE_RELEASES_DIR` (Velopack çıktı klasörü) tanımlıysa en yeni `…-Setup.exe` dosyası `/wp-json/vernuko/v1/indir` adresinden herkese açık indirilir; düğmenin altında sürüm ve boyut yazar. Güncelleme beslemesi lisanslı kurulumlara kapalı kalır.
    - Yenileme: `[vernuko_satin_al plan="yenileme"]`. Lisanslarım'daki "Yenile" düğmesi bu sayfayı anahtarı doldurulmuş olarak açar. Anahtar adrese yazılmaz, form alanıyla (POST) gönderilir (1.5.1); adresteki anahtar sunucu günlüklerinde ve tarayıcı geçmişinde kalırdı.
    - Lisanslarım: `[vernuko_lisanslarim]`. Müşteri e-postasını yazar, 30 dakika geçerli bir giriş bağlantısı alır (parola yok). Bu sayfada anahtarını, bilgisayarlarını ve bitiş tarihini görür; bozulan bilgisayarı kaldırabilir.
 
-**Akış:** Müşteri formu doldurur ve sözleşme ile KVKK kutularını işaretler. Ardından iyzico'nun ödeme sayfasına gider ya da PayTR ödeme çerçevesi sayfanızda açılır.
-- **Lisansın oluşması:** yalnızca sağlayıcının **imzalı onayı** gelince ve ödenen tutar paketin fiyatına eşit ya da fazlaysa. Taksit farkı nedeniyle fazla olabilir; eksik ödeme kabul edilmez. iyzico'da sonuç iyzico'dan sorulup imzası doğrulanır; PayTR'de bildirimin imzası doğrulanır. iyzico'da karşılaştırılan tutar müşteriden gerçekten çekilendir (`paidPrice`), isteğin yankısı olan sepet fiyatı (`price`) değil (1.5.1).
+**Akış:** Müşteri formu doldurur ve sözleşme ile KVKK kutularını işaretler. Ardından Stripe'ın ya da iyzico'nun ödeme sayfasına gider, ya da PayTR ödeme çerçevesi sayfanızda açılır.
+- **Lisansın oluşması:** yalnızca sağlayıcının **doğrulanmış onayı** gelince ve ödenen tutar paketin fiyatına eşit ya da fazlaysa. Taksit farkı nedeniyle fazla olabilir; eksik ödeme ya da başka para birimi kabul edilmez. Stripe'da sonuç gizli anahtarla Stripe'tan sorulur ya da Stripe'ın imzaladığı webhook olayından okunur (oturumun `payment_status` alanı `paid` olmalı); iyzico'da sonuç iyzico'dan sorulup imzası doğrulanır; PayTR'de bildirimin imzası doğrulanır. Tarayıcının dönüş adresindeki `durum=ok` hiçbir şey kanıtlamaz. iyzico'da karşılaştırılan tutar müşteriden gerçekten çekilendir (`paidPrice`), isteğin yankısı olan sepet fiyatı (`price`) değil (1.5.1).
 - Anahtar e-postayla gelir. Siparişi veren tarayıcıda ayrıca ekranda görünür.
 - Aynı onay iki kez gelirse tek lisans oluşur ve tek e-posta gider.
-- **iyzico'da müşteri siteye geri dönmezse** (sekmeyi kapattı, bağlantı koptu): sipariş durum sayfası ve Siparişler'deki **"iyzico'ya sor"** düğmesi sonucu iyzico'dan yeniden sorar. iyzico'nun dolandırıcılık incelemesindeki ödeme "bekliyor"da kalır, başarısız sayılmaz; inceleme bitince aynı yolla tamamlanır.
-  - **Günlük iş (1.5.1, WP-Cron `vernuko_license_housekeeping`):** ödemesi başlatılmış ama sonucu gelmemiş iyzico siparişlerini kendiliğinden iyzico'ya sorar; ödenmişse lisans oluşur ve e-posta gider. Sipariş, verildikten bir saat sonra, ilk üç gün günde bir, sonra haftada bir, silinmeden önce de son bir kez sorulur.
+- **Stripe'da müşteri vazgeçerse** (ödeme sayfasında geri okuna bastı): sipariş sayfası "Ödeme tamamlanmadı" der ve "Yeniden dene" düğmesi paketin formunu yeniden açar. Ödeme sayfasının süresi 24 saatte dolar; dolunca sipariş başarısız sayılır ve 3 gün sonra silinir.
+- **Stripe ya da iyzico'da müşteri siteye geri dönmezse** (sekmeyi kapattı, bağlantı koptu): sipariş durum sayfası ve Siparişler'deki **"Stripe'a sor" / "iyzico'ya sor"** düğmesi sonucu sağlayıcıdan yeniden sorar. iyzico'nun dolandırıcılık incelemesindeki ödeme "bekliyor"da kalır, başarısız sayılmaz; inceleme bitince aynı yolla tamamlanır.
+  - **Günlük iş (1.5.1, WP-Cron `vernuko_license_housekeeping`):** ödemesi başlatılmış ama sonucu gelmemiş Stripe ve iyzico siparişlerini kendiliğinden sağlayıcıya sorar; ödenmişse lisans oluşur ve e-posta gider. Sipariş, verildikten bir saat sonra, ilk üç gün günde bir, sonra haftada bir, silinmeden önce de son bir kez sorulur.
   - iyzico'nun dönüş adresi (`/wp-json/vernuko/v1/pay/iyzico`) herkese açıktır: iyzico'ya yalnızca bu sitenin ödeme bekleyen siparişi için ve bir adresten dakikada en çok 30 kez sorulur (1.5.1).
 - **Bekleyen siparişlerin silinmesi (1.5.1):** ödenmemiş siparişler kişisel veri taşıdığı için günlük işte silinir; ödenmiş sipariş hiç silinmez.
   - Başarısız siparişler ve ödemesi hiç başlatılmamış olanlar: 3 gün sonra (eskisi gibi).
-  - Ödemesi başlatılmış olanlar (iyzico ödeme sayfası açılmış, PayTR kart formu gösterilmiş): **30 gün** sonra. Böyle bir sipariş, site haberdar olmadan ödenmiş olabilir; eskiden bunlar da 3 günde siliniyor, ödeme sonradan onaylansa bile lisans oluşmuyordu. Silinen sipariş numarası Siparişler sayfasında listelenir.
+  - Ödemesi başlatılmış olanlar (Stripe ya da iyzico ödeme sayfası açılmış, PayTR kart formu gösterilmiş): **30 gün** sonra. Böyle bir sipariş, site haberdar olmadan ödenmiş olabilir; eskiden bunlar da 3 günde siliniyor, ödeme sonradan onaylansa bile lisans oluşmuyordu. Silinen sipariş numarası Siparişler sayfasında listelenir.
 - **Sağlayıcı "ödendi" diyor ama sipariş kaydedilemiyorsa** (sipariş bulunamadı ya da silinmiş, tutar eksik, paketi ya da yenilenecek lisans artık yok): lisans oluşmaz. Durum denetim kaydına yazılır (`order.unmatched`: sağlayıcı, sipariş numarası, tutar, neden), Siparişler sayfasının başında gösterilir ve site yöneticisinin e-postasına sipariş başına bir kez bildirilir (1.5.1). PayTR'ye yine "OK" denir, yoksa PayTR aynı bildirimi durmadan yineler. Veritabanı hatası gibi geçici bir sorunda "OK" denmez; PayTR sonra yeniden dener.
 - Sipariş, verildiği andaki paketi (bilgisayar sayısı, gün, paket adı) kendisiyle saklar: ödeme sırasında paketi değiştirmek ya da silmek o siparişi etkilemez.
 - Satın alma, Lisanslarım ve sipariş sonucu sayfaları önbelleğe alınmaz (`DONOTCACHEPAGE` + `no-store`): önbellek eklentisi bir müşterinin anahtarlarını başkasına göstermesin.
@@ -124,6 +135,9 @@ Eklenti ve tema bunları yapmaz; hepsi WooCommerce'in kendi ayarıdır. Menü ad
 - **Fatura:** bu eklenti fatura kesmez. e-Arşiv için CSV'yi mali müşavirinize ya da fatura programınıza verin.
 
 **Test ortamında doğrulanması gerekenler** (gerçek hesapla denenmedi):
+- **Stripe (1.6.0):** kod Stripe'ın belgelerine göre yazıldı (okunma: 2026-12-12) ve Stripe'ı taklit eden bir sunucuyla denendi; gerçek bir Stripe hesabıyla denenmedi. İlk iş `sk_test_…` anahtarıyla bir deneme satışı yapın (kart: `4242 4242 4242 4242`, ileri bir tarih, herhangi bir CVC):
+  - Stripe hesabınız Türk lirasıyla tahsilat yapamıyorsa ödeme sayfası açılmaz ve satın alma formu Stripe'ın açıklamasını gösterir.
+  - Webhook'u kurduysanız Stripe panelindeki olay teslimatının `200` aldığına bakın.
 - iyzico test sunucusunun adresi (`sandbox-api.iyzipay.com`; resmi örneklerde geçiyor).
 - iyzico'nun başarılı ödeme durumu değeri (`SUCCESS`). Farklıysa lisans oluşmaz, sipariş "bekliyor"da kalır. Güvenli taraf bu.
 - iyzico kimlik numarası: müşteri 11 haneli TCKN girmezse `11111111111` gönderilir. iyzico'ya bunun kabul edilip edilmediğini sorun.

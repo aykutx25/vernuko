@@ -1,9 +1,10 @@
 <?php
 /**
- * Kendi satış sistemi (WooCommerce gerekmez): satın alma sayfası, iyzico/PayTR dönüşleri, e-postalar,
+ * Kendi satış sistemi (WooCommerce gerekmez): satın alma sayfası, Stripe/iyzico/PayTR dönüşleri, e-postalar,
  * "Lisanslarım" (e-posta bağlantısıyla giriş), dış satış bağlantısı ve yönetici ekranı (Siparişler, Paketler).
  *
  * wp-config.php sabitleri (yalnızca kullandığınız sağlayıcınınkiler):
+ *   VERNUKO_STRIPE_SECRET_KEY (sk_… ya da rk_…), VERNUKO_STRIPE_WEBHOOK_SECRET (whsec_…, isteğe bağlı)
  *   VERNUKO_IYZICO_API_KEY, VERNUKO_IYZICO_SECRET_KEY, VERNUKO_IYZICO_SANDBOX (true/false)
  *   VERNUKO_PAYTR_MERCHANT_ID, VERNUKO_PAYTR_MERCHANT_KEY, VERNUKO_PAYTR_MERCHANT_SALT, VERNUKO_PAYTR_TEST (true/false)
  *   VERNUKO_LICENSE_SALES_SECRET  (dış satış sistemi için, en az 32 karakter)
@@ -19,6 +20,15 @@ final class WpHttp implements Http
     public function post(string $url, array $headers, string|array $body): array
     {
         $r = wp_remote_post($url, ['headers' => $headers, 'body' => $body, 'timeout' => 30]);
+        if (is_wp_error($r)) {
+            return [0, ''];
+        }
+        return [(int) wp_remote_retrieve_response_code($r), (string) wp_remote_retrieve_body($r)];
+    }
+
+    public function get(string $url, array $headers): array
+    {
+        $r = wp_remote_get($url, ['headers' => $headers, 'timeout' => 30]);
         if (is_wp_error($r)) {
             return [0, ''];
         }
@@ -72,6 +82,9 @@ final class Checkout
     public static function providers(): array
     {
         $p = [];
+        if (self::stripe() !== null) {
+            $p['stripe'] = 'Kredi/banka kartı (Stripe)';
+        }
         if (self::iyzico() !== null) {
             $p['iyzico'] = 'Kredi/banka kartı (iyzico)';
         }
@@ -81,10 +94,26 @@ final class Checkout
         return $p;
     }
 
+    /** @return string[] names of the configured providers that run in test mode: their payments are not real */
+    public static function testProviders(): array
+    {
+        return array_keys(array_filter([
+            'Stripe' => self::stripe()?->testMode() === true,
+            'iyzico' => self::iyzico() !== null && defined('VERNUKO_IYZICO_SANDBOX') && VERNUKO_IYZICO_SANDBOX,
+            'PayTR' => self::paytr() !== null && defined('VERNUKO_PAYTR_TEST') && VERNUKO_PAYTR_TEST,
+        ]));
+    }
+
     /** A wp-config constant, or null when it is not defined. */
     private static function setting(string $name): mixed
     {
         return defined($name) ? constant($name) : null;
+    }
+
+    private static function stripe(): ?Stripe
+    {
+        return Stripe::fromSettings(new WpHttp(), self::setting('VERNUKO_STRIPE_SECRET_KEY'), self::setting('VERNUKO_STRIPE_WEBHOOK_SECRET'),
+            defined('VERNUKO_STRIPE_BASE_URL') ? (string) VERNUKO_STRIPE_BASE_URL : Stripe::API); // override only for tests
     }
 
     private static function iyzico(): ?Iyzico
@@ -103,6 +132,7 @@ final class Checkout
     private static function unusableProviders(): array
     {
         return array_keys(array_filter([
+            'Stripe' => defined('VERNUKO_STRIPE_SECRET_KEY') && self::stripe() === null,
             'iyzico' => (defined('VERNUKO_IYZICO_API_KEY') || defined('VERNUKO_IYZICO_SECRET_KEY')) && self::iyzico() === null,
             'PayTR' => (defined('VERNUKO_PAYTR_MERCHANT_ID') || defined('VERNUKO_PAYTR_MERCHANT_KEY') || defined('VERNUKO_PAYTR_MERCHANT_SALT')) && self::paytr() === null,
         ]));
@@ -353,7 +383,7 @@ final class Checkout
         }
     }
 
-    /** Form POST (before output, so iyzico can be a redirect). */
+    /** Form POST (before output, so Stripe and iyzico can be a redirect). */
     public static function handlePost(): void
     {
         if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['vernuko_plan'])) {
@@ -414,6 +444,13 @@ final class Checkout
                 exit;
             }
             $back = add_query_arg('vernuko_order', $order['id'], $return);
+            if ($provider === 'stripe') {
+                $started = self::stripe()->createSession($order, $plan, add_query_arg('durum', 'ok', $back), add_query_arg('durum', 'iptal', $back));
+                // From here on the order may be paid without the site hearing of it (Orders::purgeStale); the session id lets it ask.
+                $orders->setProviderToken($order['id'], $started['id']);
+                wp_redirect($started['url']);
+                exit;
+            }
             $token = self::paytr()->iframeToken($order, $plan, add_query_arg('durum', 'ok', $back), add_query_arg('durum', 'hata', $back));
             // The card form is about to be shown: from here on the order may be paid without the site hearing of it (Orders::purgeStale).
             $orders->setProviderToken($order['id'], $token);
@@ -434,10 +471,10 @@ final class Checkout
             return '<p>Sipariş bulunamadı.</p>';
         }
         $issuer = Plugin::issuer();
-        if ($order['status'] === 'pending' && $order['provider'] === 'iyzico' && !empty($order['provider_token']) && !get_transient('vk_iyz_chk_' . $orderId)) {
-            // The customer may have closed the tab before iyzico sent them back: ask iyzico (at most every 15 s).
+        if ($order['status'] === 'pending' && in_array($order['provider'], ['iyzico', 'stripe'], true) && !empty($order['provider_token']) && !get_transient('vk_iyz_chk_' . $orderId)) {
+            // Back from Stripe's page, or the tab was closed before iyzico sent the customer back: ask the provider (at most every 15 s).
             set_transient('vk_iyz_chk_' . $orderId, 1, 15);
-            self::settleIyzico($orders, $orderId, (string) $order['provider_token']);
+            self::ask($orders, $order);
             $order = $orders->find($orderId);
         }
         if ($order['status'] === 'paid') {
@@ -459,7 +496,12 @@ final class Checkout
         if ($order['status'] === 'refunded') {
             return '<p>Bu sipariş iade edildi.</p>';
         }
-        // PayTR confirms server-to-server (iyzico is asked again above): the page waits a while for that, then stops.
+        if (($_GET['durum'] ?? '') === 'iptal') {
+            // The customer pressed "back" on Stripe's page; Stripe was just asked above and has no payment for this order.
+            $again = remove_query_arg(['vernuko_order', 'durum', 'vk_n'], add_query_arg('paket', (string) $order['plan_id'], self::currentUrl()));
+            return '<p role="status">Ödeme tamamlanmadı.</p><p><a class="wp-element-button vernuko-button" href="' . esc_url($again) . '">Yeniden dene</a></p>';
+        }
+        // PayTR confirms server-to-server (Stripe and iyzico are asked again above): the page waits a while for that, then stops.
         $n = absint($_GET['vk_n'] ?? 0);
         if ($n >= 30) {
             return '<p role="status">Ödemeniz henüz doğrulanamadı. Kartınızdan para çekildiyse bizimle iletişime geçin (sipariş no: ' . esc_html($orderId) . '); ödeme onaylandığında anahtar e-postanıza gelir.</p>';
@@ -475,6 +517,7 @@ final class Checkout
         register_rest_route(Plugin::REST_NAMESPACE, '/indir', ['methods' => 'GET', 'permission_callback' => '__return_true', 'callback' => [self::class, 'downloadInstaller']]);
         register_rest_route(Plugin::REST_NAMESPACE, '/pay/iyzico', ['methods' => 'POST', 'permission_callback' => '__return_true', 'callback' => [self::class, 'iyzicoReturn']]);
         register_rest_route(Plugin::REST_NAMESPACE, '/pay/paytr', ['methods' => 'POST', 'permission_callback' => '__return_true', 'callback' => [self::class, 'paytrNotify']]);
+        register_rest_route(Plugin::REST_NAMESPACE, '/pay/stripe', ['methods' => 'POST', 'permission_callback' => '__return_true', 'callback' => [self::class, 'stripeWebhook']]);
         foreach (['sales', 'sales/revoke'] as $route) {
             register_rest_route(Plugin::REST_NAMESPACE, '/' . $route, ['methods' => 'POST', 'permission_callback' => '__return_true',
                 'callback' => static fn (\WP_REST_Request $r) => self::externalSale('v1/' . $route, $r)]);
@@ -533,6 +576,76 @@ final class Checkout
             }
         } catch (\Throwable $e) {
             Api::log($e, 'iyzico');
+        }
+    }
+
+    /** Asks Stripe for the result of an order's payment page and records it; as settleIyzico(). */
+    private static function settleStripe(Orders $orders, string $orderId, string $sessionId, bool $quiet = false): void
+    {
+        $stripe = self::stripe();
+        if ($stripe === null) {
+            return;
+        }
+        try {
+            if ($orders->settleStripe($stripe, $orderId, $sessionId, self::planOf(...), self::onPaid(...), $quiet) === 'unmatched') {
+                self::unmatched('Stripe', $orderId);
+            }
+        } catch (\Throwable $e) {
+            Api::log($e, 'stripe');
+        }
+    }
+
+    /** Asks the order's provider (Stripe or iyzico) for the result of its started payment and records it. */
+    private static function ask(Orders $orders, array $order, bool $quiet = false): void
+    {
+        if (empty($order['provider_token'])) {
+            return;
+        }
+        if ($order['provider'] === 'stripe') {
+            self::settleStripe($orders, (string) $order['id'], (string) $order['provider_token'], $quiet);
+        } elseif ($order['provider'] === 'iyzico') {
+            self::settleIyzico($orders, (string) $order['id'], (string) $order['provider_token'], $quiet);
+        }
+    }
+
+    /** Stripe's webhook: events of the account, signed by Stripe. */
+    public static function stripeWebhook(\WP_REST_Request $request): \WP_REST_Response
+    {
+        [$status, $body] = self::stripeWebhookReply((string) $request->get_body(), (string) $request->get_header('stripe_signature'));
+        return new \WP_REST_Response($body, $status);
+    }
+
+    /**
+     * The reply to a Stripe webhook delivery. 2xx makes Stripe stop repeating it: also for events that are not about
+     * a payment page of this site, and for a payment this site cannot record (written down and the admin told
+     * instead, see unmatched()). 400: the signature did not verify. 5xx: a failure on this side that a later
+     * delivery gets past (Stripe repeats for up to three days).
+     * @return array{0:int,1:array<string,mixed>}
+     */
+    public static function stripeWebhookReply(string $payload, string $signature): array
+    {
+        try {
+            $orders = self::orders();
+            $stripe = self::stripe();
+            if ($orders === null || $stripe === null || !$stripe->hasWebhook()) {
+                return [503, ['code' => 'pay.stripe_webhook', 'message' => 'Stripe webhook yapılandırılmadı.']];
+            }
+            try {
+                $session = $stripe->event($payload, $signature, time());
+            } catch (Error $e) {
+                return [$e->status, ['code' => $e->errorCode, 'message' => $e->getMessage()]];
+            }
+            // The account may take other payments too (payment links, another site): only this plugin's orders are handled.
+            if ($session === null || !Orders::isOrderId($session['orderId'])) {
+                return [200, ['received' => true, 'handled' => false]];
+            }
+            if ($orders->settleStripeSession($session, null, self::planOf(...), self::onPaid(...), true) === 'unmatched') {
+                self::unmatched('Stripe', $session['orderId']);
+            }
+            return [200, ['received' => true, 'handled' => true]];
+        } catch (\Throwable $e) {
+            Api::log($e, 'v1/pay/stripe');
+            return [500, ['code' => 'server.error', 'message' => 'Sunucu hatası.']];
         }
     }
 
@@ -603,16 +716,18 @@ final class Checkout
     }
 
     /**
-     * Once a day: asks iyzico about payments that were started but never reported back (the customer closed the tab
-     * before returning to the site), then deletes unpaid orders that are no longer needed (Orders::purgeStale).
+     * Once a day: asks Stripe and iyzico about payments that were started but never reported back (the customer
+     * closed the tab before returning to the site), then deletes unpaid orders that are no longer needed
+     * (Orders::purgeStale).
      */
     public static function housekeeping(): void
     {
         try {
             $orders = self::orders();
-            $orders?->purgeStale(self::iyzico() === null ? null : static function (array $order) use ($orders): void {
-                self::settleIyzico($orders, (string) $order['id'], (string) $order['provider_token'], true);
-            });
+            $askable = array_keys(array_filter(['stripe' => self::stripe() !== null, 'iyzico' => self::iyzico() !== null]));
+            $orders?->purgeStale(!$askable ? null : static function (array $order) use ($orders): void {
+                self::ask($orders, $order, true);
+            }, 30, $askable);
         } catch (\Throwable $e) {
             Api::log($e, 'housekeeping');
         }
@@ -871,9 +986,9 @@ final class Checkout
             echo '<td>' . esc_html($o['plan_id']) . '</td><td>' . esc_html(number_format($o['amount'] / 100, 2, ',', '.')) . ' TL</td><td>' . esc_html($o['provider']) . '</td><td>' . esc_html($labels[$o['status']] ?? $o['status']) . '</td><td>';
             if ($o['status'] === 'paid') {
                 echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">' . wp_nonce_field('vernuko_sales', '_wpnonce', true, false) . '<input type="hidden" name="action" value="vernuko_sales"><input type="hidden" name="op" value="refund"><input type="hidden" name="order" value="' . esc_attr($o['id']) . '"><button class="button button-small" onclick="return confirm(\'Parayı ödeme sağlayıcısının panelinden iade ettiniz mi? Lisans durdurulacak.\')">İade edildi</button></form>';
-            } elseif ($o['status'] === 'pending' && $o['provider'] === 'iyzico' && !empty($o['provider_token'])) {
-                // The customer paid but never came back to the site: ask iyzico.
-                echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">' . wp_nonce_field('vernuko_sales', '_wpnonce', true, false) . '<input type="hidden" name="action" value="vernuko_sales"><input type="hidden" name="op" value="recheck"><input type="hidden" name="order" value="' . esc_attr($o['id']) . '"><button class="button button-small">iyzico\'ya sor</button></form>';
+            } elseif ($o['status'] === 'pending' && in_array($o['provider'], ['iyzico', 'stripe'], true) && !empty($o['provider_token'])) {
+                // The customer paid but never came back to the site: ask the provider.
+                echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">' . wp_nonce_field('vernuko_sales', '_wpnonce', true, false) . '<input type="hidden" name="action" value="vernuko_sales"><input type="hidden" name="op" value="recheck"><input type="hidden" name="order" value="' . esc_attr($o['id']) . '"><button class="button button-small">' . ($o['provider'] === 'stripe' ? 'Stripe\'a sor' : 'iyzico\'ya sor') . '</button></form>';
             }
             echo '</td></tr>';
         }
@@ -918,9 +1033,20 @@ final class Checkout
         $providers = self::providers();
         echo '<p><strong>Ödeme yöntemleri:</strong> ' . ($providers ? esc_html(implode(', ', $providers)) : 'yapılandırılmadı (wp-config.php sabitleri, README\'ye bakın)') . '</p>';
         foreach (self::unusableProviders() as $provider) {
-            echo '<div class="notice notice-error inline"><p><strong>' . esc_html($provider) . ' kapalı:</strong> wp-config.php\'deki anahtarlarından biri boş ya da örnek değer ("...", "your-api-key" gibi) görünüyor. Sağlayıcının panelindeki gerçek değerleri yazın.</p></div>';
+            echo '<div class="notice notice-error inline"><p><strong>' . esc_html($provider) . ' kapalı:</strong> wp-config.php\'deki anahtarlarından biri boş ya da örnek değer ("...", "your-api-key" gibi) görünüyor. Sağlayıcının panelindeki gerçek değerleri yazın.'
+                . ($provider === 'Stripe' ? ' Stripe\'ta gizli anahtar <code>sk_</code> (ya da kısıtlı anahtar <code>rk_</code>) ile başlar; <code>pk_</code> ile başlayan yayımlanabilir anahtar ödeme başlatamaz.' : '') . '</p></div>';
         }
-        echo '<p>PayTR mağaza panelinde Bildirim URL: <code>' . esc_html(rest_url('vernuko/v1/pay/paytr')) . '</code></p>';
+        foreach (self::testProviders() as $provider) {
+            echo '<div class="notice notice-warning inline"><p><strong>' . esc_html($provider) . ' deneme modunda:</strong> ödemeler gerçek değil, kartlardan para çekilmez. Satışa açmadan önce canlı anahtarları yazın.</p></div>';
+        }
+        $stripe = self::stripe();
+        if ($stripe !== null || defined('VERNUKO_STRIPE_WEBHOOK_SECRET')) {
+            echo '<p>Stripe webhook adresi (Stripe panelinde Developers › Webhooks): <code>' . esc_html(rest_url('vernuko/v1/pay/stripe')) . '</code>, olaylar: <code>checkout.session.completed</code>, <code>checkout.session.async_payment_succeeded</code>, <code>checkout.session.async_payment_failed</code>, <code>checkout.session.expired</code>. Durum: '
+                . ($stripe?->hasWebhook() ? 'açık.' : '<strong>kapalı</strong> (<code>VERNUKO_STRIPE_WEBHOOK_SECRET</code> tanımlı değil ya da <code>whsec_</code> ile başlamıyor). Webhook olmadan da satış çalışır: sonuç, müşteri siteye döndüğünde ve günde bir kez Stripe\'a sorulur; müşteri ödeyip sekmeyi kapatırsa anahtarı gecikebilir.') . '</p>';
+        }
+        if (self::paytr() !== null) {
+            echo '<p>PayTR mağaza panelinde Bildirim URL: <code>' . esc_html(rest_url('vernuko/v1/pay/paytr')) . '</code></p>';
+        }
         echo '<p>Dış satış sistemi: <code>' . esc_html(rest_url('vernuko/v1/sales')) . '</code> ' . (defined('VERNUKO_LICENSE_SALES_SECRET') ? '(açık)' : '(kapalı — VERNUKO_LICENSE_SALES_SECRET tanımlı değil)') . '</p>';
         $form = '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">' . wp_nonce_field('vernuko_sales', '_wpnonce', true, false) . '<input type="hidden" name="action" value="vernuko_sales"><input type="hidden" name="op" value="save">';
         $form .= '<table class="widefat striped"><thead><tr><th>Kısa ad (kod)</th><th>Program</th><th>Ad</th><th>Fiyat (TL, KDV dahil)</th><th>Tür</th><th>Paket</th><th>Bilgisayar</th><th>Gün</th></tr></thead><tbody>';
@@ -993,10 +1119,8 @@ final class Checkout
             } elseif ($op === 'recheck' && ($orders = self::orders()) !== null) {
                 $id = sanitize_text_field(wp_unslash($_POST['order'] ?? ''));
                 $order = $orders->find($id);
-                if ($order['provider'] === 'iyzico' && !empty($order['provider_token'])) {
-                    self::settleIyzico($orders, $id, (string) $order['provider_token']);
-                }
-                $labels = ['pending' => 'hâlâ ödeme bekleniyor (iyzico\'da tamamlanmamış veya incelemede)', 'paid' => 'ödendi; lisans oluşturuldu ve e-postayla gönderildi', 'failed' => 'ödeme başarısız', 'mismatch' => 'tutar uyuşmadı'];
+                self::ask($orders, $order);
+                $labels = ['pending' => 'hâlâ ödeme bekleniyor (' . ($order['provider'] === 'stripe' ? 'Stripe\'ta ödeme tamamlanmamış' : 'iyzico\'da tamamlanmamış veya incelemede') . ')', 'paid' => 'ödendi; lisans oluşturuldu ve e-postayla gönderildi', 'failed' => 'ödeme başarısız', 'mismatch' => 'tutar uyuşmadı'];
                 $now = $orders->find($id)['status'];
                 $notice = "Sipariş $id: " . ($labels[$now] ?? $now) . '.';
             } elseif ($op === 'csv' && ($orders = self::orders()) !== null) {

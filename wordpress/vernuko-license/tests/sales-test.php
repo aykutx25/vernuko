@@ -5,7 +5,7 @@ require __DIR__ . '/../src/Core.php';
 require __DIR__ . '/../src/Sales.php';
 require __DIR__ . '/../src/Payments.php';
 
-use Vernuko\License\{Checkout, Db, Error, ExternalSales, Http, Iyzico, Issuer, Keys, MagicLink, Orders, Paytr, PdoDb, Plan, Plugin, Products, Signer, Validate, WpDb};
+use Vernuko\License\{Checkout, Db, Error, ExternalSales, Http, Iyzico, Issuer, Keys, MagicLink, Orders, Paytr, PdoDb, Plan, Plugin, Products, Signer, Stripe, Validate, WpDb};
 
 $failures = 0;
 $count = 0;
@@ -29,6 +29,12 @@ final class FakeHttp implements Http
     {
         $this->calls[] = [$url, $headers, $body];
         return ($this->respond)($url, $headers, $body);
+    }
+
+    public function get(string $url, array $headers): array
+    {
+        $this->calls[] = [$url, $headers, null];
+        return ($this->respond)($url, $headers, null);
     }
 }
 
@@ -149,6 +155,154 @@ try {
 } catch (Error $e) {
     check($e->errorCode === 'order.provider', 'sağlayıcı uyuşmazlığı');
 }
+
+// ---------------- Stripe (1.6.0): Stripe'ın kendi ödeme sayfası
+$stHttp = new FakeHttp();
+const STRIPE_KEY = 'sk_test_51VernukoTestKey0000';
+const STRIPE_WHSEC = 'whsec_VernukoTestWebhookSecret00';
+$stStripe = Stripe::fromSettings($stHttp, STRIPE_KEY, STRIPE_WHSEC);
+check($stStripe !== null && $stStripe->testMode() && $stStripe->hasWebhook(), 'Stripe: deneme anahtarı ve webhook sırrı tanınır');
+check(Stripe::fromSettings($stHttp, 'sk_live_51VernukoLiveKey0000')?->testMode() === false && Stripe::fromSettings($stHttp, 'rk_live_51VernukoLiveKey0000') !== null, 'Stripe: canlı ve kısıtlı (rk_) anahtar kabul edilir');
+check(Stripe::fromSettings($stHttp, 'pk_test_51VernukoTestKey0000') === null && Stripe::fromSettings($stHttp, 'sk_live_...') === null && Stripe::fromSettings($stHttp, '') === null && Stripe::fromSettings($stHttp, null) === null,
+    'Stripe: yayımlanabilir (pk_) anahtar, örnek değer ve boş anahtar sağlayıcıyı açmaz');
+check(Stripe::fromSettings($stHttp, STRIPE_KEY, 'whsec_...')?->hasWebhook() === false && Stripe::fromSettings($stHttp, STRIPE_KEY, 'sifre-degil-12345')?->hasWebhook() === false && Stripe::fromSettings($stHttp, STRIPE_KEY)?->hasWebhook() === false,
+    'Stripe: örnek ya da whsec_ ile başlamayan webhook sırrı webhook\'u açmaz (sağlayıcı açık kalır)');
+
+$stOrder = $orders->create($plan, 'stripe', $form, null, '81.2.3.4');
+$stSid = 'cs_test_a1B2c3D4e5F6g7H8';
+$stHttp->respond = fn () => [200, json_encode(['id' => $stSid, 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/c/pay/' . $stSid, 'status' => 'open', 'payment_status' => 'unpaid'])];
+$stStarted = $stStripe->createSession($stOrder, $plan, 'https://site/satin-al/?vernuko_order=' . $stOrder['id'] . '&durum=ok', 'https://site/satin-al/?vernuko_order=' . $stOrder['id'] . '&durum=iptal');
+check($stStarted === ['id' => $stSid, 'url' => 'https://checkout.stripe.com/c/pay/' . $stSid], 'Stripe: ödeme sayfasının adresi ve oturum numarası');
+[$stCallUrl, $stHeaders, $stBody] = $stHttp->calls[0];
+parse_str($stBody, $stSent);
+check($stCallUrl === 'https://api.stripe.com/v1/checkout/sessions' && $stHeaders['Authorization'] === 'Bearer ' . STRIPE_KEY && $stHeaders['Content-Type'] === 'application/x-www-form-urlencoded' && $stHeaders['Idempotency-Key'] === 'vernuko-' . $stOrder['id'],
+    'Stripe: uç nokta, Bearer kimliği ve sipariş başına tek istek anahtarı');
+check($stSent['mode'] === 'payment' && $stSent['client_reference_id'] === $stOrder['id'] && $stSent['customer_email'] === 'isil@example.com' && $stSent['locale'] === 'tr'
+    && $stSent['line_items'][0]['quantity'] === '1' && $stSent['line_items'][0]['price_data'] === ['currency' => 'try', 'unit_amount' => '499000', 'product_data' => ['name' => 'Vernuko Randevu, Vernuko Yıllık']]
+    && $stSent['metadata']['order'] === $stOrder['id'] && $stSent['payment_intent_data']['metadata']['order'] === $stOrder['id'] && str_contains($stSent['payment_intent_data']['description'], $stOrder['id']),
+    'Stripe: istek alanları (tutar kuruş, para birimi try, sipariş numarası oturumda ve ödemede)');
+check(str_contains($stSent['success_url'], 'durum=ok') && str_contains($stSent['cancel_url'], 'durum=iptal'), 'Stripe: dönüş ve vazgeçme adresleri');
+$stFlat = json_encode($stSent, JSON_UNESCAPED_UNICODE);
+check(!str_contains($stFlat, 'Moda Cd') && !str_contains($stFlat, '5321234567') && !str_contains($stFlat, 'Işıl Güzel') && !str_contains($stFlat, 'Kadıköy') && !str_contains($stBody, STRIPE_KEY),
+    'Stripe: adres, telefon, ad ve vergi bilgisi Stripe\'a gönderilmez; anahtar gövdede yer almaz');
+$stHttp->respond = fn () => [400, '{"error":{"type":"invalid_request_error","message":"Invalid currency: try"}}'];
+try {
+    $stStripe->createSession($stOrder, $plan, 'https://site/ok', 'https://site/iptal');
+    check(false, 'Stripe hatası bildirilmeli');
+} catch (Error $e) {
+    check($e->errorCode === 'pay.stripe' && str_contains($e->getMessage(), 'Invalid currency: try'), 'Stripe: ödeme sayfası açılamazsa Stripe\'ın açıklaması gösterilir');
+}
+$stHttp->respond = fn () => [0, ''];
+try {
+    $stStripe->createSession($stOrder, $plan, 'https://site/ok', 'https://site/iptal');
+    check(false, 'Stripe\'a ulaşılamadı hatası bildirilmeli');
+} catch (Error $e) {
+    check($e->errorCode === 'pay.stripe' && str_contains($e->getMessage(), 'ulaşılamadı'), 'Stripe: ulaşılamazsa anlaşılır hata');
+}
+$stHttp->respond = fn () => [200, json_encode(['id' => $stSid, 'object' => 'checkout.session', 'url' => 'http://sahte.example/odeme'])];
+try {
+    $stStripe->createSession($stOrder, $plan, 'https://site/ok', 'https://site/iptal');
+    check(false, 'https olmayan ödeme adresi reddedilmeli');
+} catch (Error $e) {
+    check($e->errorCode === 'pay.stripe', 'Stripe: https olmayan ödeme adresine yönlendirilmez');
+}
+
+$stSession = static fn (string $stOrderId, string $stPaymentStatus, string $stStatus, int $stTotal = 499000, string $stCurrency = 'try', string $stId = 'cs_test_a1B2c3D4e5F6g7H8'): array =>
+    ['id' => $stId, 'object' => 'checkout.session', 'client_reference_id' => $stOrderId, 'payment_status' => $stPaymentStatus, 'status' => $stStatus, 'amount_total' => $stTotal, 'currency' => $stCurrency, 'payment_intent' => 'pi_3VernukoTest', 'livemode' => false];
+$stHttp->calls = [];
+$stHttp->respond = fn () => [200, json_encode($stSession($stOrder['id'], 'paid', 'complete'))];
+$stRes = $stStripe->retrieve($stSid);
+check($stHttp->calls[0][0] === 'https://api.stripe.com/v1/checkout/sessions/' . $stSid && $stHttp->calls[0][2] === null && $stHttp->calls[0][1]['Authorization'] === 'Bearer ' . STRIPE_KEY, 'Stripe: sonuç GET ile ve gizli anahtarla sorulur');
+check($stRes === ['sessionId' => $stSid, 'orderId' => $stOrder['id'], 'state' => 'paid', 'paymentId' => 'pi_3VernukoTest', 'paidKurus' => 499000, 'currency' => 'TRY', 'reason' => ''], 'Stripe: ödenmiş oturum');
+check(Stripe::session($stSession($stOrder['id'], 'unpaid', 'open'))['state'] === 'open' && Stripe::session($stSession($stOrder['id'], 'unpaid', 'complete'))['state'] === 'waiting'
+    && Stripe::session($stSession($stOrder['id'], 'unpaid', 'expired'))['state'] === 'failed' && Stripe::session($stSession($stOrder['id'], 'no_payment_required', 'complete'))['state'] === 'waiting'
+    && Stripe::session($stSession($stOrder['id'], 'unpaid', 'complete'), 'checkout.session.async_payment_failed')['state'] === 'failed',
+    'Stripe: yalnızca payment_status "paid" ödenmiş sayılır (açık, bekleyen, süresi dolmuş, sonradan reddedilmiş ayrılır)');
+try {
+    $stStripe->retrieve('../v1/customers');
+    check(false, 'oturum numarası biçimi denetlenmeli');
+} catch (Error $e) {
+    check($e->errorCode === 'pay.stripe_session' && count($stHttp->calls) === 1, 'Stripe: oturum numarası biçiminde olmayan değerle istek yapılmaz');
+}
+$stHttp->respond = fn () => [200, json_encode($stSession($stOrder['id'], 'paid', 'complete', stId: 'cs_test_BASKAOTURUM0001'))];
+try {
+    $stStripe->retrieve($stSid);
+    check(false, 'başka oturumun yanıtı reddedilmeli');
+} catch (Error $e) {
+    check($e->errorCode === 'pay.stripe', 'Stripe: sorulan oturumdan başkasının yanıtı kabul edilmez');
+}
+
+// Sipariş kaydı
+$stPlanOfAny = static fn (array $stO): Plan => Orders::planFor($stO, []);
+$stHttp->respond = fn () => [200, json_encode($stSession($stOrder['id'], 'unpaid', 'open'))];
+check($orders->settleStripe($stStripe, $stOrder['id'], $stSid, $stPlanOfAny) === 'unknown' && $orders->find($stOrder['id'])['status'] === 'pending', 'Stripe: müşteri ödemeyi bitirmediyse sipariş bekler');
+$stHttp->respond = fn () => [500, 'oops'];
+check($orders->settleStripe($stStripe, $stOrder['id'], $stSid, $stPlanOfAny) === 'unknown' && $orders->find($stOrder['id'])['status'] === 'pending', 'Stripe: ulaşılamazsa sipariş olduğu gibi kalır');
+$stOther = $orders->create($plan, 'stripe', $form, null, '81.2.3.4');
+$stHttp->respond = fn () => [200, json_encode($stSession($stOther['id'], 'paid', 'complete'))];
+check($orders->settleStripe($stStripe, $stOrder['id'], $stSid, $stPlanOfAny) === 'unknown' && $orders->find($stOrder['id'])['status'] === 'pending' && $orders->find($stOther['id'])['status'] === 'pending',
+    'Stripe: başka siparişin oturumu bu siparişi ödenmiş yapmaz');
+$stHttp->respond = fn () => [200, json_encode($stSession($stOrder['id'], 'unpaid', 'complete'))];
+check($orders->settleStripe($stStripe, $stOrder['id'], $stSid, $stPlanOfAny) === 'review' && $orders->find($stOrder['id'])['status'] === 'pending', 'Stripe: kesinleşmemiş ödeme lisans almaz, sipariş bekler');
+$stStripeMails = 0;
+$stHttp->respond = fn () => [200, json_encode($stSession($stOrder['id'], 'paid', 'complete'))];
+$stOutcome = $orders->settleStripe($stStripe, $stOrder['id'], $stSid, $stPlanOfAny, function (array $r) use (&$stStripeMails): void {
+    $stStripeMails += $r['granted'] ? 1 : 0;
+});
+$stRow = $orders->find($stOrder['id']);
+check($stOutcome === 'paid' && $stRow['status'] === 'paid' && $stRow['provider_ref'] === 'pi_3VernukoTest' && count($issuer->orderLicenses('own:' . $stOrder['id'])) === 1 && $stStripeMails === 1, 'Stripe ödemesi → 1 lisans, ödeme numarası kayıtta');
+$orders->settleStripe($stStripe, $stOrder['id'], $stSid, $stPlanOfAny, function (array $r) use (&$stStripeMails): void {
+    $stStripeMails += $r['granted'] ? 1 : 0;
+});
+check(count($issuer->orderLicenses('own:' . $stOrder['id'])) === 1 && $stStripeMails === 1, 'Stripe: yeniden sorulan ödenmiş sipariş ikinci lisans ve ikinci e-posta üretmez');
+$stShort = $orders->create($plan, 'stripe', $form, null, '81.2.3.4');
+$stHttp->respond = fn () => [200, json_encode($stSession($stShort['id'], 'paid', 'complete', 100))];
+check($orders->settleStripe($stStripe, $stShort['id'], $stSid, $stPlanOfAny) === 'unmatched' && $orders->find($stShort['id'])['status'] === 'mismatch' && $issuer->orderLicenses('own:' . $stShort['id']) === [], 'Stripe: eksik tutar lisans üretmez, yöneticiye bildirilir');
+$stUsd = $orders->create($plan, 'stripe', $form, null, '81.2.3.4');
+$stHttp->respond = fn () => [200, json_encode($stSession($stUsd['id'], 'paid', 'complete', 499000, 'usd'))];
+check($orders->settleStripe($stStripe, $stUsd['id'], $stSid, $stPlanOfAny) === 'unmatched' && $issuer->orderLicenses('own:' . $stUsd['id']) === [], 'Stripe: başka para birimiyle ödeme lisans üretmez');
+$stExpired = $orders->create($plan, 'stripe', $form, null, '81.2.3.4');
+$stHttp->respond = fn () => [200, json_encode($stSession($stExpired['id'], 'unpaid', 'expired'))];
+check($orders->settleStripe($stStripe, $stExpired['id'], $stSid, $stPlanOfAny) === 'failed' && $orders->find($stExpired['id'])['status'] === 'failed', 'Stripe: süresi dolan ödeme sayfası siparişi başarısız yapar');
+try {
+    $orders->paid($stOrder['id'], 'iyzico', 'x', 499000, 'TRY', $plan);
+    check(false, 'başka sağlayıcının onayı kabul edilmemeli');
+} catch (Error $e) {
+    check($e->errorCode === 'order.provider', 'Stripe siparişi başka sağlayıcının onayıyla ödenmez');
+}
+
+// Webhook imzası (docs.stripe.com/webhooks, "verify manually")
+$stSign = static fn (string $stPayload, int $stT, string $stSecret = STRIPE_WHSEC): string => 't=' . $stT . ',v1=' . hash_hmac('sha256', $stT . '.' . $stPayload, $stSecret);
+$stHooked = $orders->create($plan, 'stripe', $form, null, '81.2.3.4');
+$stEvent = json_encode(['id' => 'evt_1', 'object' => 'event', 'type' => 'checkout.session.completed', 'data' => ['object' => $stSession($stHooked['id'], 'paid', 'complete')]]);
+$stParsed = $stStripe->event($stEvent, $stSign($stEvent, $now), $now);
+check($stParsed !== null && $stParsed['state'] === 'paid' && $stParsed['orderId'] === $stHooked['id'] && $stParsed['paidKurus'] === 499000, 'Stripe webhook: imzası doğru olay okunur');
+check($stStripe->event($stEvent, 't=' . $now . ',v1=' . str_repeat('0', 64) . ',v1=' . hash_hmac('sha256', $now . '.' . $stEvent, STRIPE_WHSEC) . ',v0=eski', $now)['state'] === 'paid', 'Stripe webhook: birden çok v1 imzasından biri tutarsa yeter (sır yenilenirken)');
+$stRefused = static function (string $stPayload, string $stHeader, int $stAt) use ($stStripe): string {
+    try {
+        $stStripe->event($stPayload, $stHeader, $stAt);
+        return 'kabul edildi';
+    } catch (Error $e) {
+        return $e->status . ' ' . $e->errorCode;
+    }
+};
+check($stRefused($stEvent, $stSign($stEvent, $now, 'whsec_BaskaBirSir0000000000'), $now) === '400 pay.stripe_signature', 'Stripe webhook: başka sırla imzalanmış olay reddedilir');
+check($stRefused(str_replace('499000', '1', $stEvent), $stSign($stEvent, $now), $now) === '400 pay.stripe_signature', 'Stripe webhook: gövdesi değiştirilmiş olay reddedilir');
+check($stRefused($stEvent, $stSign($stEvent, $now - 301), $now) === '400 pay.stripe_signature' && $stRefused($stEvent, $stSign($stEvent, $now + 301), $now) === '400 pay.stripe_signature' && $stStripe->event($stEvent, $stSign($stEvent, $now - 299), $now) !== null,
+    'Stripe webhook: 5 dakikadan eski (ya da ileri) olay yeniden oynatılamaz');
+check($stRefused($stEvent, '', $now) === '400 pay.stripe_signature' && $stRefused($stEvent, 'v1=' . hash_hmac('sha256', $now . '.' . $stEvent, STRIPE_WHSEC), $now) === '400 pay.stripe_signature' && $stRefused($stEvent, 't=abc,v1=x', $now) === '400 pay.stripe_signature',
+    'Stripe webhook: imzasız ya da zaman damgasız istek reddedilir');
+check($stRefused($stEvent, 't=' . $now . ',v1=' . hash_hmac('sha256', $now . '.' . $stEvent, STRIPE_WHSEC) . ',payload=' . $stEvent, $now) === 'kabul edildi', 'Stripe webhook: imzalanmamış ek alanlar sonucu değiştirmez');
+try {
+    Stripe::fromSettings($stHttp, STRIPE_KEY)->event($stEvent, $stSign($stEvent, $now), $now);
+    check(false, 'webhook sırrı yokken olay kabul edilmemeli');
+} catch (Error $e) {
+    check($e->status === 503, 'Stripe webhook: sır tanımlı değilken hiçbir olay kabul edilmez');
+}
+$stOtherEvent = json_encode(['id' => 'evt_2', 'type' => 'charge.refunded', 'data' => ['object' => ['object' => 'charge', 'id' => 'ch_1']]]);
+check($stStripe->event($stOtherEvent, $stSign($stOtherEvent, $now), $now) === null && $stStripe->event('{}', $stSign('{}', $now), $now) === null, 'Stripe webhook: ödeme sayfasıyla ilgisi olmayan olay yok sayılır');
+check($orders->settleStripeSession($stParsed, null, $stPlanOfAny) === 'paid' && $orders->find($stHooked['id'])['status'] === 'paid' && count($issuer->orderLicenses('own:' . $stHooked['id'])) === 1, 'Stripe webhook: ödeme olayı siparişi öder ve lisansı verir');
+check(Orders::isOrderId($stHooked['id']) && !Orders::isOrderId('') && !Orders::isOrderId('musteri-42') && !Orders::isOrderId($stHooked['id'] . "\n"), 'sipariş numarası biçimi');
 
 // ---------------- Yenileme ve iade
 $key = $issuer->keyFor($paid['licenses'][0]['id']);
@@ -582,19 +736,199 @@ $sample = <<<'PHP'
     require $argv[1];
     use Vernuko\License\{Checkout, Orders, Plugin, WpDb};
     WpStubs::boot(['VERNUKO_PAYTR_MERCHANT_ID' => '123456', 'VERNUKO_PAYTR_MERCHANT_KEY' => '...', 'VERNUKO_PAYTR_MERCHANT_SALT' => '...',
-        'VERNUKO_IYZICO_API_KEY' => 'your-api-key', 'VERNUKO_IYZICO_SECRET_KEY' => 'your-secret-key']);
+        'VERNUKO_IYZICO_API_KEY' => 'your-api-key', 'VERNUKO_IYZICO_SECRET_KEY' => 'your-secret-key',
+        'VERNUKO_STRIPE_SECRET_KEY' => 'sk_live_...', 'VERNUKO_STRIPE_WEBHOOK_SECRET' => 'whsec_...']);
     update_option('vernuko_plans', ['yillik' => ['name' => 'Yıllık', 'price_kurus' => 499000, 'devices' => 1, 'days' => 365]]);
     $orders = new Orders(new WpDb($GLOBALS['wpdb']), Plugin::issuer());
     $o = $orders->create(Checkout::plans()['yillik'], 'paytr', ['name' => 'Ali Veli', 'email' => 'ali@example.com', 'phone' => '0532 123 45 67', 'address' => 'Cd. 1', 'city' => 'İzmir'], null, '81.2.3.4');
     // Signed with the filler anyone can guess
     $forged = ['merchant_oid' => $o['id'], 'status' => 'success', 'total_amount' => '499000', 'hash' => base64_encode(hash_hmac('sha256', $o['id'] . '...' . 'success' . '499000', '...', true))];
-    echo json_encode(['providers' => array_keys(Checkout::providers()), 'ok' => Checkout::paytrReply($forged) === 'OK', 'status' => $orders->find($o['id'])['status']]);
+    // A Stripe event signed with the filler anyone can guess
+    $event = json_encode(['type' => 'checkout.session.completed', 'data' => ['object' => ['object' => 'checkout.session', 'id' => 'cs_test_sahte0001', 'client_reference_id' => $o['id'], 'payment_status' => 'paid', 'status' => 'complete', 'amount_total' => 499000, 'currency' => 'try']]]);
+    $stripe = Checkout::stripeWebhookReply($event, 't=' . time() . ',v1=' . hash_hmac('sha256', time() . '.' . $event, 'whsec_...'))[0];
+    WpStubs::$admin = true;
+    ob_start();
+    Checkout::plansPage();
+    $page = (string) ob_get_clean();
+    echo json_encode(['providers' => array_keys(Checkout::providers()), 'ok' => Checkout::paytrReply($forged) === 'OK', 'stripe' => $stripe, 'status' => $orders->find($o['id'])['status'],
+        'warned' => str_contains($page, '<strong>Stripe kapalı:</strong>') && str_contains($page, 'pk_')]);
     PHP;
 $script = tempnam(sys_get_temp_dir(), 'vk-wp');
 file_put_contents($script, $sample);
 $out = json_decode((string) shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg(__DIR__ . '/wp-stubs.php')), true);
 unlink($script);
-check($out === ['providers' => [], 'ok' => false, 'status' => 'pending'], 'WordPress: wp-config\'de örnek değer ("...", "your-api-key") kalmış sağlayıcı kapalıdır; o değerle imzalanmış sahte PayTR bildirimi sipariş ödetmez (' . json_encode($out) . ')');
+check($out === ['providers' => [], 'ok' => false, 'stripe' => 503, 'status' => 'pending', 'warned' => true], 'WordPress: wp-config\'de örnek değer ("...", "your-api-key", "sk_live_...") kalmış sağlayıcı kapalıdır; o değerle imzalanmış sahte PayTR bildirimi ve Stripe olayı sipariş ödetmez, yönetici uyarılır (' . json_encode($out) . ')');
+
+// ---------------- 1.6.0: Stripe, WordPress katmanı (sabitler süreç başınadır: ayrı süreç)
+$stripeSite = <<<'PHP'
+    <?php
+    require $argv[1];
+    use Vernuko\License\{Checkout, Orders, Plugin, WpDb};
+    const KEY = 'sk_test_51VernukoTestKey0000';
+    const WHSEC = 'whsec_VernukoTestWebhookSecret00';
+    function wp_redirect(string $url): bool
+    {
+        $GLOBALS['redirected'] = $url;
+        return true;
+    }
+    $pdo = WpStubs::boot(['VERNUKO_STRIPE_SECRET_KEY' => KEY, 'VERNUKO_STRIPE_WEBHOOK_SECRET' => WHSEC]);
+    update_option('vernuko_plans', ['yillik' => ['name' => 'Yıllık lisans', 'price_kurus' => 299900, 'devices' => 1, 'days' => 365]]);
+    update_option('vernuko_sales_settings', ['buy_url' => 'https://site.test/satin-al/', 'licenses_url' => 'https://site.test/lisanslarim/']);
+    $orders = new Orders(new WpDb($GLOBALS['wpdb']), Plugin::issuer());
+    $plan = Checkout::plans()['yillik'];
+    $form = ['name' => 'Ali Veli', 'email' => 'ali@example.com', 'phone' => '0532 123 45 67', 'address' => 'Cd. 1', 'city' => 'İzmir'];
+    $status = static fn (string $id): ?string => $pdo->query('SELECT status FROM wp_vernuko_orders WHERE id = ' . $pdo->quote($id))->fetchColumn() ?: null;
+    $session = static fn (string $orderId, string $paid, string $state, int $total = 299900, string $sid = 'cs_test_a1B2c3D4e5F6g7H8'): array =>
+        ['id' => $sid, 'object' => 'checkout.session', 'client_reference_id' => $orderId, 'payment_status' => $paid, 'status' => $state, 'amount_total' => $total, 'currency' => 'try', 'payment_intent' => 'pi_3VernukoTest'];
+    $event = static fn (array $s, string $type = 'checkout.session.completed'): string => json_encode(['id' => 'evt_1', 'type' => $type, 'data' => ['object' => $s]]);
+    $sign = static fn (string $payload, string $secret = WHSEC): string => 't=' . time() . ',v1=' . hash_hmac('sha256', time() . '.' . $payload, $secret);
+    $toAdmin = static fn (): int => count(array_filter(WpStubs::$mails, static fn (array $m) => $m['to'] === 'yonetici@site.test'));
+    $toCustomer = static fn (): array => array_values(array_filter(WpStubs::$mails, static fn (array $m) => $m['to'] === 'ali@example.com'));
+    $out = ['providers' => Checkout::providers(), 'test' => Checkout::testProviders()];
+
+    // The webhook
+    Checkout::routes();
+    $known = $orders->create($plan, 'stripe', $form, null, '81.2.3.4');
+    $orders->setProviderToken($known['id'], 'cs_test_a1B2c3D4e5F6g7H8');
+    $payload = $event($session($known['id'], 'paid', 'complete'));
+    $r = WpStubs::rest('vernuko/v1/pay/stripe', new WP_REST_Request(headers: ['stripe_signature' => $sign($payload, 'whsec_BaskaBirSir0000000000')], body: $payload));
+    $out['forged'] = [$r->status, $status($known['id'])];
+    $r = WpStubs::rest('vernuko/v1/pay/stripe', new WP_REST_Request(body: $payload));
+    $out['unsigned'] = [$r->status, $status($known['id'])];
+    $GLOBALS['wpdb']->down = true;
+    $log = tempnam(sys_get_temp_dir(), 'vk-log');
+    ini_set('error_log', $log);
+    $r = WpStubs::rest('vernuko/v1/pay/stripe', new WP_REST_Request(headers: ['stripe_signature' => $sign($payload)], body: $payload));
+    ini_restore('error_log');
+    unlink($log);
+    $GLOBALS['wpdb']->down = false;
+    $out['db_down'] = [$r->status, $r->data['code'] ?? null, $status($known['id'])];
+    $r = WpStubs::rest('vernuko/v1/pay/stripe', new WP_REST_Request(headers: ['stripe_signature' => $sign($payload)], body: $payload));
+    $mail = $toCustomer();
+    $out['paid'] = [$r->status, $r->data, $status($known['id']), count($mail), isset($mail[0]) && str_contains($mail[0]['body'], 'VRNK-'), $toAdmin(), count(WpStubs::$requests)];
+    WpStubs::rest('vernuko/v1/pay/stripe', new WP_REST_Request(headers: ['stripe_signature' => $sign($payload)], body: $payload));
+    $out['repeat_mails'] = count($toCustomer());
+    // Another payment of the same Stripe account (a payment link, another shop): acknowledged, nothing done
+    $foreign = $event($session('', 'paid', 'complete') + ['client_reference_id' => null]);
+    $r = WpStubs::rest('vernuko/v1/pay/stripe', new WP_REST_Request(headers: ['stripe_signature' => $sign($foreign)], body: $foreign));
+    $refund = json_encode(['type' => 'charge.refunded', 'data' => ['object' => ['object' => 'charge']]]);
+    $r2 = WpStubs::rest('vernuko/v1/pay/stripe', new WP_REST_Request(headers: ['stripe_signature' => $sign($refund)], body: $refund));
+    $out['foreign'] = [$r->status, $r->data['handled'], $r2->status, $r2->data['handled'], $toAdmin()];
+    // "Paid" for an order this site no longer has: acknowledged, written down, the admin is told once
+    $ghost = $event($session('VK0123456789ABCDEF0123', 'paid', 'complete'));
+    $r = WpStubs::rest('vernuko/v1/pay/stripe', new WP_REST_Request(headers: ['stripe_signature' => $sign($ghost)], body: $ghost));
+    WpStubs::rest('vernuko/v1/pay/stripe', new WP_REST_Request(headers: ['stripe_signature' => $sign($ghost)], body: $ghost));
+    $out['ghost'] = [$r->status, $toAdmin(), count(Plugin::issuer()->auditLines([Orders::UNMATCHED], time() - 60)) >= 1];
+    // The page expired unpaid
+    $left = $orders->create($plan, 'stripe', $form, null, '81.2.3.4');
+    $orders->setProviderToken($left['id'], 'cs_test_left0001');
+    $gone = $event($session($left['id'], 'unpaid', 'expired', 299900, 'cs_test_left0001'), 'checkout.session.expired');
+    $r = WpStubs::rest('vernuko/v1/pay/stripe', new WP_REST_Request(headers: ['stripe_signature' => $sign($gone)], body: $gone));
+    $out['expired'] = [$r->status, $status($left['id'])];
+
+    // The order page: back from Stripe's page the result is asked from Stripe, not read from the address
+    WpStubs::$mails = [];
+    WpStubs::$requests = [];
+    $back = $orders->create($plan, 'stripe', $form, null, '81.2.3.4');
+    $orders->setProviderToken($back['id'], 'cs_test_back0001');
+    $asked = [];
+    WpStubs::$http = static function (string $method, string $url, array $args) use (&$asked, &$answer) {
+        $asked[] = [$method, $url, $args['headers']['Authorization'] ?? ''];
+        return [200, json_encode($answer)];
+    };
+    $answer = $session($back['id'], 'unpaid', 'open', 299900, 'cs_test_back0001');
+    $_GET = ['vernuko_order' => $back['id'], 'durum' => 'ok'];
+    $page = Checkout::checkoutShortcode([]);
+    $out['return_unpaid'] = [$status($back['id']), str_contains($page, 'doğrulanıyor'), !str_contains($page, 'Ödemeniz alındı'), $asked];
+    $_GET = ['vernuko_order' => $back['id'], 'durum' => 'iptal'];
+    $page = Checkout::checkoutShortcode([]);
+    $out['cancelled'] = [str_contains($page, 'Ödeme tamamlanmadı'), str_contains($page, 'paket=yillik') && str_contains($page, 'Yeniden dene'), !str_contains($page, 'vernuko_order='), count($asked)];
+    WpStubs::$transients = [];
+    $answer = $session($back['id'], 'paid', 'complete', 299900, 'cs_test_back0001');
+    $_GET = ['vernuko_order' => $back['id'], 'durum' => 'ok'];
+    $page = Checkout::checkoutShortcode([]);
+    $out['return_paid'] = [$status($back['id']), str_contains($page, 'Ödemeniz alındı'), count($toCustomer()), count($asked)];
+    Checkout::checkoutShortcode([]);
+    $out['paid_not_asked_again'] = count($asked);
+    $_GET = [];
+
+    // The daily job: paid at Stripe, the customer closed the tab, no webhook arrived
+    Checkout::boot();
+    WpStubs::$mails = [];
+    $lost = $orders->create($plan, 'stripe', $form, null, '81.2.3.4');
+    $orders->setProviderToken($lost['id'], 'cs_test_lost0001');
+    $pdo->exec('UPDATE wp_vernuko_orders SET created_at = ' . (time() - 2 * 3600) . ' WHERE id = ' . $pdo->quote($lost['id']));
+    $fresh = $orders->create($plan, 'stripe', $form, null, '81.2.3.4');
+    $orders->setProviderToken($fresh['id'], 'cs_test_fresh0001');
+    $asked = [];
+    $answer = $session($lost['id'], 'paid', 'complete', 299900, 'cs_test_lost0001');
+    do_action(Checkout::CRON_HOOK);
+    $out['daily'] = [$status($lost['id']), $status($fresh['id']), count($toCustomer()), array_column($asked, 1)];
+
+    // Admin pages
+    WpStubs::$admin = true;
+    ob_start();
+    Checkout::ordersPage();
+    $page = (string) ob_get_clean();
+    ob_start();
+    Checkout::plansPage();
+    $plans = (string) ob_get_clean();
+    $out['admin'] = [str_contains($page, "Stripe'a sor"), !str_contains($page, 'iyzico'), str_contains($plans, 'vernuko/v1/pay/stripe') && str_contains($plans, 'checkout.session.completed') && str_contains($plans, 'açık.'),
+        str_contains($plans, '<strong>Stripe deneme modunda:</strong>'), !str_contains($plans, 'PayTR mağaza panelinde'), !str_contains($plans . $page, KEY) && !str_contains($plans . $page, WHSEC)];
+
+    // The purchase form: the customer is sent to Stripe's page and the session is kept with the order
+    register_shutdown_function(static function () use (&$out, $pdo, &$asked): void {
+        $row = $pdo->query("SELECT provider, provider_token, status, amount FROM wp_vernuko_orders ORDER BY rowid DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        parse_str((string) ($GLOBALS['sent_body'] ?? ''), $sent);
+        $out['start'] = [$GLOBALS['redirected'] ?? null, $row, $sent['success_url'] ?? null, $sent['cancel_url'] ?? null, $sent['line_items'][0]['price_data']['unit_amount'] ?? null, $sent['customer_email'] ?? null];
+        $out['start'][2] = preg_replace('/VK[0-9A-F]{20}/', 'VK…', (string) $out['start'][2]);
+        $out['start'][3] = preg_replace('/VK[0-9A-F]{20}/', 'VK…', (string) $out['start'][3]);
+        echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    });
+    WpStubs::$http = static function (string $method, string $url, array $args) {
+        $GLOBALS['sent_body'] = $args['body'] ?? '';
+        return [200, json_encode(['id' => 'cs_test_start0001', 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/c/pay/cs_test_start0001'])];
+    };
+    $_SERVER['REQUEST_METHOD'] = 'POST';
+    $_POST = ['vernuko_plan' => 'yillik', '_vknonce' => wp_create_nonce('vernuko_checkout_yillik'), 'vk_terms' => '1', 'vk_privacy' => '1', 'vk_provider' => 'stripe'];
+    foreach ($form as $k => $value) {
+        $_POST['vk_' . $k] = $value;
+    }
+    Checkout::handlePost();
+    $GLOBALS['redirected'] = 'yönlendirme yok: ' . json_encode($GLOBALS['vernuko_checkout_state'] ?? null, JSON_UNESCAPED_UNICODE);
+    PHP;
+$script = tempnam(sys_get_temp_dir(), 'vk-wp');
+file_put_contents($script, $stripeSite);
+$raw = (string) shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg(__DIR__ . '/wp-stubs.php') . ' 2>&1');
+unlink($script);
+$out = json_decode($raw, true);
+$bearer = 'Bearer sk_test_51VernukoTestKey0000';
+$api = 'https://api.stripe.com/v1/checkout/sessions/';
+check(is_array($out), 'Stripe WordPress süreci çalıştı (' . mb_substr($raw, 0, 400) . ')');
+$expect = [
+    'providers' => [['stripe' => 'Kredi/banka kartı (Stripe)'], 'WordPress: Stripe anahtarı yazılınca tek ödeme yöntemi Stripe\'tır'],
+    'test' => [['Stripe'], 'WordPress: sk_test_ anahtarı deneme modu olarak bildirilir'],
+    'forged' => [[400, 'pending'], 'Stripe webhook: başka sırla imzalanmış olay 400 alır, sipariş ödenmez'],
+    'unsigned' => [[400, 'pending'], 'Stripe webhook: imzasız istek 400 alır, sipariş ödenmez'],
+    'db_down' => [[500, 'server.error', 'pending'], 'Stripe webhook: veritabanı hatasında 500 (Stripe yeniden dener), iç ayrıntı yazılmaz'],
+    'paid' => [[200, ['received' => true, 'handled' => true], 'paid', 1, true, 0, 0], 'Stripe webhook: imzalı ödeme olayı siparişi öder, anahtar müşteriye gider; Stripe\'a ayrıca sorulmaz'],
+    'repeat_mails' => [1, 'Stripe webhook: yinelenen olay ikinci e-posta göndermez'],
+    'foreign' => [[200, false, 200, false, 0], 'Stripe webhook: hesabın bu siteye ait olmayan ödemeleri ve başka olayları onaylanır, işlem yapılmaz'],
+    'ghost' => [[200, 1, true], 'Stripe webhook: sitede bulunmayan siparişin ödemesi kayda yazılır, yöneticiye bir kez bildirilir'],
+    'expired' => [[200, 'failed'], 'Stripe webhook: süresi dolan ödeme sayfası siparişi başarısız yapar'],
+    'return_unpaid' => [['pending', true, true, [['GET', $api . 'cs_test_back0001', $bearer]]], 'Sipariş sayfası: adresteki "durum=ok" ödeme kanıtı sayılmaz; Stripe\'a sorulur, ödenmemişse lisans yok'],
+    'cancelled' => [[true, true, true, 1], 'Sipariş sayfası: Stripe\'ta vazgeçen müşteri "yeniden dene" bağlantısını görür (15 saniye içinde Stripe\'a yeniden sorulmaz)'],
+    'return_paid' => [['paid', true, 1, 2], 'Sipariş sayfası: Stripe ödendi deyince sipariş ödenir, anahtar e-postayla gider'],
+    'paid_not_asked_again' => [2, 'Sipariş sayfası: ödenmiş sipariş için Stripe\'a yeniden sorulmaz'],
+    'daily' => [['paid', 'pending', 1, [$api . 'cs_test_lost0001']], 'günlük iş: müşterinin dönmediği ödenmiş Stripe siparişi bulunur, lisans e-postayla gider (yeni sipariş henüz sorulmaz)'],
+    'admin' => [[true, true, true, true, true, true], 'Yönetici: "Stripe\'a sor" düğmesi, webhook adresi ve deneme modu uyarısı görünür; anahtarlar sayfaya yazılmaz'],
+    'start' => [['https://checkout.stripe.com/c/pay/cs_test_start0001', ['provider' => 'stripe', 'provider_token' => 'cs_test_start0001', 'status' => 'pending', 'amount' => 299900],
+        'https://site.test/satin-al/?durum=ok&vernuko_order=VK…', 'https://site.test/satin-al/?durum=iptal&vernuko_order=VK…', '299900', 'ali@example.com'],
+        'Satın alma formu: müşteri Stripe\'ın sayfasına yönlendirilir, oturum numarası siparişte saklanır'],
+];
+foreach ($expect as $name => [$want, $what]) {
+    check(($out[$name] ?? null) === $want, $what . ' (' . json_encode($out[$name] ?? null, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ')');
+}
 
 echo $failures === 0 ? "OK ($count kontrol)\n" : "$failures/$count BAŞARISIZ\n";
 exit($failures === 0 ? 0 : 1);
