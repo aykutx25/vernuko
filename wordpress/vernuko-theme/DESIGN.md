@@ -122,3 +122,22 @@ Marka logosu (iki yaprak + "Vernuko") görselden vektöre çevrildi. Sitede ve p
 - **Program adlarında logo:** "Vernuko" yazısı ve programın adı yan yana durur. Programın adı sitenin yazı tipinde ve daha ince yazılır; büyük harf yüksekliği logoyla aynıdır. Örnekler: **Vernuko** Randevu, **Vernuko** Stok, **Vernuko** Teknik Servis. Böylece aile tek bir isim gibi okunur; her programa ayrı logo çizilmez.
 - **Renk:** logonun laciverti (`#041538`) yalnızca logoda ve program adlarında kullanılır. Metin rengi aynı kalır: mürekkep `#1B2640`. Koyu zeminde (masaüstündeki kurulum ekranı) logo beyazdır.
 - **Uygulama simgesi:** lacivert yuvarlak kare içinde beyaz yapraklar. Simge 16 piksele kadar küçülür; yazı orada okunmayacağı için simgede yalnızca yapraklar var. Tarayıcı simgesi aynı yapraklardır ve koyu temalı sekmede beyaza döner.
+
+## 6. Yeniden tasarım (1.5.0, 2026-12-12)
+
+Önceki tasarım (bölüm 3) sahibince "yapay zekâ tasarımı" bulunup reddedildi: soluk mavi zemin, yuvarlak kartlar, hap rozetler, çizilmiş temsilî ekran, kapanış bandı. 1.5.0 bunların hiçbirini taşımaz; bölüm 3'teki renk ve düzen kararları geçerli değildir.
+
+**Çıkış noktası:** sahibin beğenip paylaştığı tanıtım görselleri (`marketing/whatsapp-durum/`). Site o görsellerin devamı gibi durur: müşteri WhatsApp'ta gördüğünü sitede tanır.
+
+| Karar | Ne | Neden |
+|---|---|---|
+| Renk | Lacivert `#041538`, sarı `#F2C230`, beyaz; ikincil olarak nötr gri `#F2F3F5` | Logonun laciverti ve görsellerdeki fiyat bandının sarısı; başka renk yok |
+| Yazı tipi | Yalnızca Schibsted Grotesk (temanın içinde) | Görsellerle aynı; dış sunucudan yazı tipi yüklenmez |
+| Tek cesur hamle | Üç programın adı sayfanın dev başlığıdır ve altındaki bölümün anahtarıdır | Ziyaretçinin ilk sorusu "hangisi benim işime yarar"; Stok ve Teknik Servis'in görünmediği şikâyetinin cevabı |
+| Görsel | Programın gerçek ekran görüntüleri, 8 px köşeli pencere | Çizilmiş ekran güven vermiyordu; satılan şey görünür |
+| Yüzey | Düz renk alanları; gölge, renk geçişi, hap rozet yok; düğme köşesi 4 px | Görsellerin dili; "şablon" görünümünden uzak |
+| Fiyat | Sarı bant: aylık, yıllık, avantaj, 30 gün deneme | Görsellerdeki bandın aynısı; fiyat saklanmaz |
+| Düzen | Tam genişlik renk blokları: lacivert giriş, beyaz, gri, beyaz, sarı fiyat listesi, beyaz, lacivert alt bölüm | Bölümler kartla değil renkle ayrılır |
+
+Hareket yalnızca kullanıcının eylemine cevap verir (program seçimi); sayfa yüklenirken canlandırma yoktur.
+

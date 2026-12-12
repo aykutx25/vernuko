@@ -42,6 +42,10 @@ final class ReleaseStore
         if ($name === '' || strlen($name) > 150 || preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/', $name) !== 1) {
             return null;
         }
+        // No script extension anywhere in the name: some servers run "x.php.anything" as PHP.
+        if (preg_match('/\.(php\d?|phtml|phar|pht|phps|cgi|pl|py|asp|aspx|jsp|sh)([.-]|$)/i', $name) === 1) {
+            return null;
+        }
         if ($name === self::FEED) {
             return 'feed';
         }
@@ -79,10 +83,16 @@ final class ReleaseStore
         return ['path' => $path, 'name' => $best[0], 'size' => (int) filesize($path), 'version' => $this->versionIn($dir), 'shared' => $dir === $this->root, 'time' => $best[1]];
     }
 
-    /** A file of the update feed for an installation of $product: a plain file name inside the folder, or null. */
+    /**
+     * A file of the update feed for an installation of $product: a plain name of a kind Velopack publishes, inside
+     * the folder; anything else in the folder (the plugin's own index.php, notes someone left) is not served.
+     */
     public function updateFile(string $product, string $file): ?string
     {
-        return $this->root === '' ? null : Api::safeReleaseFile($this->dirFor($product, 'feed'), $file);
+        if ($this->root === '' || preg_match('/\.(nupkg|json|exe|zip)$|^RELEASES(-[A-Za-z0-9._]+)?$/', $file) !== 1) {
+            return null;
+        }
+        return Api::safeReleaseFile($this->dirFor($product, 'feed'), $file);
     }
 
     /**
@@ -159,7 +169,16 @@ final class ReleaseStore
             @unlink($dir . DIRECTORY_SEPARATOR . $name);
         }
         $part = $dir . DIRECTORY_SEPARATOR . $name . '.part';
-        $handle = @fopen($part, 'c+b');
+        $final = $dir . DIRECTORY_SEPARATOR . $name;
+        clearstatcache();
+        if ($offset > 0 && !is_file($part)) {
+            // The last piece arrived but its answer was lost, and the browser sends it again: the file is already whole.
+            if (is_file($final) && filesize($final) === $total && $offset + strlen($bytes) === $total && file_get_contents($final, false, null, $offset) === $bytes) {
+                return ['size' => $total, 'done' => true];
+            }
+            throw new Error(409, 'release.offset', $name . ' yüklemesinin sırası bozuldu.');
+        }
+        $handle = @fopen($part, $offset === 0 ? 'c+b' : 'r+b');
         if ($handle === false || !flock($handle, LOCK_EX)) {
             throw new Error(500, 'release.folder', 'Sürüm klasörüne yazılamıyor.');
         }
@@ -181,7 +200,7 @@ final class ReleaseStore
             fclose($handle);
         }
         $done = $size === $total;
-        if ($done && !@rename($part, $dir . DIRECTORY_SEPARATOR . $name)) {
+        if ($done && !@rename($part, $final)) {
             throw new Error(500, 'release.folder', 'Sürüm klasörüne yazılamıyor.');
         }
         return ['size' => $size, 'done' => $done];
@@ -596,6 +615,9 @@ final class Releases
 
     private static function size(int $bytes): string
     {
+        if ($bytes < 1024) {
+            return $bytes . ' bayt';
+        }
         $mb = $bytes / 1048576;
         return $mb < 0.1 ? number_format($bytes / 1024, 0, ',', '.') . ' KB' : number_format($mb, $mb < 10 ? 1 : 0, ',', '.') . ' MB';
     }
@@ -757,7 +779,7 @@ function (cfg) {
         if (!files.length) { line('Önce dosyaları seçin.'); return; }
         button.disabled = true;
         input.disabled = true;
-        var ok = 0;
+        var ok = 0, failed = 0;
         // The small list first: a wrong file is caught before the long uploads.
         files.sort(function (a, b) { return a.size - b.size; });
         for (var i = 0; i < files.length; i++) {
@@ -769,15 +791,25 @@ function (cfg) {
                 await upload(file, row);
                 ok++;
             } catch (e) {
+                failed++;
                 row.textContent = file.name + ': yüklenemedi. ' + (e && e.message ? e.message : '');
             }
         }
-        if (ok > 0) {
+        if (ok > 0 && failed === 0) {
             line('Dosyalar denetleniyor…');
             window.location.reload();
-        } else {
-            button.disabled = false;
-            input.disabled = false;
+            return;
+        }
+        // A failure stays on screen; the files that did arrive are listed after a reload.
+        button.disabled = false;
+        input.disabled = false;
+        if (ok > 0) {
+            var again = line('Yüklenebilen dosyaları görmek için ');
+            var link = document.createElement('a');
+            link.href = window.location.href;
+            link.textContent = 'sayfayı yenileyin';
+            again.appendChild(link);
+            again.appendChild(document.createTextNode('.'));
         }
     });
 }

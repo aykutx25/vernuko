@@ -46,8 +46,8 @@ Aynı site birden fazla Vernuko programının lisansını satar. Tanımlı progr
   - Seçilmezse Randevu sayılır; 1.4.0 öncesi kayıtlar da böyledir.
   - Yenileme yalnızca aynı programın lisansına uygulanır.
 - **Deneme:** her programda ayrıdır. Randevu'yu denemiş bilgisayar Stok'u da 30 gün dener.
-- **Kurulum ve güncelleme dosyaları:** `VERNUKO_LICENSE_RELEASES_DIR` içinde Randevu'nunkiler klasörün kendisinde durur (eskisi gibi). Diğer programlarınkiler alt klasördedir: `vernuko-stok/`, `vernuko-teknik-servis/`.
-  - Güncelleme beslemesi, etkinleştirmenin programına göre doğru klasörü verir.
+- **Kurulum ve güncelleme dosyaları:** üç program tek kurulum dosyasını kullanır; **Vernuko Lisans › Sürümler** sayfasından bir kez yayınlanan sürüm üçünün indirme düğmesine ve güncellemesine gider (1.8.0). Bir programa ayrı dosya vermek isteyen site, sürüm klasöründe o programın kimliğiyle bir alt klasör açar (`vernuko-stok/`, `vernuko-teknik-servis/`); alt klasörde kurulum dosyası ya da güncelleme listesi varsa o program için o kullanılır.
+  - Güncelleme beslemesi etkinleştirmenin programına bakar: kendi alt klasöründe liste varsa onu, yoksa ortak klasörü verir.
 - **Satış ekranları:** satın alma sayfası, e-posta, sipariş sonucu, Lisanslarım ve yönetim listesi programın adını gösterir.
   - Paket listesi programlara göre gruplanır.
   - Lisanslarım'daki "Yenile" düğmesi, lisansın programına ait "Yenileme" paketini açar.
@@ -67,7 +67,7 @@ Aynı site birden fazla Vernuko programının lisansını satar. Tanımlı progr
    - **Satış ürünü:** sanal ürün. Genel sekmesinde "Vernuko lisansı" işaretli, Tür "Yeni lisans"; paket adı, bilgisayar sayısı ve süre girilir.
    - **Yenileme ürünü:** aynı ayarlar, Tür "Yenileme". Müşteri bu ürünü yalnızca Hesabım › Lisanslarım'daki **Yenile** düğmesiyle sepete ekleyebilir.
 6. (Yalnızca site bir ters vekil ya da CDN arkasındaysa, ör. Cloudflare) Ziyaretçinin gerçek adresinin geldiği başlığı yazın: `define('VERNUKO_LICENSE_CLIENT_IP_HEADER', 'HTTP_CF_CONNECTING_IP');`. Yoksa bütün istekler vekilin adresinden gelmiş sayılır; masaüstü kurulumları tek bir sınırı paylaşır ve biri bu sınırı doldurabilir. Vekil bu başlığı her istekte kendisi yazmıyorsa tanımlamayın, yoksa ziyaretçi kendi adresini seçebilir.
-7. (İsteğe bağlı) Güncellemeleri siteden vermek için `wp-config.php` dosyasına web kökünün **dışındaki** bir klasörü yazın: `define('VERNUKO_LICENSE_RELEASES_DIR', '/home/kullanici/vernuko-releases');`. Velopack çıktısını bu klasöre koyun ve GitHub değişkenine `VERNUKO_UPDATE_URL=https://siteniz.com/wp-json/vernuko/v1/updates/feed` yazın.
+7. Kurulum dosyasını ve güncellemeleri **Vernuko Lisans › Sürümler** sayfasından yayınlayın (aşağıda "Sürümler" bölümü). `wp-config.php` dosyasına bir şey yazmak gerekmez. Programın güncellemeleri bu siteden alması için GitHub değişkenine `VERNUKO_UPDATE_URL=https://siteniz.com/wp-json/vernuko/v1/updates/feed` yazın; adres derleme sırasında programa işlenir.
 
 ### WooCommerce mağazasını açmadan önce
 Vernuko teması 1.4.0 etkinse **Görünüm › Vernuko kurulumu** sayfası 1. ve 3. maddelerin ayarlarını kendisi yapar (para birimi ve biçimi, şartlar ve gizlilik sayfaları), ürünleri oluşturur ve kalanların durumunu "Satışa hazır mı?" listesinde gösterir; ayrıntı temanın README'sinde. Başka bir temayla hepsi WooCommerce'in kendi ayarıdır. Menü adları WooCommerce 11.3'ün Türkçe çevirisindeki gibidir.
@@ -113,7 +113,7 @@ Vernuko teması 1.4.0 etkinse **Görünüm › Vernuko kurulumu** sayfası 1. ve
 5. Sayfalar (temanızın içine istediğiniz yere):
    - Satın alma, tek paket: `[vernuko_satin_al plan="yillik"]`
    - Satın alma, tüm paketler tek sayfada: `[vernuko_satin_al]`. Adres `?paket=yillik` ile gelirse o paket açılır, gelmezse paket listesi görünür. Bu sayfanın adresini Paketler ve satış'ta "Satın alma sayfası" alanına yazın; Vernuko temasındaki fiyat fişi buraya gönderir.
-   - Deneme indirme: `[vernuko_indir]` (başka program: `[vernuko_indir urun="vernuko-stok"]`, adres `/wp-json/vernuko/v1/indir?urun=vernuko-stok`). `wp-config.php`'de `VERNUKO_LICENSE_RELEASES_DIR` (Velopack çıktı klasörü) tanımlıysa en yeni `…-Setup.exe` dosyası `/wp-json/vernuko/v1/indir` adresinden herkese açık indirilir; düğmenin altında sürüm ve boyut yazar. Güncelleme beslemesi lisanslı kurulumlara kapalı kalır.
+   - Deneme indirme: `[vernuko_indir]` (program sayfasında `[vernuko_indir urun="vernuko-stok"]`, adres `/wp-json/vernuko/v1/indir?urun=vernuko-stok`). **Sürümler** sayfasından yayınlanan en yeni `…-Setup.exe` dosyası herkese açık indirilir; düğmenin altında sürüm ve boyut yazar. Üç program aynı dosyayı verir. Güncelleme beslemesi lisanslı kurulumlara kapalı kalır.
    - Yenileme: `[vernuko_satin_al plan="yenileme"]`. Lisanslarım'daki "Yenile" düğmesi bu sayfayı anahtarı doldurulmuş olarak açar. Anahtar adrese yazılmaz, form alanıyla (POST) gönderilir (1.5.1); adresteki anahtar sunucu günlüklerinde ve tarayıcı geçmişinde kalırdı.
    - Lisanslarım: `[vernuko_lisanslarim]`. Müşteri e-postasını yazar, 30 dakika geçerli bir giriş bağlantısı alır (parola yok). Bu sayfada anahtarını, bilgisayarlarını ve bitiş tarihini görür; bozulan bilgisayarı kaldırabilir.
 
@@ -286,6 +286,35 @@ POST https://siteniz.com/wp-json/vernuko/v1/appstore
 - Gerçek Apple hesabıyla denenmedi; sahte Apple sunucusu ve sahte sertifika zinciriyle denendi.
 
 Apple sunucuları: `api.storekit.apple.com` ve `api.storekit-sandbox.apple.com`. Apple bunları 2026-05-05'ten beri öneriyor; eski `api.storekit[-sandbox].itunes.apple.com` adresleri de çalışıyor.
+
+## Sürümler: kurulum dosyası ve güncellemeler (1.8.0)
+
+**Vernuko Lisans › Sürümler** sayfası Windows programının yeni sürümünü siteye koyar. FTP, dosya yöneticisi ya da `wp-config.php` gerekmez.
+
+**Yeni sürüm yayınlamak:**
+1. Sürümün üç dosyasını bilgisayarınıza indirin: `VernukoApp-win-Setup.exe`, `VernukoApp-<sürüm>-full.nupkg`, `releases.win.json`. Sürüm etiketi gönderilince GitHub'daki taslak sürümün "Assets" başlığı altında dururlar ([docs/RELEASE.md](../../docs/RELEASE.md)). Listede fark paketi (`…-delta.nupkg`) de geçiyorsa onu da indirin.
+2. Sürümler sayfasında üçünü birden seçip **Dosyaları yükle** düğmesine basın. Dosyalar küçük parçalar halinde gider (sunucunun yükleme sınırının altında); bağlantı koparsa kaldığı yerden sürer.
+3. Sayfa dosyaları denetler ve sonucu gösterir. Eksik ya da bozuk dosya yoksa **Yayınla** düğmesi açılır. Basana kadar sitede hiçbir şey değişmez; **Yüklenenleri sil** her şeyi geri alır.
+
+**Denetimler:**
+- Yalnızca üç tür dosya kabul edilir: `…-Setup.exe` (bir Windows programı olmalı), `…-full.nupkg` / `…-delta.nupkg` (bir zip olmalı), `releases.win.json`. Başka dosya yüklenemez.
+- Listenin andığı her paketin boyutu ve SHA256 özeti (yoksa SHA1) listeyle karşılaştırılır; yolda bozulan dosya yayınlanamaz.
+- Liste olmadan, kurulum dosyası olmadan ya da listede adı geçen bir paket eksikken yayınlanamaz.
+- Yayındakinden eski bir sürüm uyarıyla yayınlanabilir (kurulu programlar eski sürüme dönmez).
+
+**Yayınlayınca:** önce paketler, sonra kurulum dosyası, en son liste yerine konur; yeni listenin anmadığı eski paketler ve eski kurulum dosyası silinir. İndirme düğmesi yeni sürümü verir, kurulu programlar bir sonraki "Denetle"de yeni sürümü görür.
+
+**Dosyaların yeri:**
+- Eklenti kendi klasörünü kullanır: `wp-content/uploads/vernuko-surumler-<rastgele 20 karakter>/`. Klasörde doğrudan erişimi kapatan bir `.htaccess` vardır (Apache, LiteSpeed). nginx bu dosyayı okumaz; orada koruma klasör adının tahmin edilemez olmasıdır. Ad hiçbir sayfada geçmez; dosyalar yalnızca eklentinin indirme ve güncelleme adreslerinden verilir.
+- Kendi klasörünüzü kullanmak isterseniz (ör. web kökünün dışında) `wp-config.php` dosyasına `define('VERNUKO_LICENSE_RELEASES_DIR', '/home/kullanici/vernuko-releases');` yazın. Sürümler sayfası o klasöre yükler; klasör PHP tarafından yazılabilir olmalıdır. Satırı silerseniz eklenti kendi klasörüne döner (dosyalar taşınmaz).
+- Yüklenen dosyalar yayınlanana kadar klasörün içindeki `_yukleme/` alt klasöründe bekler; oradan hiçbir şey verilmez.
+
+**Neler denendi (2026-12-12):**
+- `tests/releases-test.php`: 130 kontrol (dosya adları, parça sırası, yanıtı kaybolan parça, boyut ve özet denetimi, yayın sırası, eski dosyaların silinmesi, programların alt klasörleri).
+- Tarayıcıda, WordPress 7.2 üzerinde: CI'ın ürettiği gerçek Velopack dosyaları (89 MB kurulum dosyası, 81 MB paket, `releases.win.json`) yüklendi, denetimden geçti ve yayınlandı; üç programın indirme düğmesi aynı dosyayı verdi; lisanslı bir Stok kurulumu listeyi ve paketi güncelleme adresinden bire bir aynı aldı, kimliksiz istek 403 aldı.
+- Bozuk paket, kurulum dosyası gibi adlandırılmış bir metin dosyası, gerekmeyen dosya, yarıda kopan bağlantı ve yanıtı kaybolan parça tarayıcıda denendi.
+- **Denenmedi:** gerçek barındırmadaki yükleme sınırları ve hız (yalnızca yerel sunucuda denendi); kurulu bir Windows programının bu siteden gerçek bir güncelleme alması.
+
 
 ## Yönetim
 Vernuko Lisans sayfasından:

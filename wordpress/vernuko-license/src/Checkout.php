@@ -292,6 +292,10 @@ final class Checkout
         if ($i === null) {
             return new \WP_REST_Response(['code' => 'download.not_found', 'message' => 'Kurulum dosyası yayınlanmadı.'], 404);
         }
+        // No output buffer between the file and the visitor: an 80 MB installer must not be collected in memory.
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
         nocache_headers();
         header('Content-Type: application/octet-stream');
         header('Content-Disposition: attachment; filename="' . str_replace('"', '', $i['name']) . '"');

@@ -19,11 +19,12 @@
    - Herkese açık bir "sürümler" deposu: `https://github.com/<hesap>/<vernuko-releases>` (özel depoda istemci token olmadan okuyamaz; token'ı uygulamaya gömmek **yasaktır**).
    - Statik barındırma (Cloudflare R2, S3, kendi sunucunuz): `https://guncelleme.ornek.com/vernuko` — klasöre `releases.win.json`, `*.nupkg` ve kurulum dosyası yüklenir.
 3. `v0.2.0` gibi bir etiket gönderin. `.github/workflows/release.yml` derler, testleri ve smoke testi çalıştırır, kurulum paketini üretir ve **taslak (draft)** GitHub sürümü oluşturur. Taslağı inceleyip siz yayınlamadan hiçbir müşteriye gitmez.
-4. Statik barındırma kullanıyorsanız taslaktaki dosyaları o klasöre yükleyin (veya `vpk upload s3` / `vpk upload local`).
+4. **Sürümü satış sitesinde yayınlayın:** taslağın "Assets" başlığındaki üç dosyayı (`VernukoApp-win-Setup.exe`, `VernukoApp-<sürüm>-full.nupkg`, `releases.win.json`) indirin, WordPress yönetim panelinde **Vernuko Lisans › Sürümler** sayfasında üçünü yükleyip **Yayınla** düğmesine basın. Sayfa dosyaların boyutunu ve özetini listeyle karşılaştırır; ayrıntı: [wordpress/vernuko-license/README.md](../wordpress/vernuko-license/README.md), "Sürümler" bölümü.
+5. Başka bir statik barındırma kullanıyorsanız taslaktaki dosyaları o klasöre yükleyin (veya `vpk upload s3` / `vpk upload local`).
 
 **Lisans anahtarı denetimi (0.17.1):** `release.yml`, derlemede geçerli bir lisans açık anahtarı (`VERNUKO_LICENSE_KEYS` depo değişkeni; açık anahtardır, gizli değildir; `anahtar-kimliği:base64` biçiminde, birden çoksa `|` ile ayrılmış) yoksa sürümü yayımlamaz. Anahtarsız bir güncellemede hiçbir lisans doğrulanmaz ve bütün müşteriler salt-okunur moda düşerdi. Bilerek anahtarsız bir derleme isteniyorsa depo değişkeni `VERNUKO_RELEASE_WITHOUT_LICENSE_KEYS` = `true` yapılır. Aynı denetim `ios-testflight.yml`'de de vardır.
 
-Her `push`'ta çalışan CI de imzasız bir **deneme kurulum paketi** üretir (`vernuko-installer-ci` artefaktı); müşteriye dağıtılmaz.
+Her `push`'ta çalışan CI de imzasız bir **deneme kurulum paketi** üretir (`vernuko-installer-ci` artefaktı); müşteriye dağıtılmaz. Artefaktta kurulum dosyasının yanında tam paket ve `releases.win.json` da vardır; Sürümler sayfasını bir deneme sitesinde bu dosyalarla prova edebilirsiniz.
 
 ## Yerelde paket üretme
 En kolayı: depo kökündeki **`kurulum-olustur.cmd`** dosyasına çift tıklayın (veya PowerShell'de `.\kurulum-olustur.cmd`). Derler, paketler, `releases\VernukoApp-win-Setup.exe` dosyasını üretir ve kurulumu başlatır; hata olursa durup gösterir.

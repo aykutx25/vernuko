@@ -2,6 +2,41 @@
 
 Biçim: [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/). Sürümleme: [SemVer](https://semver.org/lang/tr/).
 
+## [Satış sitesi] — 2026-12-12 — Yeniden tasarım ve panelden sürüm yayınlama (tema 1.5.0, eklenti 1.8.0)
+
+Programların sürümü değişmedi (0.18.0). Satış sitesinin teması baştan tasarlandı ve programın yeni sürümü artık WordPress yönetim panelinden yayınlanıyor.
+
+### Değişti — tema 1.5.0
+- **Yeni tasarım:** tanıtım görsellerinin dili (lacivert zemin, sarı fiyat bandı, simgeli özellik listeleri). Gölge, renk geçişi, yuvarlak kart ve hap rozet kaldırıldı.
+- **Üç program en üstte:** ana sayfanın başlığı Randevu, Stok ve Teknik Servis adlarıdır; birine basınca tanıtım, altı özellik, ekran görüntüsü ve fiyat bandı o programa geçer. `/#stok` ve `/#teknik-servis` doğrudan açar.
+- **Gerçek ekran görüntüleri:** çizilmiş "gün ekranı" yerine programın Windows'taki 13 gerçek ekran görüntüsü (demo verisiyle).
+- **Program sayfaları:** yeni `/randevu/` sayfası; üç sayfada da ekran turu, "Üç programda da olanlar", "Yapmadıkları", indirme düğmesi ve fiyat fişi.
+- **Cihazlar:** "Windows 10 ve 11: Şimdi; iPhone ve iPad, Android, Mac: Yakında" bölümü; sorular ve alt bölüm aynı bilgiyi verir.
+- **Fiyat listesi:** üç programın aylık ve yıllık fiyatı tek tabloda; fiyatlar yine mağazadan ya da eklentiden okunur.
+- **Sayfalar temayı izler:** kurulum düğmesinin oluşturduğu sayfalar temadaki desene bağlanır. Eski sayfalar için kurulum sayfasında **"Bu sayfaları güncel içeriğe geçir"** düğmesi ve "Sayfaların içeriği" hazırlık satırı.
+- **Kaldırıldı:** `vernuko/pano` bloğu ve `[vernuko_pano]` kısa kodu; `giris`, `veri`, `is-gunu`, `meslekler`, `fiyat`, `programlar`, `kapanis` desenleri.
+
+### Eklendi — lisans eklentisi 1.8.0
+- **Vernuko Lisans › Sürümler:** kurulum dosyası, tam paket ve `releases.win.json` tarayıcıdan yüklenir, listeyle karşılaştırılır (boyut ve SHA256/SHA1) ve tek düğmeyle yayınlanır. Yeni listenin anmadığı eski paketler silinir.
+  - Dosyalar sunucunun yükleme sınırının altında parçalar halinde gider; kopan bağlantıda kaldığı yerden sürer.
+  - Yalnızca `…-Setup.exe`, `…-full.nupkg` / `…-delta.nupkg` ve `releases.win.json` kabul edilir; içerikleri de denetlenir.
+- **`wp-config.php` satırı gerekmez:** `VERNUKO_LICENSE_RELEASES_DIR` tanımlı değilse eklenti kendi klasörünü kullanır (`wp-content/uploads/vernuko-surumler-<rastgele>/`, `.htaccess` ile kapalı). Satır tanımlıysa o klasör kullanılmaya devam eder.
+- **Tek kurulum dosyası üç programa yeter:** Stok ve Teknik Servis'in indirme düğmesi ve güncellemeleri ortak klasörden gelir. Programın kimliğiyle açılmış alt klasörde dosya varsa o program için o önceliklidir (eski kurulumlar bozulmaz).
+- İndirme düğmesinin altındaki yazı ortak dosyada program adı yerine "Sürüm X, NN MB" der.
+
+### Düzeltildi
+- Stok ve Teknik Servis sayfaları, dosya yalnızca ortak klasördeyken "kurulum dosyası henüz yayınlanmadı" diyordu.
+- Güncelleme adresi klasördeki her düz adlı dosyayı veriyordu; artık yalnızca Velopack'in dosya türlerini verir.
+
+### Derleme
+- CI'ın `vernuko-installer-ci` artefaktına tam paket ve `releases.win.json` eklendi; Sürümler sayfası bu gerçek dosyalarla prova edildi.
+- CI eklentinin yeni `tests/releases-test.php` testlerini çalıştırır.
+
+### Bilinen eksikler
+- Sürümler sayfası yalnızca yerel sunucuda denendi; gerçek barındırmanın yükleme sınırları ve hızı denenmedi.
+- Kurulu bir Windows programının bu siteden gerçek bir güncelleme alması denenmedi.
+- Temanın yeni blokları blok düzenleyicide gözle denetlenmedi.
+
 ## [Satış sitesi] — 2026-12-12 — Tek düğmeli kurulum, WooCommerce mağazası ve Stripe (tema 1.4.0, eklenti 1.7.0)
 
 Programların sürümü değişmedi (0.18.0). Değişen satış sitesi: WordPress teması ve lisans eklentisi. Satış artık WooCommerce üzerinden yapılabilir ve ödemeyi "Payment Plugins for Stripe WooCommerce" eklentisi alır; siteyi kurmak birkaç düğmeye indi.

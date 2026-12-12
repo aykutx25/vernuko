@@ -7,16 +7,22 @@ Satış iki yoldan biriyle yapılır; tema hangisinin kurulu olduğuna kendisi b
 - **WooCommerce ile (1.4.0):** WooCommerce etkinse lisanslar WooCommerce ürünüdür. Fiyat fişindeki düğme mağazanın ödeme sayfasını açar, ödemeyi mağazanın ödeme yöntemi alır (ör. "Payment Plugins for Stripe WooCommerce"). Ayrıntı: [Mağaza modu](#mağaza-modu-woocommerce-140).
 - **Eklentinin kendi satın alma sayfasıyla:** WooCommerce yoksa fiyatlar eklentinin "Paketler ve satış" sayfasından okunur ve düğme `/satin-al/` sayfasını açar.
 
-Tasarımın nereden geldiği (pazar araştırması, renkler, yazı tipi, neden böyle) için: [DESIGN.md](DESIGN.md).
+Tasarımın nereden geldiği için: [DESIGN.md](DESIGN.md) (1.5.0'daki yeniden tasarım belgenin sonundadır).
 
-## Sayfada ne var
+## Sayfada ne var (1.5.0)
+
+1.5.0'da tema baştan tasarlandı. Dil, paylaşılan tanıtım görsellerinin dilidir: lacivert zemin, sarı fiyat bandı, programın gerçek ekran görüntüleri, simgeli özellik listeleri. Gölge, renk geçişi ve yuvarlak kart yoktur.
 
 - **Ana sayfa:**
-  - Programın gün ekranı canlı çizilir. Ziyaretçi işletme türünü (kuaför, diş kliniği, avukat…) değiştirebilir. İnterneti kapatınca, kapıdan gelen müşterinin yine de kaydedildiğini görür.
-  - "Kayıtlarınız nerede durur?" şeridi, saat saat bir iş günü, işletme türleri tablosu, fiyat fişi, sorular.
-- **Fiyat fişi:** Fiyatlar mağazanın lisans ürünlerinden (WooCommerce etkinse) ya da eklentideki paketlerden okunur; temaya fiyat yazılmaz. Kurulum, kullanıcı başı ücret ve komisyon gibi kalemler "0,00 TL" olarak açıkça yazılır. Paket seçince fiş ve "Bu paketi satın al" bağlantısı değişir.
+  - **Üç program en üstte:** Randevu, Stok ve Teknik Servis adları sayfanın başlığıdır. Birine basınca altındaki bölüm o programa geçer: iki satırlık tanıtım, altı özellik, programın gerçek ekran görüntüsü ve fiyat bandı (aylık, yıllık, "… avantaj", 30 gün ücretsiz deneme). `/#stok` ve `/#teknik-servis` adresleri doğrudan o programı açar. JavaScript kapalıysa üç bölüm alt alta görünür.
+  - **Hangi cihazlarda:** Windows 10 ve 11 "Şimdi"; iPhone ve iPad, Android ve Mac "Yakında". Liste `inc/urunler.php` içindeki `vernuko_platformlar()` işlevindedir (`vernuko_tema_platformlar` süzgeci). Bir sürüm çıktığında durumu orada `var` yapın.
+  - **Kayıtlarınız nerede durur:** internetten çalışan programlarla karşılaştırma tablosu.
+  - **Kimler kullanır**, **fiyat listesi** (üç program tek tabloda) ve **sorular**.
+- **Program sayfaları:** `/randevu/`, `/stok/`, `/teknik-servis/`. Her birinde program başlığı ve fiyat bandı, ekran görüntüleriyle tur, "Üç programda da olanlar" ve "Yapmadıkları", indirme düğmesi ve fiyat fişi, diğer programlar.
+- **Ekran görüntüleri gerçektir:** `assets/img/ekran/` klasöründeki 13 görüntü programın Windows'taki otomatik denemesinden alınmıştır (1366×768). Görüntülerdeki kayıtlar demo verisidir; gerçek müşteri bilgisi yoktur. Yeni sürümde ekran değiştiyse görüntüyü aynı adla değiştirin.
+- **Fiyatlar:** mağazanın lisans ürünlerinden (WooCommerce etkinse) ya da eklentideki paketlerden okunur; temaya fiyat yazılmaz. Fiyat girilmemiş programda fiyat bandı ziyaretçiye görünmez, yöneticiye not çıkar.
 - **Gizlilik:**
-  - Tema hiçbir dış sunucudan bir şey yüklemez: yazı tipi temanın içinde, emoji betiği ve Gravatar kapalı, analiz ve reklam kodu yok.
+  - Tema hiçbir dış sunucudan bir şey yüklemez: yazı tipi ve görüntüler temanın içinde, emoji betiği ve Gravatar kapalı, analiz ve reklam kodu yok.
   - Sitenin vaadi programın vaadiyle aynıdır: ziyaretçinin bilgisi üçüncü bir şirkete gitmez. Tek istisna ödemedir: mağaza modunda sepet ve ödeme sayfalarında Stripe eklentisi Stripe'ın betiğini yükler (ölçüm aşağıda); kendi satın alma sayfasında müşteri Stripe'ın sayfasına gider.
 - **Yazı tipi:** Schibsted Grotesk, temanın içinde. SIL Open Font License 1.1: `assets/fonts/OFL.txt`.
 
@@ -36,36 +42,24 @@ Vernuko logosu (iki yaprak + "Vernuko" yazısı) markanın verdiği görselden v
 - **Program adı:** Vernuko yazısının yanına programın adı, sitenin yazı tipiyle ve aynı büyük harf yüksekliğinde yazılır. Bunu `vernuko/urun-logo` bloğu yapar; ana sayfada ve program sayfalarında başlığın üstünde durur. Program listesinde de aynı biçim kullanılır.
 - **Site simgesi:** WordPress'te **Görünüm › Özelleştir › Site kimliği** ile bir simge yüklerseniz o kullanılır; yüklemezseniz tema yapraklı simgeyi verir.
 
-## Vernuko programları (1.1.0, metinler 1.3.0)
+## Vernuko programları (1.5.0)
 
-Tema üç programı tanır: Vernuko Randevu, Vernuko Stok ve Vernuko Teknik Servis. Üçü masaüstünde tek kurulum dosyasıdır (masaüstü 0.16.0); kurulumda seçilen işletme türü programı belirler. Hangi programın "Satışta" görüneceğini eklentideki paketler belirler.
+Tema üç programı tanır: Vernuko Randevu, Vernuko Stok ve Vernuko Teknik Servis. Üçü masaüstünde tek kurulum dosyasıdır; kurulumda seçilen işletme türü programı belirler. Programların bütün metinleri (tanıtım, özellikler, ekran görüntüleri, tur, "yapmadıkları") tek yerdedir: `inc/urunler.php` içindeki `vernuko_urunler()`.
 
-- **Ana sayfa:** "Vernuko programları" bölümü hepsini tek bir defter satırı gibi listeler: ne tuttuğu, kimin için, durumu.
-- **Program sayfaları:** `/stok/` ve `/teknik-servis/`. Her birinde şunlar var:
-  - programın kendi gün ekranı: hırdavat, kırtasiye, yedek parça; telefon, beyaz eşya, bilgisayar servisi,
-  - programdaki özellikler (Stok sayfasında "mali fiş kesmez" notuyla),
-  - satış bölümü,
-  - diğer programlar.
-- **Durum kendiliğinden değişir.** Bir program, eklentide ona ait fiyatı olan bir "Yeni lisans" paketi tanımlandığı an "Satışta" olur. O andan itibaren:
-  - program sayfasındaki "geliştiriliyor" notu yerine fiyat fişi ve indirme düğmesi çıkar,
-  - ana sayfadaki liste "Satışta" yazar.
-
-  Sayfaları elle değiştirmek gerekmez.
+- **Sayfalar temayı izler.** Kurulum düğmesinin oluşturduğu sayfalar içeriği kopyalamaz, temadaki desene bağlanır; tema güncellenince sayfalar da güncellenir. 1.5.0'dan önce oluşturulmuş sayfalar eski metni taşır: **Görünüm › Vernuko kurulumu** sayfasındaki **"Bu sayfaları güncel içeriğe geçir"** düğmesine bir kez basın (eski metin sayfanın revizyonlarında kalır). Yasal sayfalar bilerek kopyadır; onlara dokunulmaz.
+- **Satış durumu kendiliğinden değişir.** Bir programın fiyatı girildiği an fiyat bandı, fiyat fişi ve "Satın al" bağlantısı görünür; sayfaları elle değiştirmek gerekmez.
 - **Dürüstlük:**
-  - Özellik listeleri yalnızca programda olanı yazar (1.3.0'da masaüstü 0.16.0'a göre güncellendi).
-  - Ekran görüntüsü yerine kullanılan gün ekranı "temsilî ekran" olarak etiketlidir.
-  - Satışta olmayan program için tarih verilmez, e-posta toplanmaz.
-- **Bloklar:** düzenleyicide her bloğun ayarında program seçilir.
-  - `vernuko/pano`: ekran (randevu, stok veya servis).
-  - `vernuko/fis`: program.
-  - `vernuko/urun-satis`: program.
-  - `vernuko/urunler`: listede gösterilmeyecek program.
-- **Kısa kodlar:** `[vernuko_pano ekran="stok"]`, `[vernuko_fis urun="vernuko-stok"]`, `[vernuko_urunler haric="vernuko-desktop"]`.
+  - Özellik listeleri yalnızca programda olanı yazar (masaüstü 0.18.0'a göre).
+  - Her programın "Yapmadıkları" listesi vardır (ör. Stok mali fiş kesmez, e-fatura göndermez).
+  - Telefon, tablet ve Mac sürümleri "Yakında" olarak yazılır; tarih verilmez, e-posta toplanmaz.
+- **Bloklar:** `vernuko/vitrin` (ana sayfanın program seçimi), `vernuko/urun-ust`, `vernuko/urun-tur`, `vernuko/urun-notlar`, `vernuko/urun-satis`, `vernuko/urunler`, `vernuko/platformlar`, `vernuko/kayit`, `vernuko/isletmeler`, `vernuko/fiyat-listesi`, `vernuko/fis`, `vernuko/urun-logo`. Program isteyen bloklarda program düzenleyicideki ayardan seçilir.
+- **Kısa kodlar:** `[vernuko_fis urun="vernuko-stok"]`, `[vernuko_urunler haric="vernuko-desktop"]`.
+- **1.5.0'da kaldırılanlar:** çizilmiş "gün ekranı" (`vernuko/pano` bloğu ve `[vernuko_pano]` kısa kodu) ve ana sayfanın eski bölümleri. Yerlerini gerçek ekran görüntüleri aldı. Bir sayfaya `[vernuko_pano]` yazdıysanız kaldırın; yoksa kısa kod yazı olarak görünür.
 
 **Yeni bir programı satışa çıkarmak:**
-1. Eklentide **Paketler ve satış** sayfasında programı seçerek "Yeni lisans" ve "Yenileme" paketlerini girin.
-2. Kurulum dosyasını `VERNUKO_LICENSE_RELEASES_DIR/<program kimliği>/` klasörüne koyun. Örnek: `vernuko-stok/`. Üç program aynı kurulum dosyasını kullanır; aynı dosya her programın klasörüne konur.
-3. Program sayfasındaki "Programda neler var" listesini yeni sürümün özellikleriyle karşılaştırın. Gün ekranının altyazısı `inc/pano.php` dosyasındadır.
+1. Programın fiyatını girin: mağaza modunda **Görünüm › Vernuko kurulumu › "Mağaza ürünleri"**, kendi satış sayfasında eklentinin **Paketler ve satış** sayfası.
+2. Kurulum dosyası için ayrıca bir şey yapmak gerekmez: üç program aynı dosyayı kullanır ve **Vernuko Lisans › Sürümler** sayfasından bir kez yayınlanır.
+3. `inc/urunler.php` içindeki özellik listesini ve ekran görüntülerini yeni sürümle karşılaştırın.
 
 Dördüncü bir program için:
 - tema tarafında `vernuko_tema_urunler` süzgeci (ad, sayfa, özet, kimler için, fiş satırları),
@@ -92,7 +86,7 @@ Sıra önemlidir: WooCommerce'i temadan önce kurarsanız kurulum düğmesi mağ
    - Lisans eklentisine Lisanslarım, ön bilgilendirme ve KVKK sayfalarının adreslerini yazar.
    - Mağaza modunda: mağazanın "Şartlar ve koşullar" sayfasını Ön bilgilendirme formu, gizlilik sayfasını KVKK aydınlatma metni yapar; WooCommerce'in "sipariş ilişkilendirme" özelliğini kapatır (açıkken her ziyaretçiye ilk sayfada `sbjs_` çerezleri yazılır); İngilizce kalmış mağaza sayfa başlıklarını Türkçe yapar; Stripe eklentisinin kart seçeneğini "Kredi / banka kartı" başlığıyla kaydeder (eklentinin kart ayarları bir kez kaydedilmeden ödeme sayfasında seçeneğin başlığı boş görünür; başlık `vernuko_magaza_kart_basligi` süzgeciyle değişir). Stripe eklentisini düğmeye bastıktan sonra kurduysanız düğme yeniden görünür.
 6. Aynı sayfada **satıcı bilgilerini** girin (unvan, adres, şirket sicil ve vergi numarası, e-posta, telefon). Alt bölüm ve Destek sayfası buradan okur.
-7. **Vernuko Lisans › "Anahtarları oluştur":** gösterilen üç satırı `wp-config.php` dosyasına yapıştırın ve bir kopyasını saklayın. İndirme düğmesi için aynı dosyaya `VERNUKO_LICENSE_RELEASES_DIR` satırını ekleyin (web kökünün dışında bir klasör; kurulum dosyası oraya yüklenir).
+7. **Vernuko Lisans › "Anahtarları oluştur":** gösterilen üç satırı `wp-config.php` dosyasına yapıştırın ve bir kopyasını saklayın. Sonra **Vernuko Lisans › Sürümler** sayfasında programın üç dosyasını (`VernukoApp-win-Setup.exe`, `VernukoApp-…-full.nupkg`, `releases.win.json`) yükleyip **Yayınla** düğmesine basın; indirme düğmeleri o an çalışır. `wp-config.php` dosyasına klasör satırı yazmak gerekmez (eklenti 1.8.0).
 8. **Görünüm › Vernuko kurulumu › "Mağaza ürünleri":** her program için yıllık ve aylık fiyatı yazıp "Ürünleri oluştur"a basın. Ayrıntı aşağıda.
 9. **WooCommerce › Ayarlar › Ödemeler:** Stripe eklentisini Stripe hesabınıza bağlayın. Önce deneme modunda kendinize bir satış yapın, sonra canlı moda geçin.
 10. **WooCommerce › Ayarlar › Site görünürlüğü › "Yayında".** Yeni mağaza "Çok yakında" modunda açılır; ziyaretçi ödeme sayfasını göremez.
@@ -143,7 +137,7 @@ Düğme yerine sayfaları kendiniz de oluşturabilirsiniz: şablon olarak **Sade
   - İmzasız `Setup.exe` iki sorun çıkarır: Windows SmartScreen "tanınmayan yayıncı" uyarısı gösterir; Windows 11'de Akıllı Uygulama Denetimi açıksa program hiç çalışmaz.
   - Satıştan önce kod imzalama sertifikası alınmalı ve kurulum dosyası imzalanmalıdır. Seçenekler için: [docs/RELEASE.md](../../docs/RELEASE.md).
   - Sitede ya da destekte müşteriye SmartScreen'i, Defender'ı veya Akıllı Uygulama Denetimi'ni kapatması söylenmez.
-- **Gün ekranındaki işletmeler ve kişiler hayal ürünüdür.** Ekranın altında bu yazar. Verileri değiştirmek için: `inc/pano.php` (`vernuko_pano_meslekler`).
+- **Ekran görüntülerindeki kayıtlar demo verisidir.** Görüntüler programın otomatik denemesinden alınır; gerçek müşteri bilgisi içermez. Kendi çektiğiniz bir görüntüyü koyacaksanız içinde gerçek kişi bilgisi olmadığından emin olun.
 - **Deneme satışı:** Stripe'ı deneme modunda bağlayıp kendinize bir satış yapın: anahtarın e-postayla geldiğini, Lisanslarım sayfasının açıldığını ve programın anahtarı etkinleştirdiğini görün. Sonra canlı moda geçin.
 - **Siteye analiz, reklam veya canlı destek aracı eklerseniz:**
   - Alt bölümdeki "Bu site sizi izlemez" notunu kaldırın.
@@ -156,14 +150,16 @@ Düğme yerine sayfaları kendiniz de oluşturabilirsiniz: şablon olarak **Sade
 |---|---|
 | `theme.json` | Renkler, yazı tipi, boyutlar, boşluklar, düğme ve bağlantı stilleri |
 | `templates/`, `parts/` | Ana sayfa, sayfa, sade sayfa, geniş sayfa (program sayfaları), yazı, arşiv, arama, 404, WooCommerce ödeme sayfası; üst, alt ve ödeme sayfası üst bölümü |
-| `patterns/` | Ana sayfanın bölümleri, satın alma/indirme/Lisanslarım sayfaları, yasal taslaklar |
-| `inc/urunler.php` | Programlar: tanıtım bilgileri, satış durumu, program logosu; `vernuko/urunler`, `vernuko/urun-satis`, `vernuko/urun-logo` blokları |
-| `inc/pano.php` | Gün ekranları (Randevu, Stok, Teknik Servis): `vernuko/pano` bloğu ve `[vernuko_pano]` kısa kodu |
+| `patterns/` | Üst ve alt bölüm, sorular, program sayfaları (`urun-randevu`, `urun-stok`, `urun-teknik-servis`), satın alma/indirme/Lisanslarım sayfaları, yasal taslaklar |
+| `inc/urunler.php` | Programların bütün metinleri ve ekran görüntüsü listesi, cihaz listesi, satış durumu, program logosu; `vernuko/urunler`, `vernuko/urun-satis`, `vernuko/urun-logo` blokları |
+| `inc/vitrin.php` | Sayfa bölümleri: program seçimi, fiyat bandı, tur, cihazlar, karşılaştırma tablosu, fiyat listesi (hepsi sunucuda çizilen bloklar) |
+| `inc/simgeler.php` | Özellik listelerindeki simgeler (satır içi SVG) |
+| `assets/img/ekran/` | Programın gerçek ekran görüntüleri (WebP, 1366×768) |
 | `inc/fis.php` | Fiyat fişi (programa göre): `vernuko/fis` bloğu ve `[vernuko_fis]` kısa kodu |
 | `inc/magaza.php` | Mağaza modu: mağazanın lisans ürünleri, satın al düğmesi (`?vk_al=`), mağaza ayarları ve ürün oluşturma, hazırlık listesinin mağaza satırları |
 | `inc/kurulum.php` | Görünüm › Vernuko kurulumu: sayfalar ve ayarlar, satıcı bilgileri, mağaza ürünleri, "Satışa hazır mı?" listesi; `[vernuko_iletisim]` kısa kodu |
 | `assets/css/site.css` | Temanın tüm stilleri; eklentinin satın alma ve Lisanslarım çıktısına uyum dahil |
-| `assets/js/` | Gün ekranı ve fişin küçük betikleri (bağımlılık yok), düzenleyicideki blok önizlemesi |
+| `assets/js/` | Program seçimi (`vitrin.js`) ve fişin küçük betikleri (bağımlılık yok), düzenleyicideki blok önizlemesi |
 
 ## Neler denendi (2026-11-14)
 
@@ -210,3 +206,15 @@ Düğme yerine sayfaları kendiniz de oluşturabilirsiniz: şablon olarak **Sade
 - Firefox ve Safari.
 - Ekran okuyucuyla tam bir gezinti.
 - Site düzenleyicide (Görünüm › Düzenleyici) desenlerin düzenlenip kaydedilmesi.
+
+## 1.5.0: yeniden tasarım (2026-12-12)
+
+- **Ne değişti:** bütün görünüm (renkler, başlıklar, bölümler, üst ve alt bölüm), ana sayfanın yapısı, program sayfaları; yeni Vernuko Randevu sayfası (`/randevu/`); gerçek ekran görüntüleri; "Yakında: iPhone ve iPad, Android, Mac" bölümü; sayfaların temayı izlemesi.
+- **Var olan sitede:** temayı güncelledikten sonra **Görünüm › Vernuko kurulumu** sayfasında iki düğmeye basın: "Sayfaları oluştur ve ayarları yap" (Vernuko Randevu sayfasını ekler) ve "Bu sayfaları güncel içeriğe geçir".
+- **Denenenler (WordPress 7.2, WooCommerce 11.3.2, Vernuko Lisans 1.8.0, Chromium):**
+  - Ana sayfa 1280 ve 390 piksel genişlikte: yatay taşma yok, tarayıcı konsolunda hata yok.
+  - Program adına basınca bölüm değişiyor; `/#teknik-servis` doğrudan o programı açıyor; JavaScript kapalıyken üç bölüm de görünüyor.
+  - `/randevu/`, `/stok/`, `/teknik-servis/`, `/indir/`, `/lisanslarim/`, ödeme sayfası ve 404 sayfası açılıyor; telefon menüsü açılıyor ve bağlantıları sola hizalı.
+  - Kurulum sayfasındaki iki düğme tarayıcıdan basılarak denendi.
+  - Sürüm yayınlanınca üç program sayfasının indirme düğmesi aynı kurulum dosyasını veriyor.
+- **Denenmedi:** blok düzenleyicide yeni blokların görünümü; Safari ve Firefox; gerçek barındırma.

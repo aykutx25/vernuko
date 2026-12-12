@@ -448,11 +448,14 @@ function vernuko_kurulum_hazirlik(): array
             admin_url('admin.php?page=vernuko-plans'), 'Paketler ve satış');
     }
 
+    // Plugin 1.8.0 publishes the installer from its own "Sürümler" page; older plugins need the wp-config.php folder.
     $kurulum = \Vernuko\License\Checkout::installer();
+    $surumler = class_exists('\\Vernuko\\License\\Releases');
     $ekle($kurulum !== null ? 'tamam' : 'eksik', 'Kurulum dosyası (indirme düğmesi)',
-        $kurulum !== null ? $kurulum['name'] . ($kurulum['version'] ? ' (sürüm ' . $kurulum['version'] . ')' : '') . ' indirilebiliyor.'
-            : (defined('VERNUKO_LICENSE_RELEASES_DIR') ? 'Klasör tanımlı ama içinde …-Setup.exe dosyası yok. Kurulum dosyasını o klasöre yükleyin.'
-                : 'İndirme düğmesi çalışmaz: wp-config.php dosyasında VERNUKO_LICENSE_RELEASES_DIR ile bir klasör gösterin (site klasörünün dışında) ve kurulum dosyasını oraya yükleyin.'));
+        $kurulum !== null ? $kurulum['name'] . ($kurulum['version'] ? ' (sürüm ' . $kurulum['version'] . ')' : '') . ' indirilebiliyor.' . ($surumler ? ' Yeni sürümü de Sürümler sayfasından yayınlarsınız.' : '')
+            : ($surumler ? 'İndirme düğmesi çalışmaz: kurulum dosyası henüz yayınlanmadı. Sürümler sayfasında programın üç dosyasını yükleyip "Yayınla" düğmesine basın.'
+                : 'İndirme düğmesi çalışmaz. Vernuko Lisans eklentisini 1.8.0 sürümüne güncelleyin; kurulum dosyası eklentinin Sürümler sayfasından yayınlanır.'),
+        $surumler ? \Vernuko\License\Releases::pageUrl() : '', $surumler ? 'Sürümler' : '');
 
     return vernuko_kurulum_hazirlik_son($liste);
 }

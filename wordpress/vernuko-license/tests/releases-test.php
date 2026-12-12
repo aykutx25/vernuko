@@ -93,7 +93,8 @@ check(ReleaseStore::kind('VernukoApp-win-Setup.exe') === 'setup', 'kurulum dosya
 check(ReleaseStore::kind('VernukoApp-0.18.0-full.nupkg') === 'package', 'tam paket adı tanınır');
 check(ReleaseStore::kind('VernukoApp-0.18.0-delta.nupkg') === 'package', 'fark paketi adı tanınır');
 check(ReleaseStore::kind('releases.win.json') === 'feed', 'güncelleme listesi adı tanınır');
-foreach (['', 'VernukoApp-win-Portable.zip', 'RELEASES', 'assets.win.json', 'kabuk.php', 'x-Setup.exe.php', '.htaccess', '../x-Setup.exe', 'a/b-Setup.exe', 'a\\b-Setup.exe',
+check(ReleaseStore::kind('VernukoApp-0.18.0-ci.100-full.nupkg') === 'package', 'CI sürüm adındaki paket tanınır');
+foreach (['', 'VernukoApp-win-Portable.zip', 'RELEASES', 'assets.win.json', 'kabuk.php', 'x-Setup.exe.php', 'kabuk.php-Setup.exe', 'kabuk.php.x-Setup.exe', 'a.PHTML.b-full.nupkg', 'x.php5-full.nupkg', '.htaccess', '../x-Setup.exe', 'a/b-Setup.exe', 'a\\b-Setup.exe',
     'x -Setup.exe', "x\n-Setup.exe", 'releases.win.json.bak', '-Setup.exe', str_repeat('a', 160) . '-Setup.exe'] as $bad) {
     check(ReleaseStore::kind($bad) === null, 'kullanılmayan ya da tehlikeli ad reddedilir: ' . json_encode($bad));
 }
@@ -128,6 +129,11 @@ foreach (['../wp-config.php', '_yukleme/x', '.htaccess', '', 'a/b'] as $bad) {
     check($store->updateFile(Products::RANDEVU, $bad) === null, 'klasör dışına çıkan ya da gizli ad verilmez: ' . json_encode($bad));
 }
 check((new ReleaseStore(''))->updateFile(Products::RANDEVU, 'releases.win.json') === null, 'klasör tanımsızken güncelleme dosyası verilmez');
+file_put_contents("$root/index.php", "<?php\n");
+file_put_contents("$root/RELEASES", 'x');
+check($store->updateFile(Products::RANDEVU, 'index.php') === null, 'klasördeki PHP dosyası güncelleme adresinden verilmez');
+check($store->updateFile(Products::RANDEVU, 'RELEASES') === "$root/RELEASES", 'eski biçimli RELEASES listesi verilir');
+unlink("$root/RELEASES");
 
 // A program's own sub-folder still wins when it holds its own files (sites set up before 1.8.0).
 mkdir("$root/" . Products::STOK);
@@ -165,6 +171,16 @@ check(!file_exists("$root/_yukleme/VernukoApp-win-Setup.exe.part"), 'tamamlanan 
 check($store->partSize('VernukoApp-win-Setup.exe') === 0, 'tamamlanan yüklemenin yarım boyutu sıfırdır');
 check($store->installer()['size'] === 2002, 'yüklenen dosya yayınlanana kadar indirme düğmesi eski dosyayı verir');
 check($store->updateFile(Products::RANDEVU, 'VernukoApp-win-Setup.exe') === "$root/VernukoApp-win-Setup.exe", 'bekleyen dosya güncelleme adresinden verilmez');
+
+// The last piece arrived but its answer was lost: the browser sends it again and must hear "done", not an error.
+$r = $store->append('VernukoApp-win-Setup.exe', 3000, strlen($setup), substr($setup, 3000));
+check($r === ['size' => strlen($setup), 'done' => true], 'yanıtı kaybolan son parça yeniden gelince dosya tamam sayılır');
+check(file_get_contents("$root/_yukleme/VernukoApp-win-Setup.exe") === $setup && !file_exists("$root/_yukleme/VernukoApp-win-Setup.exe.part"), 'yinelenen son parça dosyayı değiştirmez, yarım dosya bırakmaz');
+expectError(fn () => $store->append('VernukoApp-win-Setup.exe', 3000, strlen($setup), str_repeat('x', strlen($setup) - 3000)), 'release.offset', 'tamamlanmış dosyaya farklı bir son parça kabul edilmez');
+expectError(fn () => $store->append('VernukoApp-win-Setup.exe', 1500, strlen($setup), substr($setup, 1500, 1500)), 'release.offset', 'tamamlanmış dosyaya ara parça kabul edilmez');
+expectError(fn () => $store->append('Yeni-win-Setup.exe', 500, 1000, str_repeat('x', 500)), 'release.offset', 'başlamamış bir yüklemeye ara parça kabul edilmez');
+check(!file_exists("$root/_yukleme/VernukoApp-win-Setup.exe.part") && !file_exists("$root/_yukleme/Yeni-win-Setup.exe.part"), 'reddedilen parça boş bir yarım dosya bırakmaz');
+check($store->review()['uploading'] === [], 'reddedilen parçalardan sonra yarım kalmış dosya görünmez');
 
 expectError(fn () => $store->append('kabuk.php', 0, 10, '<?php echo'), 'release.name', 'PHP dosyası yüklenemez');
 expectError(fn () => $store->append('../x-Setup.exe', 0, 10, 'MZ12345678'), 'release.name', 'klasör dışına çıkan ad yüklenemez');
